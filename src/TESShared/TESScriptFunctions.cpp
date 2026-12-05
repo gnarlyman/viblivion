@@ -7236,10 +7236,8 @@ bool Script::SetGameSettingFunction(SCRIPT_FUNCTION_ARGS)
             apContainer, apScript, apScriptLocals, settingName, settingValue))
         return false;
     {
-        typedef NiTMapBase<NiTPointerAllocator<UInt32>, const char*, UInt32> IndexMapBase;
-        UInt32 uiSetting = 0;
-        reinterpret_cast<IndexMapBase&>(g_kGameSettingMap).GetAt(settingName, uiSetting);
-        Setting* pSetting = (Setting*)(uintptr_t)uiSetting;
+        Setting* pSetting = 0;
+        g_kGameSettingMap.GetAt(settingName, pSetting);
         if (pSetting)
         {
             switch (pSetting->DataType())
@@ -7862,7 +7860,7 @@ bool Script::GetINISettingFunction(SCRIPT_FUNCTION_ARGS)
             Interface::PrintLine("INISetting %s >> %.2f", settingName, *pSetting->GetFloatPtr());
             break;
         case Setting::ST_STRING:
-            Interface::PrintLine("INISetting %s >> '%s'", settingName, *pSetting->GetIntPtr());
+            Interface::PrintLine("INISetting %s >> '%s'", settingName, pSetting->uValue.str);
             break;
         case Setting::ST_BINARY:
             Interface::PrintLine("INISetting %s >> %i", settingName, pSetting->UChar() != 0);
