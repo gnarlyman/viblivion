@@ -7956,7 +7956,7 @@ bool Script::SetTargetRefractionFire(SCRIPT_FUNCTION_ARGS)
                 apContainer, apScript, apScriptLocals, &fPower, &iPeriod))
             return false;
         TESObjectREFR* pRef = apRefObject;
-        if (!dynamic_cast<Actor*>(pRef))
+        if (pRef && !dynamic_cast<Actor*>(pRef))
         {
             fPower = max(min(fPower, 10.0f), 0.0f);
             bool bEnable = fPower > 0.0f;
