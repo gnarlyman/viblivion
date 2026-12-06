@@ -4718,6 +4718,8 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     {
 #ifdef TES4_SDL
         port::PumpEvents();
+        if (appMain->bQuitGame)
+            break;
         if (!port::IsWindowActive() && !tes->bRunningCellTests && !tes->bRunningCellTests2
 #else
         while (PeekMessageA(&kMsg, 0, 0, 0, PM_REMOVE))
