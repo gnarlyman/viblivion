@@ -1124,7 +1124,7 @@ void MagicMenu::UpdateList()
             }
             NiTList<Tile*>* pSiblings = &pelem->GetParent()->xChildren;
             pSiblings->Remove(pelem);
-            pSiblings->AddTail(pelem);
+            pSiblings->AddHead(pelem);
         }
         else
         {
