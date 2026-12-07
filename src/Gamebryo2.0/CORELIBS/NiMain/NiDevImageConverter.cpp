@@ -52,11 +52,11 @@ NiTPointerListBase<NiTPointerAllocator<UInt32>, NiImageReader * >::~NiTPointerLi
 // FUNCTION PC1.2.1 0x0071F860 XB1.2.1 0x82614B28 PC1.2 0x008EB1E0 PC1.1 0x0073D2B0 PC1.0 0x0073D460 XB1.0 ?.
 NiDevImageConverter::NiDevImageConverter()
 {
-    m_kReaders.AddHead(new NiBMPReader);
-    m_kReaders.AddHead(new NiDDSReader);
-    m_kReaders.AddHead(new NiSGIReader);
-    m_kReaders.AddHead(new NiTGAReader);
-    m_kReaders.AddHead(new NiNIFImageReader);
+    m_kReaders.AddTail(new NiBMPReader);
+    m_kReaders.AddTail(new NiDDSReader);
+    m_kReaders.AddTail(new NiSGIReader);
+    m_kReaders.AddTail(new NiTGAReader);
+    m_kReaders.AddTail(new NiNIFImageReader);
 }
 
 // Args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
@@ -2461,7 +2461,7 @@ const NiPixelFormat* NiDevImageConverter::FindClosestPixelFormatDX9(
 // FUNCTION PC1.2.1 0x0071F810 XB1.2.1 0x82613A28 PC1.2 0x008EB190 PC1.1 0x0073D260 PC1.0 0x0073D410 XB1.0 ?.
 void NiDevImageConverter::AddReader(NiImageReader* pkReader)
 {
-    m_kReaders.AddHead(pkReader);
+    m_kReaders.AddTail(pkReader);
 }
 
 // FUNCTION PC1.2.1 0x0071F710 XB1.2.1 ? PC1.2 0x008EB090 PC1.1 0x0073D160 PC1.0 0x0073D310 XB1.0 ?.
