@@ -4968,8 +4968,8 @@ void PlayerCharacter::Update(float afDelta)
         fAxisY = 0.0f;
     else if (fabsf(fAxisX) < fabsf(fAxisY) * 0.15f)
         fAxisX = 0.0f;
-    float fStickX = fAxisX * fJoystickLookLRMult.uValue.f;
-    float fStickY = fAxisY * fJoystickLookUDMult.uValue.f;
+    float fStickRateX = fAxisX * fJoystickLookLRMult.uValue.f;
+    float fStickRateY = fAxisY * fJoystickLookUDMult.uValue.f;
     float fAccelTime = fJoystickLookAccelTime.uValue.f;
     if (fAxisX == 0.0f && fAxisY == 0.0f)
         g_fStickLookHeld = 0.0f;
@@ -4978,16 +4978,23 @@ void PlayerCharacter::Update(float afDelta)
         g_fStickLookHeld = min(g_fStickLookHeld + afDelta, fAccelTime);
         float fStart = fJoystickLookAccelStart.uValue.f;
         float fScale = fStart + (1.0f - fStart) * (g_fStickLookHeld / fAccelTime);
-        fStickX *= fScale;
-        fStickY *= fScale;
+        fStickRateX *= fScale;
+        fStickRateY *= fScale;
     }
 #ifdef TES4_FPS_UNLOCK
     // A turn rate, not a step per frame: as fast at any frame rate as at the 60 fps the sensitivity was set at.
-    fStickX *= afDelta * 60.0f;
-    fStickY *= afDelta * 60.0f;
+    // Keep fractional precision in float instead of truncating via (SInt32) so turn flags/vanity/look work at high FPS.
+    float fStickX = fStickRateX * (afDelta * 60.0f);
+    float fStickY = fStickRateY * (afDelta * 60.0f);
+#else
+    float fStickX = fStickRateX;
+    float fStickY = fStickRateY;
 #endif
-    imouseX += (SInt32)fStickX;
-    imouseY += (SInt32)fStickY;
+#elif defined(TES4_FPS_UNLOCK)
+    float fStickRateX = (float)pControls->GetJoystickAxis(0, iJoystickLookLeftRight.uValue.u) * fJoystickLookLRMult.uValue.f;
+    float fStickRateY = (float)pControls->GetJoystickAxis(0, iJoystickLookUpDown.uValue.u) * fJoystickLookUDMult.uValue.f;
+    float fStickX = fStickRateX * (afDelta * 60.0f);
+    float fStickY = fStickRateY * (afDelta * 60.0f);
 #else
     imouseX += (SInt32)(pControls->GetJoystickAxis(0, iJoystickLookLeftRight.uValue.u) * fJoystickLookLRMult.uValue.f);
     imouseY += (SInt32)(pControls->GetJoystickAxis(0, iJoystickLookUpDown.uValue.u) * fJoystickLookUDMult.uValue.f);
@@ -4997,17 +5004,19 @@ void PlayerCharacter::Update(float afDelta)
         imouseY = 0;
         imouseX = 0;
         imouseZ = 0;
-#ifdef TES4_GAMEPAD_UI
+#if defined(TES4_GAMEPAD_UI) || defined(TES4_FPS_UNLOCK)
+        fStickRateX = fStickRateY = 0.0f;
         fStickX = fStickY = 0.0f;
 #endif
     }
     if (bInvertYValues.uValue.b)
+    {
         imouseY = -imouseY;
-#ifdef TES4_GAMEPAD_UI
-    if (bInvertYValues.uValue.b)
+#if defined(TES4_GAMEPAD_UI) || defined(TES4_FPS_UNLOCK)
+        fStickRateY = -fStickRateY;
         fStickY = -fStickY;
-    SInt32 iMouseOnlyX = imouseX - (SInt32)fStickX, iMouseOnlyY = imouseY - (SInt32)fStickY;
 #endif
+    }
     {
         float zoom = (float)imouseZ;
         if (zoom != 0.0f)
@@ -5053,20 +5062,38 @@ void PlayerCharacter::Update(float afDelta)
     if (bVanityMode && !pCurrentProcess->GetFadeState())
     {
         float rad = (float)0.017453292519943295;
+#if defined(TES4_GAMEPAD_UI) || defined(TES4_FPS_UNLOCK)
+        // Vanity camera multiplies its input by afDelta, so add the un-dt-scaled stick rate to avoid double-scaling by dt.
+        float fVanityX = (float)imouseX + fStickRateX;
+        float fVanityY = (float)imouseY + fStickRateY;
+        vanityModePos.z = fVanityX * rad * fVanityModeXMult.uValue.f * afDelta + vanityModePos.z;
+        vanityModePos.x = afDelta * (rad * fVanityY * fVanityModeYMult.uValue.f) + vanityModePos.x;
+#else
         vanityModePos.z = imouseX * rad * fVanityModeXMult.uValue.f * afDelta + vanityModePos.z;
         vanityModePos.x = afDelta * (rad * imouseY * fVanityModeYMult.uValue.f) + vanityModePos.x;
+#endif
     }
     else
     {
-#ifdef TES4_GAMEPAD_UI
+#if defined(TES4_GAMEPAD_UI) || defined(TES4_FPS_UNLOCK)
         if (imouseX || fStickX != 0.0f || pHorse)
         {
-            float turn = iMouseOnlyX * fMouseSensitivity.uValue.f + fStickX * fJoystickLookSensitivity.uValue.f;
+#ifdef TES4_GAMEPAD_UI
+            float turn = imouseX * fMouseSensitivity.uValue.f + fStickX * fJoystickLookSensitivity.uValue.f;
+#else
+            float turn = ((float)imouseX + fStickX) * fMouseSensitivity.uValue.f;
+#endif
+            if (imouseX || fStickX != 0.0f)
+            {
+                if (0.0f <= turn)
+                    icnt |= 0x20;
+                else
+                    icnt |= 0x10;
+            }
 #else
         if (imouseX || pHorse)
         {
             float turn = imouseX * fMouseSensitivity.uValue.f;
-#endif
             if (imouseX)
             {
                 if (0.0f <= turn)
@@ -5074,6 +5101,7 @@ void PlayerCharacter::Update(float afDelta)
                 else
                     icnt |= 0x10;
             }
+#endif
             if (!GetLifeState() && GetAnimAction() != ANIM_ACTION_STAGGER && !GetUnderAIControl())
             {
                 UInt32 state = pCurrentProcess->GetSitSleepState();
@@ -5114,7 +5142,10 @@ void PlayerCharacter::Update(float afDelta)
         }
 #ifdef TES4_GAMEPAD_UI
         if (imouseY || fStickY != 0.0f)
-            ModLooking(iMouseOnlyY * fMouseSensitivity.uValue.f + fStickY * fJoystickLookSensitivity.uValue.f);
+            ModLooking(imouseY * fMouseSensitivity.uValue.f + fStickY * fJoystickLookSensitivity.uValue.f);
+#elif defined(TES4_FPS_UNLOCK)
+        if (imouseY || fStickY != 0.0f)
+            ModLooking(((float)imouseY + fStickY) * fMouseSensitivity.uValue.f);
 #else
         if (imouseY)
             ModLooking(imouseY * fMouseSensitivity.uValue.f);
@@ -5547,7 +5578,11 @@ void PlayerCharacter::Update(float afDelta)
             DoNothing();
             pCurrentProcess->Move(this, sideVec);
             CheckBorderRegion();
+#if defined(TES4_GAMEPAD_UI) || defined(TES4_FPS_UNLOCK)
+            if (imouseX || imouseY || fStickX != 0.0f || fStickY != 0.0f || (icnt & 0xF))
+#else
             if (imouseX || imouseY || (icnt & 0xF))
+#endif
                 handled = true;
             if (pControls->GetUserAction(UACTN_QUICKSAVE, TF_PRESSED))
                 pSaveLoadGame->Quicksave();
