@@ -2,6 +2,7 @@
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiEndian.h"
 #include <float.h>
 #include <stdlib.h>
+#include <string.h>
 #include "TESShared/Magic/AlchemyItem.h"
 #include "TESShared/Magic/MagicItem.h"
 #include "TESShared/TESFile.h"
@@ -41,6 +42,7 @@ AlchemyItem::~AlchemyItem()
 // FUNCTION PC1.2.1 0x004195F0 XB1.2.1 0x82124AA8 PC1.2 0x00412830 PC1.1 0x00412120 PC1.0 0x00418540 XB1.0 ?.
 void AlchemyItem::InitializeData()
 {
+    memset(&data, 0, sizeof(data));
     data.iCostOverride = 0xFFFFFFFF;
     data.iFlags = 0;
     TESForm::InitializeData();
@@ -133,6 +135,7 @@ size_t AlchemyItem::GetDataSize()
 AlchemyItem::AlchemyItem()
 {
     SetFormType(ALCH_ID);
+    memset(&data, 0, sizeof(data));
     data.iCostOverride = 0xFFFFFFFF;
     data.iFlags = 0;
     TESForm::InitializeData();
@@ -244,6 +247,7 @@ MagicSystem::SpellType IngredientItem::GetSpellType()
 // FUNCTION PC1.2.1 F0x004195F0 XB1.2.1 ? PC1.2 F0x00412830 PC1.1 F0x00412120 PC1.0 F0x00418540 XB1.0 ?.
 void IngredientItem::InitializeData()
 {
+    memset(&data, 0, sizeof(data));
     data.iCostOverride = 0xFFFFFFFF;
     data.iFlags = 0;
     TESForm::InitializeData();

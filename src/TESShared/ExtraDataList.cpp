@@ -1682,15 +1682,11 @@ void ExtraDataList::Save()
         {
             REFR_LOCK* pLock = ((ExtraLock*)pItem)->pLock;
             REFR_LOCK::ReadWriteData rwData;
-            rwData.cBaseLevel = 0;
-            rwData.cFlags = 0;
-            rwData.pKey = 0;
+            memset(&rwData, 0, sizeof(rwData));
             rwData.cFlags = pLock->cFlags;
             rwData.cBaseLevel = pLock->cBaseLevel;
             if (pLock->pKey)
                 rwData.pKey = pLock->pKey->GetFormID();
-            else
-                rwData.pKey = 0;
             TESForm::AddChunk(XLOC_ID, &rwData, 0xC);
             break;
         }
@@ -1830,6 +1826,7 @@ void ExtraDataList::Save()
             if (parent->pParent)
             {
                 ExtraEnableStateParent::EnableStateParentFileData filedata;
+                memset(&filedata, 0, sizeof(filedata));
                 filedata.iParentID = parent->pParent->GetFormID();
                 filedata.cFlags = parent->cFlags;
                 TESForm::AddChunk(XESP_ID, &filedata, 8);

@@ -144,6 +144,7 @@ void EffectItem::Save()
         if (!pScriptEffectData)
             return;
         ScriptEffectSaveData* pSaveData = (ScriptEffectSaveData*)_alloca(sizeof(ScriptEffectSaveData));
+        memset(pSaveData, 0, sizeof(ScriptEffectSaveData));
         pSaveData->iMagicSchool = pScriptEffectData->iMagicSchool;
         pSaveData->iScriptID = pScriptEffectData->iScriptID;
         pSaveData->iVisualsEffectID = pScriptEffectData->iVisualsEffectID;

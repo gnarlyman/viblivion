@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/Magic/EnchantmentItem.cpp).
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiEndian.h"
+#include <string.h>
 #include "Oblivion/AI/Actor.h"
 #include "TESShared/InventoryChanges.h"
 #include "TESShared/ExtraDataList.h"
@@ -26,6 +27,7 @@ EnchantmentItem::~EnchantmentItem()
 // FUNCTION PC1.2.1 0x00418EF0 XB1.2.1 0x8212C698 PC1.2 0x00418DB0 PC1.1 0x00417CE0 PC1.0 0x00417F10 XB1.0 ?.
 void EnchantmentItem::InitializeData()
 {
+    memset(&data, 0, sizeof(data));
     data.iCostOverride = 0xFFFFFFFF;
     data.iChargeOverride = 0xFFFFFFFF;
     data.iFlags = 0;
@@ -127,6 +129,7 @@ size_t EnchantmentItem::GetDataSize()
 EnchantmentItem::EnchantmentItem()
 {
     SetFormType(ENCH_ID);
+    memset(&data, 0, sizeof(data));
     data.iCostOverride = -1;
     data.iChargeOverride = 0xFFFFFFFF;
     data.iFlags = 0;

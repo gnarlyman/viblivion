@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/Magic/SpellItem.cpp).
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiEndian.h"
+#include <string.h>
 #include "Oblivion/AI/Actor.h"
 #include "TESShared/Magic/EffectItem.h"
 #include "TESShared/Magic/EffectSettingCollection.h"
@@ -36,6 +37,7 @@ SpellItem::~SpellItem()
 // FUNCTION PC1.2.1 0x0041D1B0 XB1.2.1 0x82131668 PC1.2 0x0041CF70 PC1.1 0x0041BC70 PC1.0 0x0041BDC0 XB1.0 ?.
 void SpellItem::InitializeData()
 {
+    memset(&data, 0, sizeof(data));
     data.iSpellType = MagicSystem::SPELL;
     data.iCostOverride = 0xFFFFFFFF;
     data.eLevelOverride = SkillLevel::NOVICE;
@@ -124,6 +126,7 @@ size_t SpellItem::GetDataSize()
 SpellItem::SpellItem()
 {
     SetFormType(SPEL_ID);
+    memset(&data, 0, sizeof(data));
     data.iSpellType = MagicSystem::SPELL;
     data.iCostOverride = 0xFFFFFFFF;
     data.eLevelOverride = SkillLevel::NOVICE;

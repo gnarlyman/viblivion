@@ -2,6 +2,7 @@
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiEndian.h"
 #include <float.h>
 #include <stdlib.h>
+#include <string.h>
 #include "TESShared/Magic/AlchemyItem.h"
 #include "TESShared/Magic/MagicItem.h"
 #include "TESShared/TESFile.h"
@@ -12,6 +13,7 @@
 IngredientItem::IngredientItem()
 {
     SetFormType(INGR_ID);
+    memset(&data, 0, sizeof(data));
     data.iCostOverride = 0xFFFFFFFF;
     data.iFlags = 0;
     TESForm::InitializeData();
