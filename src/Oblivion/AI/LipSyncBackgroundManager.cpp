@@ -392,7 +392,11 @@ bool LockFreeMap<Actor*,NiPointer<LipTask> >::GetAt(Actor* aKey, NiPointer<LipTa
 // FUNCTION PC1.2.1 F0x00438C10 XB1.2.1 0x82158A68 PC1.2 F0x00438C60 PC1.1 - PC1.0 - XB1.0 -.
 unsigned int LockFreeMap<Actor*,NiPointer<LipTask> >::GetBucketForKey(Actor* aKey)
 {
+#ifdef TES4_PTR64
+    return (UInt32)((uintptr_t)aKey % iNumBuckets);
+#else
     return (UInt32)(uintptr_t)aKey % iNumBuckets;
+#endif
 }
 
 // Name src: FNV PDB.
@@ -406,7 +410,11 @@ void LockFreeMap<Actor*,NiPointer<LipTask> >::IncrementCount()
 // FUNCTION PC1.2.1 F0x00642FF0 XB1.2.1 0x82158148 PC1.2 F0x00438AA0 PC1.1 - PC1.0 - XB1.0 -.
 bool LockFreeMap<Actor*,NiPointer<LipTask> >::IsKeyGreaterOrEqual(Actor* aKey1, Actor* aKey2)
 {
+#ifdef TES4_PTR64
+    return aKey1 >= aKey2;
+#else
     return (UInt32)(uintptr_t)aKey1 >= (UInt32)(uintptr_t)aKey2;
+#endif
 }
 
 // Name src: FNV PDB.

@@ -215,12 +215,21 @@ bool PackageLocation::Compare(PackageLocation* apCompare)
         return true;
     if (GetRadius() != apCompare->GetRadius())
         return true;
+#ifdef TES4_PTR64
+    if (GetLocReference() != apCompare->GetLocReference())
+        return true;
+    if (GetLocCell() != apCompare->GetLocCell())
+        return true;
+    if (GetLocObject() != apCompare->GetLocObject())
+        return true;
+#else
     if ((UInt32)(uintptr_t)GetLocReference() != (UInt32)(uintptr_t)apCompare->GetLocReference())
         return true;
     if ((UInt32)(uintptr_t)GetLocCell() != (UInt32)(uintptr_t)apCompare->GetLocCell())
         return true;
     if ((UInt32)(uintptr_t)GetLocObject() != (UInt32)(uintptr_t)apCompare->GetLocObject())
         return true;
+#endif
     if ((UInt32)GetLocObjectType() != (UInt32)apCompare->GetLocObjectType())
         return true;
     return false;

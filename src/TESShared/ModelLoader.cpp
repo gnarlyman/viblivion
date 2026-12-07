@@ -4110,7 +4110,11 @@ void LockFreeStringMap<Model*>::LockFreeStringMapIterator::DeleteKey(const char*
 // FUNCTION PC1.2.1 0x00438C10 XB1.2.1 0x82158A68 PC1.2 0x00438C60 PC1.1 - PC1.0 - XB1.0 ?.
 UInt32 LockFreeMap<TESObjectREFR*, NiPointer<QueuedReference> >::GetBucketForKey(TESObjectREFR* aKey)
 {
+#ifdef TES4_PTR64
+    return (UInt32)((uintptr_t)aKey % iNumBuckets);
+#else
     return (UInt32)(uintptr_t)aKey % iNumBuckets;
+#endif
 }
 
 // Name & args src: OR PDB.

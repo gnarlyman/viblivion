@@ -612,6 +612,15 @@ void Font::PrepText(BSStringT<char>& axTextString, Font::TextData& axData)
             UInt32 uiNameLength = strlen(ptemp) + 2;
             Setting* pEntitySetting = 0;
             SettingT<GameSettingCollection>::stCollection.SettingsA.GetAt(ptemp, pEntitySetting);
+#ifdef TES4_PTR64
+            uintptr_t iEntity = (uintptr_t)pEntitySetting;
+            SInt32 iindex = 0;
+            for (; iindex < 0x1D; iindex++)
+            {
+                if (iEntity == (uintptr_t)psUserActions[iindex])
+                    break;
+            }
+#else
             SInt32 iEntity = (SInt32)(uintptr_t)pEntitySetting;
             SInt32 iindex = 0;
             for (; iindex < 0x1D; iindex++)
@@ -619,6 +628,7 @@ void Font::PrepText(BSStringT<char>& axTextString, Font::TextData& axData)
                 if (iEntity == (SInt32)(uintptr_t)psUserActions[iindex])
                     break;
             }
+#endif
             if (iindex == 0x1D)
             {
                 for (iindex = 0; iindex < 0x1D; iindex++)
