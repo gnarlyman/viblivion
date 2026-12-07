@@ -1381,10 +1381,15 @@ NiDX9Renderer* Renderer::Init(HWND ahWnd, HINSTANCE ahInstance)
         SetAdapterMessage("NiXAdapaterDesc::GetDeviceCaps() failed.");
         return 0;
     }
+#ifdef TES4_PTR64
+    // Gamma runs in our shader pass rather than the OS desktop ramp, so it works in windowed mode too.
+    Renderer::bGammaSupport = (pCaps->Caps2 >> 17) & 1;
+#else
     if (Renderer::QFullScreen())
         Renderer::bGammaSupport = (pCaps->Caps2 >> 17) & 1;
     else
         Renderer::bGammaSupport = false;
+#endif
     UInt16 usSlots = (UInt16)pCaps->PS20Caps.NumInstructionSlots;
     const char* pcDescription = pAdapter->m_kAdapterIdentifier.Description;
     const char* pcDriver = pAdapter->m_kAdapterIdentifier.Driver;

@@ -496,7 +496,7 @@ public:
     HRESULT Present(const RECT* pSourceRect, const RECT* pDestRect, HWND hDestWindowOverride,
                     const RGNDATA* pDirtyRegion) override;
     HRESULT GetBackBuffer(UINT iSwapChain, UINT iBackBuffer, D3DBACKBUFFER_TYPE Type, Surface** ppBackBuffer) override;
-    void SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP*) override {}
+    void SetGammaRamp(UINT iSwapChain, DWORD Flags, const D3DGAMMARAMP* pRamp) override;
 
     HRESULT CreateTexture(UINT Width, UINT Height, UINT Levels, DWORD Usage, D3DFORMAT Format, D3DPOOL Pool,
                           Texture** ppTexture, HANDLE* pSharedHandle) override;
@@ -865,11 +865,24 @@ public:
     VkSurfaceKHR m_hSurface = VK_NULL_HANDLE;
     VkSwapchainKHR m_hSwapchain = VK_NULL_HANDLE;
     std::vector<VkImage> m_kSwapImages;
+    std::vector<VkImageView> m_kSwapViews;
     std::vector<VkSemaphore> m_kPresentSems;
     VkExtent2D m_kSwapExtent = {0, 0};
     VkFormat m_eSwapFormat = VK_FORMAT_B8G8R8A8_UNORM;
     bool m_bSwapchainDirty = true;
     uint32_t m_uiVSyncSerial = 0;   // rhi::GetVSync serial the swapchain was made for
+    D3DGAMMARAMP m_kGammaRamp = {};
+    bool m_bGammaIdentity = true;
+    float m_afGammaLut[256][4] = {};
+    VkDescriptorSetLayout m_hGammaSetLayout = VK_NULL_HANDLE;
+    VkPipelineLayout m_hGammaPipeLayout = VK_NULL_HANDLE;
+    VkPipeline m_hGammaPipeline = VK_NULL_HANDLE;
+    VkFormat m_eGammaPipeFormat = VK_FORMAT_UNDEFINED;
+    VkShaderModule m_hGammaVS = VK_NULL_HANDLE, m_hGammaPS = VK_NULL_HANDLE;
+    VkSampler m_hGammaSamplerLinear = VK_NULL_HANDLE, m_hGammaSamplerNearest = VK_NULL_HANDLE;
+    void W_SetGammaRamp(const D3DGAMMARAMP* pRamp, bool bIdentity);
+    bool EnsureGammaPass();
+    void DestroyGammaPass();
     bool CreateSwapchain();
     void DestroySwapchain();
     bool CreateBackBuffer(std::string& error);

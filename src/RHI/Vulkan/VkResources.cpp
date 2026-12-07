@@ -151,7 +151,11 @@ GpuImage* VulkanDevice::ResolveForRead(VkCommandBuffer hCmd, GpuImage& kImg)
         kInfo.mipLevels = kInfo.arrayLayers = 1;
         kInfo.samples = VK_SAMPLE_COUNT_1_BIT;
         kInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-        kInfo.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VkFormatProperties kProps = {};
+        vkGetPhysicalDeviceFormatProperties(m_hPhysical, kImg.format, &kProps);
+        bool bSampled = (kProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) != 0;
+        kInfo.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                      (bSampled ? VK_IMAGE_USAGE_SAMPLED_BIT : 0);
         VmaAllocationCreateInfo kAlloc = {};
         kAlloc.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
         if (vmaCreateImage(m_hAllocator, &kInfo, &kAlloc, &r.image, &r.alloc, 0) != VK_SUCCESS)
@@ -163,7 +167,11 @@ GpuImage* VulkanDevice::ResolveForRead(VkCommandBuffer hCmd, GpuImage& kImg)
         r.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         r.width = kImg.width;
         r.height = kImg.height;
+        r.usage = kInfo.usage;
+        r.viewType = VK_IMAGE_VIEW_TYPE_2D;
         r.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+        if (bSampled)
+            r.sampledView = CreateView(r, VK_IMAGE_VIEW_TYPE_2D, 0, 1, 0, 1, true, 0);
     }
     Transition(hCmd, kImg, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     Transition(hCmd, r, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
@@ -1612,6 +1620,12 @@ HRESULT VulkanDevice::W_SaveSurfaceToFile(const char* pDestFile, Surface* pSrcSu
         }
         default:
             o[0] = o[1] = o[2] = p[0];
+        }
+        if (s == m_pBackBuffer && !m_bGammaIdentity)
+        {
+            o[0] = (uint8_t)((m_kGammaRamp.red[o[0]] * 255u + 32767u) / 65535u);
+            o[1] = (uint8_t)((m_kGammaRamp.green[o[1]] * 255u + 32767u) / 65535u);
+            o[2] = (uint8_t)((m_kGammaRamp.blue[o[2]] * 255u + 32767u) / 65535u);
         }
     }
     return WritePNG(pDestFile, w, h, kRGB.data()) ? D3D_OK : E_FAIL;
