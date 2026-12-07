@@ -402,6 +402,37 @@ SettingT<INISettingCollection> iSceneScale("iSceneScale:Display", 100);
 int g_iSceneScaleDynamic;
 #endif
 
+#ifdef TES4_FPS_UNLOCK
+// Size HDR blur targets so bloom sharpness scales with resolution and Hor+ aspect ratios:
+// - Keep vanilla 256 height up to 768p (480p, 720p, 768p)
+// - Promote to 512 above 768p (1080p, 1440p, 3440x1440, 4K / 2160p+) to avoid 4x FP16 RT cost at 4K+
+// Above 16:9 (when non-power-of-two targets are active), widen width proportionally so Hor+ FOVs keep circular bloom.
+static void GetHDRBlurTargetDimensions(NiRenderer* apOwner, UInt32& auiBlurW, UInt32& auiBlurH, UInt32& auiScreenH)
+{
+    NiRenderTargetGroup* pGroup = apOwner ? apOwner->GetDefaultRenderTargetGroup() : 0;
+    UInt32 uiScreenW = pGroup ? pGroup->GetWidth(0) : 0;
+    auiScreenH = pGroup ? pGroup->GetHeight(0) : 0;
+    if (auiScreenH > 768u)
+        auiBlurH = 0x200u;
+    else
+        auiBlurH = 0x100u;
+    auiBlurW = auiBlurH;
+    if (g_bBlurP20Flag && auiScreenH > 0
+        && (unsigned long long)uiScreenW * 9ull > (unsigned long long)auiScreenH * 16ull + (auiScreenH / 2u))
+    {
+        UInt32 uiScaledW = (UInt32)(((unsigned long long)auiBlurH * (unsigned long long)uiScreenW * 9ull
+                                        + (unsigned long long)auiScreenH * 8ull)
+            / ((unsigned long long)auiScreenH * 16ull));
+        uiScaledW = (uiScaledW + 15u) & ~15u;
+        if (uiScaledW < auiBlurH)
+            uiScaledW = auiBlurH;
+        if (uiScaledW > 0x1000u)
+            uiScaledW = 0x1000u;
+        auiBlurW = uiScaledW;
+    }
+}
+#endif
+
 // Fills the size, format and type of a render target by its id.
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 0x007C0D10 XB1.2.1 0x826DF568 PC1.2 0x007CF8C0 PC1.1 0x0086BCA0 PC1.0 0x0086BAD0 XB1.0 ?.
@@ -411,26 +442,27 @@ void BSTextureManager::LookupTextureParameters(NiRenderer* apOwner, UInt32 auiId
     switch (auiId)
     {
 #ifdef TES4_FPS_UNLOCK
-    // HDR blur chain at 512x512, not 256x256 (blocky glows at high res). The kernel is in texels, so the ini doubles
-    // it (fBlurRadius 7, iNumBlurpasses 3). Square keeps the 4:1 luminance chain.
     case 0:
-        *apuiType = 0x26;
-        *apuiHeight = 0x200;
-        *apuiWidth = 0x200;
-        *apuiFormat = 0x71;
-        return;
-    case 1:
-        *apuiType = 0x26;
-        *apuiWidth = 0x200;
-        *apuiHeight = max(0x200, (SInt32)((float)apOwner->GetDefaultRenderTargetGroup()->GetHeight(0) * 0.5f));
-        *apuiFormat = 0x71;
-        return;
     case 2:
+    {
+        UInt32 uiBlurW = 0, uiBlurH = 0, uiScreenH = 0;
+        GetHDRBlurTargetDimensions(apOwner, uiBlurW, uiBlurH, uiScreenH);
         *apuiType = 0x26;
-        *apuiHeight = 0x200;
-        *apuiWidth = 0x200;
+        *apuiHeight = uiBlurH;
+        *apuiWidth = uiBlurW;
         *apuiFormat = 0x71;
         return;
+    }
+    case 1:
+    {
+        UInt32 uiBlurW = 0, uiBlurH = 0, uiScreenH = 0;
+        GetHDRBlurTargetDimensions(apOwner, uiBlurW, uiBlurH, uiScreenH);
+        *apuiType = 0x26;
+        *apuiWidth = uiBlurW;
+        *apuiHeight = max((SInt32)uiBlurH, (SInt32)((float)uiScreenH * 0.5f));
+        *apuiFormat = 0x71;
+        return;
+    }
 #else
     case 0:
         *apuiType = 0x26;

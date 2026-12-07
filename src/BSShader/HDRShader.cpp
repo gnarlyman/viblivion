@@ -412,6 +412,70 @@ float g_afHDRKernelHigh[64] = { 2.5f, 2.5f, 0.0625f, 0.0f, 1.5f, 2.5f, 0.0625f, 
 // GLOBAL PC1.2.1 0x00B2C7A8 XB1.2.1 ? PC1.2 0x00B27638 PC1.1 0x00AE77C0 PC1.0 0x00AD21B0 XB1.0 ?. Name src: inferred
 float g_afHDRKernelLow[16] = { 3.0f, 3.0f, 0.25f, 0.0f, 1.0f, 3.0f, 0.25f, 0.0f, 1.0f, 1.0f, 0.25f, 0.0f, 3.0f, 1.0f, 0.25f, 0.0f };
 
+#ifdef TES4_FPS_UNLOCK
+// Per-pass blur texel stride (integer texel steps for FILTER_NEAREST) and luminance downsample step override.
+static UInt32 s_uiHDRBlurStride = 1u;
+static float s_afHDRLuminanceStepScale[2] = { 0.0f, 0.0f };
+
+// Build a compact variance-conserving integer stride schedule so sum(stride^2) ~= aiPasses * (blurH / 256)^2
+// in a single pass sequence (always starting with stride 1 under FILTER_NEAREST to prevent ringing).
+static UInt32 BuildHDRBlurSchedule(UInt32 auiBlurH, SInt32 aiPasses, UInt32* apuiStrides, UInt32 auiMaxPasses)
+{
+    if (!apuiStrides || auiMaxPasses == 0 || aiPasses <= 0)
+        return 0;
+    UInt32 uiScale = auiBlurH > 256u ? (auiBlurH / 256u) : 1u;
+    if (uiScale <= 1u)
+    {
+        UInt32 uiN = (UInt32)aiPasses < auiMaxPasses ? (UInt32)aiPasses : auiMaxPasses;
+        for (UInt32 i = 0; i < uiN; ++i)
+            apuiStrides[i] = 1u;
+        return uiN;
+    }
+    UInt32 uiTarget = (UInt32)aiPasses * uiScale * uiScale;
+    UInt32 uiCount = 0;
+    apuiStrides[uiCount++] = 1u;
+    UInt32 uiVar = 1u;
+    UInt32 uiNext = 2u;
+    while (uiVar * 100u < uiTarget * 85u && uiCount < auiMaxPasses)
+    {
+        UInt32 uiCand = uiNext < uiScale ? uiNext : uiScale;
+        UInt32 uiBest = 0;
+        for (UInt32 s = uiCand; s >= 1u; --s)
+        {
+            if (uiVar + s * s <= uiTarget + s)
+            {
+                uiBest = s;
+                break;
+            }
+        }
+        if (uiBest == 0 || (uiBest == 1u && uiVar * 100u >= uiTarget * 85u))
+            break;
+        apuiStrides[uiCount++] = uiBest;
+        uiVar += uiBest * uiBest;
+        if (uiBest == uiNext && uiNext < uiScale)
+            ++uiNext;
+    }
+    return uiCount;
+}
+#endif
+
+// Return 1D separable blur texel step using the current integer stride so every tap lands on
+// exact texel centers under FILTER_NEAREST without tap-gap ringing.
+static float ComputeHDRBlurTexelStep(BSRenderedTexture* apTex, bool abVertical)
+{
+    if (!apTex)
+        return 0.0f;
+    UInt32 uiAxis = abVertical ? apTex->GetHeight() : apTex->GetWidth();
+    if (uiAxis == 0)
+        return 0.0f;
+#ifdef TES4_FPS_UNLOCK
+    UInt32 uiStride = s_uiHDRBlurStride ? s_uiHDRBlurStride : 1u;
+    return (float)uiStride / (float)uiAxis;
+#else
+    return 1.0f / (float)uiAxis;
+#endif
+}
+
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x007C0560 XB1.2.1 0x826D33F0 PC1.2 0x007CF110 PC1.1 0x008700B0 PC1.0 0x0086FEA0 XB1.0 ?.
 UInt32 HDRShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInstance* apSkin, NiGeometryData::RendererData* apRendererData, const NiPropertyState* apState, const NiDynamicEffectState* apEffects, const NiTransform& arWorld, const NiBound& arWorldBound)
@@ -440,7 +504,7 @@ UInt32 HDRShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInstance* a
         spPass = aspPasses[1];
         spStage = (NiD3DTextureStage*)spPass->m_kStages.GetAt(0);
         spStage->SetTexture(spRenderedTexture7C->GetTexture());
-        g_afHDRBlurScale[0] = 1.0f / (float)spRenderedTexture7C->GetWidth();
+        g_afHDRBlurScale[0] = ComputeHDRBlurTexelStep(spRenderedTexture7C, false);
         g_afHDRBlurScale[1] = 0.0f;
         memcpy((float*)g_akHDRBlurData, g_aafHDRKernelTable[iLevel], sizeof(float) * 60);
         for (SInt32 i = 0; i < 15; ++i)
@@ -460,7 +524,7 @@ UInt32 HDRShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInstance* a
         spStage = (NiD3DTextureStage*)spPass->m_kStages.GetAt(0);
         spStage->SetTexture(spRenderedTexture7C->GetTexture());
         g_afHDRBlurScale[0] = 0.0f;
-        g_afHDRBlurScale[1] = 1.0f / (float)spRenderedTexture7C->GetWidth();
+        g_afHDRBlurScale[1] = ComputeHDRBlurTexelStep(spRenderedTexture7C, true);
         memcpy((float*)g_akHDRBlurData, g_aafHDRKernelTable[iLevel], sizeof(float) * 60);
         for (SInt32 i = 0; i < 15; ++i)
             g_akHDRBlurData[i].b /= g_afHDRKernelNorm[iLevel];
@@ -487,8 +551,21 @@ UInt32 HDRShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInstance* a
             spPass->SetVertexShader(apkVertexShaders[1]);
             spPass->SetPixelShader(apkPixelShaders[1]);
         }
+#ifdef TES4_FPS_UNLOCK
+        if (uiCurrentPass == 3 && s_afHDRLuminanceStepScale[0] > 0.0f)
+        {
+            g_afHDRBlurScale[0] = s_afHDRLuminanceStepScale[0];
+            g_afHDRBlurScale[1] = s_afHDRLuminanceStepScale[1];
+        }
+        else
+        {
+            g_afHDRBlurScale[0] = 1.0f / (float)spRenderedTexture7C->GetWidth();
+            g_afHDRBlurScale[1] = 1.0f / (float)spRenderedTexture7C->GetHeight();
+        }
+#else
         g_afHDRBlurScale[0] = 1.0f / (float)spRenderedTexture7C->GetWidth();
         g_afHDRBlurScale[1] = 1.0f / (float)spRenderedTexture7C->GetHeight();
+#endif
         break;
     case 7:
         spPass = aspPasses[7];
@@ -634,6 +711,9 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     UInt32 uiWidth = pTempA->GetWidth();
     UInt32 uiHeight = pTempA->GetHeight();
     BSRenderedTexture* pSource = *appSource;
+#if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
+    UInt32 uiCurAnisoW = 0, uiCurAnisoH = 0;
+#endif
     if (ucAnisoDownsample)
     {
         SetRenderedTexture(pSource);
@@ -655,6 +735,10 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
         NiD3DRenderer* pR = (NiD3DRenderer*)NiRenderer::GetRenderer();
         pR->GetD3DDevice()->SetSamplerState(0, D3DSAMP_MAXANISOTROPY, 8);
         BSRenderedTexture* pSmall = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, BSTextureManager::TEX_HDR_DOWNSAMPLE_ANISOINTERMEDIATE);
+#if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
+        uiCurAnisoW = pSmall ? pSmall->GetWidth() : 0;
+        uiCurAnisoH = pSmall ? pSmall->GetHeight() : 0;
+#endif
         BSRenderedTexture::StartOffscreen(uiClear, pSmall->GetRenderTargetGroup());
         pR = (NiD3DRenderer*)NiRenderer::GetRenderer();
         pR->SetScreenSpaceCameraData((const NiRect<float>*)&kRect);
@@ -696,6 +780,30 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
         NiTexture* pTex = (*appSource)->GetTexture();
         ((DebugShader*)(NiD3DShader*)BSShaderManager::GetSDInfo(9)->spShader)->SetTextureToRender(pTex);
     }
+#ifdef TES4_FPS_UNLOCK
+    // Step down to the largest power-of-4 strictly smaller than the larger axis first so 512x512 / ultrawide
+    // targets transition cleanly onto the symmetric 4:1 pyramid (256 -> 64 -> 16 -> 4 -> 1) without 2x2 bias.
+    while ((SInt32)uiWidth > 1 || (SInt32)uiHeight > 1)
+    {
+        UInt32 uiMaxDim = uiWidth > uiHeight ? uiWidth : uiHeight;
+        UInt32 uiNext = 1u;
+        while (uiNext * 4u < uiMaxDim)
+            uiNext *= 4u;
+        uiWidth = uiNext;
+        uiHeight = uiNext;
+        BSRenderedTexture* pNext = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiWidth, uiHeight, 4, 0x71, 0);
+        uiCurrentPass = 3;
+        SetRenderedTexture(pFinal);
+        s_afHDRLuminanceStepScale[0] = 0.25f / (float)uiWidth;
+        s_afHDRLuminanceStepScale[1] = 0.25f / (float)uiHeight;
+        HDR_RENDER(uiClear, pNext, 0);
+        s_afHDRLuminanceStepScale[0] = 0.0f;
+        s_afHDRLuminanceStepScale[1] = 0.0f;
+        if (pFinal != *appSource && pFinal != pTempA)
+            BSShaderManager::pTextureManager->ReturnRenderedTexture(pFinal);
+        pFinal = pNext;
+    }
+#else
     while ((SInt32)uiWidth > 1 && (SInt32)uiHeight > 1)
     {
         uiWidth = (SInt32)uiWidth / 4;
@@ -712,6 +820,7 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
             BSShaderManager::pTextureManager->ReturnRenderedTexture(pFinal);
         pFinal = pNext;
     }
+#endif
     BSRenderedTexture* pSaved = g_spHDRLuminanceTexture;
     if (!pSaved)
     {
@@ -753,6 +862,21 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     HDR_RENDER(uiClear, pTempC, 0);
     SInt32 iCount = g_bHDRPassSelect ? HDRShader::iBlurPassesInterior : HDRShader::iBlurPasses;
     iCount = abs(iCount);
+#ifdef TES4_FPS_UNLOCK
+    UInt32 auiStrides[64];
+    UInt32 uiSubPasses = BuildHDRBlurSchedule(pTempC ? pTempC->GetHeight() : 256u, iCount, auiStrides, 64u);
+    for (UInt32 s = 0; s < uiSubPasses; ++s)
+    {
+        s_uiHDRBlurStride = auiStrides[s];
+        uiCurrentPass = 1;
+        SetRenderedTexture(pTempC);
+        HDR_RENDER(uiClear, pTempA, 0);
+        uiCurrentPass = 2;
+        SetRenderedTexture(pTempA);
+        HDR_RENDER(uiClear, pTempC, 0);
+    }
+    s_uiHDRBlurStride = 1u;
+#else
     for (SInt32 i = 0; i < iCount; ++i)
     {
         uiCurrentPass = 1;
@@ -762,6 +886,7 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
         SetRenderedTexture(pTempA);
         HDR_RENDER(uiClear, pTempC, 0);
     }
+#endif
     uiCurrentPass = BlurShader::iBlendType == BlurShader::BLEND_BASE_BLUR ? 9 : 0;
     SetRenderedTexture(pTempC);
     NiRenderedTexture* pSourceTexture = (*appSource) ? (*appSource)->m_spRenderedTexture : NiPointer<NiRenderedTexture>(0);
@@ -808,8 +933,26 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
         NiRenderedTexture* pLumTex = g_spHDRLuminanceTexture ? g_spHDRLuminanceTexture->m_spRenderedTexture : NiPointer<NiRenderedTexture>(0);
         ((DebugShader*)(NiD3DShader*)BSShaderManager::GetSDInfo(9)->spShader)->SetTextureToRender(pLumTex);
     }
+#if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
+    static UInt32 s_uiLastBlurW = 0, s_uiLastBlurH = 0, s_uiLastAnisoW = 0, s_uiLastAnisoH = 0;
+    UInt32 uiCurBlurW = pTempA ? pTempA->GetWidth() : 0;
+    UInt32 uiCurBlurH = pTempA ? pTempA->GetHeight() : 0;
+#endif
     BSShaderManager::pTextureManager->ReturnRenderedTexture(pTempA);
     BSShaderManager::pTextureManager->ReturnRenderedTexture(pTempC);
+#if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
+    if (s_uiLastBlurH != 0 && (s_uiLastBlurW != uiCurBlurW || s_uiLastBlurH != uiCurBlurH || s_uiLastAnisoW != uiCurAnisoW || s_uiLastAnisoH != uiCurAnisoH))
+    {
+        if (s_uiLastBlurW > 256u || s_uiLastBlurH > 256u)
+            BSShaderManager::pTextureManager->FreeUnusedSized(s_uiLastBlurW, s_uiLastBlurH);
+        if ((s_uiLastAnisoW > 256u || s_uiLastAnisoH > 256u) && (s_uiLastAnisoW != s_uiLastBlurW || s_uiLastAnisoH != s_uiLastBlurH))
+            BSShaderManager::pTextureManager->FreeUnusedSized(s_uiLastAnisoW, s_uiLastAnisoH);
+    }
+    s_uiLastBlurW = uiCurBlurW;
+    s_uiLastBlurH = uiCurBlurH;
+    s_uiLastAnisoW = uiCurAnisoW;
+    s_uiLastAnisoH = uiCurAnisoH;
+#endif
     if (pFinal != g_spHDRLuminanceTexture)
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pFinal);
     if (BSShaderManager::bSLIMode)
