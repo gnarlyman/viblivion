@@ -924,6 +924,7 @@ std::string GenerateFFVertexShader(const FFVSKey& key, DxsoShaderInfo& info)
     if (k.hasPSize)
         b += "    gl_PointSize = v" + Str(kFFLocPSize) + ".x;\n";
     b += "    d3d_clip(gl_Position);\n";
+    b += "    gl_Position.xy += rs.vpHalfPixel.xy * gl_Position.w;\n";
     b += "}\n";
     return h + b;
 }

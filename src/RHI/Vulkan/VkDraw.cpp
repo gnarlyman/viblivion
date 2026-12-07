@@ -844,8 +844,8 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
     {
     DynState ds;
     memset(&ds, 0, sizeof(ds));
-    ds.vp.x = (float)m_kViewport.X + 0.5f;
-    ds.vp.y = (float)(m_kViewport.Y + m_kViewport.Height) + 0.5f;
+    ds.vp.x = (float)m_kViewport.X;
+    ds.vp.y = (float)(m_kViewport.Y + m_kViewport.Height);
     ds.vp.width = (float)m_kViewport.Width;
     ds.vp.height = -(float)m_kViewport.Height;
     ds.vp.minDepth = std::min(std::max(m_kViewport.MinZ, 0.0f), 1.0f);
@@ -1018,6 +1018,8 @@ SkipDynamic:
             rs.bumpEnvLum[i][0] = AsFloat(m_adwTSS[i][D3DTSS_BUMPENVLSCALE]);
             rs.bumpEnvLum[i][1] = AsFloat(m_adwTSS[i][D3DTSS_BUMPENVLOFFSET]);
         }
+        rs.vpHalfPixel[0] = m_kViewport.Width ? 1.0f / (float)m_kViewport.Width : 0.0f;
+        rs.vpHalfPixel[1] = m_kViewport.Height ? -1.0f / (float)m_kViewport.Height : 0.0f;
         uint8_t* p;
         if (RingAlloc(sizeof(rs), m_kProps.limits.minUniformBufferOffsetAlignment, m_kRSUpload.buffer, m_kRSUpload.offset, p))
         {

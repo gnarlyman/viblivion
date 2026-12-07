@@ -26,8 +26,8 @@
 //   location  10     FOG (float)           (oFog; defaults to 1.0 = unfogged when the shader does not write it)
 // Every vertex shader writes all 11 locations (unwritten ones get their defaults: COLOR0 = 1, everything else 0,
 // fog = 1) so any pixel shader links with any vertex shader.
-// Position: gl_Position = oPos unchanged. The backend flips Y and applies D3D9's half-pixel offset through the
-// viewport (x + 0.5, y + height + 0.5, height negated), so shaders do nothing about either.
+// Position: D3D9 half-pixel center offset (1/vpWidth, -1/vpHeight) is applied in clip space via rs.vpHalfPixel.xy *
+// gl_Position.w after user clip planes; the backend flips Y through the viewport (x, y + height, height negated).
 // User clip planes: every vertex shader writes gl_ClipDistance[0..5] = enabled ? dot(oPos, plane) : 1.0.
 //
 // Pixel outputs: layout(location = n) out vec4 oC<n>; gl_FragDepth for oDepth.
@@ -79,6 +79,7 @@ struct RenderStateBlock
     float clipPlanes[6][4];
     float bumpEnvMat[8][4]; // per stage: m00, m01, m10, m11
     float bumpEnvLum[8][4]; // per stage: lscale, loffset
+    float vpHalfPixel[4];   // x = 1 / vpWidth, y = -1 / vpHeight (D3D9 half-pixel center in clip space)
 };
 
 static const char kGlslRenderStateBlock[] =
@@ -91,6 +92,7 @@ static const char kGlslRenderStateBlock[] =
     "    vec4 clipPlanes[6];\n"
     "    vec4 bumpEnvMat[8];\n"
     "    vec4 bumpEnvLum[8];\n"
+    "    vec4 vpHalfPixel;\n"
     "} rs;\n";
 
 // GLSL helpers every generated pixel shader below SM3 uses for fog, and every pixel shader for alpha test.

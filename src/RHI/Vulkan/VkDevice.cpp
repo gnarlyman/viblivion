@@ -1300,6 +1300,7 @@ HRESULT VulkanDevice::W_SetRenderTarget(DWORD i, Surface* pRenderTarget)
         m_kViewport.MaxZ = 1.0f;
         m_kScissor = {0, 0, (LONG)p->Width(), (LONG)p->Height()};
         m_bFFDirty = true;
+        m_bRSBlockDirty = true;
     }
     return D3D_OK;
 }
@@ -2108,6 +2109,7 @@ HRESULT VulkanDevice::W_SetViewport(const D3DVIEWPORT9* pViewport)
         return D3DERR_INVALIDCALL;
     m_kViewport = *pViewport;
     m_bFFDirty = true;
+    m_bRSBlockDirty = true;
     return D3D_OK;
 }
 

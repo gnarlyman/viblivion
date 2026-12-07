@@ -2034,6 +2034,7 @@ private:
             if (!psize.empty())
                 post += "    gl_PointSize = " + psize + ";\n";
             post += "    d3d_clip(gl_Position);\n";
+            post += "    gl_Position.xy += rs.vpHalfPixel.xy * gl_Position.w;\n";
             m_info.outputMask = written;
             return;
         }
@@ -2043,6 +2044,7 @@ private:
         if (!psize.empty())
             post += "    gl_PointSize = " + psize + ";\n";
         post += "    d3d_clip(gl_Position);\n";
+        post += "    gl_Position.xy += rs.vpHalfPixel.xy * gl_Position.w;\n";
         m_info.outputMask = written;
     }
 
