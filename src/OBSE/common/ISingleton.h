@@ -1,9 +1,8 @@
 #pragma once
 
 #include "IErrors.h"
-
-#pragma warning(push)
-#pragma warning(disable: 4311 4312)
+#include <cstddef>
+#include <cstdint>
 
 /**
  *	A singleton base class
@@ -20,8 +19,8 @@ class ISingleton
 		ISingleton()
 		{
 			ASSERT(!ms_Singleton);
-			int offset = (int)(T *)1 - (int)(ISingleton <T> *)(T *)1;
-			ms_Singleton = (T *)((int)this + offset);
+			ptrdiff_t offset = (intptr_t)(T *)(uintptr_t)1 - (intptr_t)(ISingleton <T> *)(T *)(uintptr_t)1;
+			ms_Singleton = (T *)((intptr_t)this + offset);
 		}
 
 		virtual ~ISingleton()
@@ -49,5 +48,3 @@ class ISingleton
 };
 
 template <typename T> T * ISingleton <T>::ms_Singleton = 0;
-
-#pragma warning(pop)

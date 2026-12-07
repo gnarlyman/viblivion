@@ -411,7 +411,7 @@ void __stdcall HandleEventForCallingObject(UInt32 id, TESObjectREFR* callingObj,
 			}
 			if (id == kEventID_EventKey || id == kEventID_EventControl) {
 				ignoreNull = true;
-				if ((arg0 != iter->source && (SInt32)iter->source != -1) || arg1 != iter->object && (SInt32)iter->object != -1) {
+				if ((arg0 != iter->source && (intptr_t)iter->source != -1) || arg1 != iter->object && (intptr_t)iter->object != -1) {
 					++iter;
 					continue;
 				}
@@ -746,7 +746,7 @@ bool DispatchUserDefinedEvent (const char* eventName, Script* sender, UInt32 arg
 	g_ArrayMap.SetElementString (argsArrayId, "eventSender", senderName);
 
 	// dispatch
-	HandleEvent (eventID, (void*)argsArrayId, NULL);
+	HandleEvent (eventID, (void*)(uintptr_t)argsArrayId, NULL);
 	return true;
 }
 

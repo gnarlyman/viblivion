@@ -538,7 +538,7 @@ bool InternalFunctionCaller::PopulateArgs(ScriptEventList* eventList, FunctionIn
 
 		switch (param->varType) {
 			case Script::eVarType_Integer:
-				var->fValue = (SInt32)m_args[i];
+				var->fValue = (SInt32)(intptr_t)m_args[i];
 				break;
 			case Script::eVarType_Float:
 				var->fValue = *((float*)&m_args[i]);
@@ -554,7 +554,7 @@ bool InternalFunctionCaller::PopulateArgs(ScriptEventList* eventList, FunctionIn
 				break;
 			case Script::eVarType_Array:
 				{
-					ArrayID arrID = (ArrayID)m_args[i];
+					ArrayID arrID = (ArrayID)(uintptr_t)m_args[i];
 					if (g_ArrayMap.Exists (arrID))
 						g_ArrayMap.AddReference (&var->fValue, arrID, info->GetScript()->GetModIndex());
 					else
@@ -614,7 +614,7 @@ namespace PluginAPI {
 						*result =  ret->GetTESForm();
 						break;
 					case kTokenType_Array:
-						*result = (OBSEArrayVarInterface::Array*)ret->GetArray();
+						*result = (OBSEArrayVarInterface::Array*)(uintptr_t)ret->GetArray();
 						break;
 					case kTokenType_String:
 						{

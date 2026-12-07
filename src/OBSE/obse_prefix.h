@@ -1,6 +1,6 @@
 // Common prefix of the OBSE sources: OBSE's base utilities plus the game's script types.
 #pragma once
-#pragma warning(disable: 4018 4244 4267 4305 4288 4312 4311 4996)
+#pragma warning(disable: 4018 4244 4267 4305 4288 4996)
 
 #include <cstdlib>
 #include <cstdio>

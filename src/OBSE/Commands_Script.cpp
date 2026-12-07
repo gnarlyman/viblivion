@@ -438,13 +438,13 @@ static bool ExtractEventCallback(ExpressionEvaluator& eval, EventManager::EventC
 						if (!_stricmp(key, "ref") || !_stricmp(key, "first")) {
 							found_f = true;
 							if (isInputEvent) 
-								sourceFilter = (TESObjectREFR*)(UInt32)pair->right->GetNumber();
+								sourceFilter = (TESObjectREFR*)(intptr_t)(SInt32)pair->right->GetNumber();
 							else sourceFilter = OBLIVION_CAST(pair->right->GetTESForm(), TESForm, TESObjectREFR);
 						}
 						else if (!_stricmp(key, "object") || !_stricmp(key, "second")) {
 							found_s = true;
 							if (isInputEvent)
-								targetFilter = (TESObjectREFR*)(UInt32)pair->right->GetNumber();
+								targetFilter = (TESObjectREFR*)(intptr_t)(SInt32)pair->right->GetNumber();
 
 							// special-case MGEF
 							else if (!_stricmp(eventName, "onmagiceffecthit")) {
