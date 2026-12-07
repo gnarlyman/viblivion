@@ -4857,6 +4857,22 @@ extern SettingT<GameSettingCollection> sMiscPlayerDeadLoadOption;
 // GLOBAL PC1.2.1 0x00B38C18 XB1.2.1 ? PC1.2 0x00B38C18 PC1.1 0x00AF8448 PC1.0 0x00ADF4F8 XB1.0 ?. Name src: OR PDB
 extern SettingT<GameSettingCollection> sMiscPlayerDeadMenuOption;
 
+#ifdef TES4_FPS_UNLOCK
+static void AdvanceSecondSkillTimer(PlayerCharacter* apPlayer, float& afTimer, float afDelta,
+                                    ActorValue::Index aeSkill, SKILL_ACTION aeAction)
+{
+    // fsecond* wraps every 1.0s, so float32 already keeps ~6e-8s ULP precision without shadow fields or ABI changes.
+    if (!(afTimer >= 0.0f && afTimer < 60.0f))
+        afTimer = 0.0f;
+    afTimer += afDelta;
+    while (afTimer >= 1.0f)
+    {
+        apPlayer->UseSkill(aeSkill, aeAction, 0.0f);
+        afTimer -= 1.0f;
+    }
+}
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00671620 XB1.2.1 0x8240E290 PC1.2 0x006710E0 PC1.1 0x0065BC50 PC1.0 0x0065BEA0 XB1.0 ?.
 void PlayerCharacter::Update(float afDelta)
@@ -4923,6 +4939,19 @@ void PlayerCharacter::Update(float afDelta)
     if (pCurrentProcess->GetSitSleepState() == SIT_SLEEP_IS_SITTING)
         pHorse = GetHorse();
     UInt16 smoveMode = (pHorse ? pHorse->GetCurrentAIProcess() : pCurrentProcess)->GetMoveMode();
+#ifdef TES4_FPS_UNLOCK
+    // Carry sub-frame remainder across 1.0s skill ticks instead of resetting to 0.0f.
+    const float fSkillDelta = appTimer.GetSeconds();
+    if (IsSneaking() && !pHorse && IsMoving())
+    {
+        if (HUDReticle::iDetectionLevel < 3 && bActorinSneakRange)
+            AdvanceSecondSkillTimer(this, fsecondSneaking, fSkillDelta, ActorValue::SNEAK, SA_AVOID_NOTICE);
+    }
+    else if (IsSwimming() && !pHorse && IsMoving())
+        AdvanceSecondSkillTimer(this, fsecondSwimming, fSkillDelta, ActorValue::ATHLETICS, SA_SECOND_OF_SWIMMING);
+    else if ((smoveMode & 0x200) && !pHorse && IsMoving())
+        AdvanceSecondSkillTimer(this, fsecondRunning, fSkillDelta, ActorValue::ATHLETICS, SA_SECOND_OF_RUNNING);
+#else
     if (IsSneaking() && !pHorse && IsMoving())
     {
         if (HUDReticle::iDetectionLevel < 3 && bActorinSneakRange)
@@ -4956,6 +4985,7 @@ void PlayerCharacter::Update(float afDelta)
         else
             fsecondRunning = fsecondRunning + appTimer.GetSeconds();
     }
+#endif
     UInt32 icnt = smoveMode & 0xCC00;
     SInt32 imouseX = pControls->GetMouseAxis(1);
     SInt32 imouseY = pControls->GetMouseAxis(2);
