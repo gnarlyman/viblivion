@@ -39,6 +39,18 @@ class RefCounted : public B
 public:
     RefCounted() : m_lRef(1) {}
     ULONG AddRef() override { return (ULONG)InterlockedIncrement(&m_lRef); }
+    bool TryAddRef()
+    {
+        LONG l = m_lRef;
+        while (l > 0)
+        {
+            LONG prev = InterlockedCompareExchange(&m_lRef, l + 1, l);
+            if (prev == l)
+                return true;
+            l = prev;
+        }
+        return false;
+    }
     ULONG Release() override
     {
         LONG l = InterlockedDecrement(&m_lRef);

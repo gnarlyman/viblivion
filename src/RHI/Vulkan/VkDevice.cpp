@@ -54,9 +54,10 @@ ULONG VulkanDevice::Release()
             o += sprintf(ac + o, " %p", apFrames[i]);
         Log("%s (image base %p)", ac, GetModuleHandleA(0));
     }
-    if (!l)
+    if (!l && !m_bDestroying.load(std::memory_order_acquire))
     {
-        if (m_bCS && ThreadKey() == m_uWorkerKey)
+        if ((m_bCS && ThreadKey() == m_uWorkerKey) ||
+            (m_kPrewarm.joinable() && std::this_thread::get_id() == m_kPrewarm.get_id()))
         {
             VulkanDevice* p = this;
             g_aDeviceDeletes++;   // ShutdownForExit waits for it
@@ -73,12 +74,15 @@ ULONG VulkanDevice::Release()
 
 VulkanDevice::~VulkanDevice()
 {
+    m_bDestroying.store(true, std::memory_order_release);
     if (g_pActiveDevice == this)
         g_pActiveDevice = 0;
     if (g_pVkDevice == this)
         g_pVkDevice = 0;
+    StopPrewarm();
     StopWorker();
     StopShaderWorkers();
+    StopPipelineWorker();
     if (m_hDevice)
         ApiReset();
     if (m_hDevice)
@@ -159,8 +163,38 @@ VulkanDevice::~VulkanDevice()
                 if (g.buf.buffer)
                     vmaDestroyBuffer(m_hAllocator, g.buf.buffer, g.buf.alloc);
             b->m_kRetired.clear();
+            b->m_aRetiredCount.store(0, std::memory_order_relaxed);
             b->m_kCurrent = b->m_kWorkerCurrent = GpuBuffer();
             b->m_pDevice = 0;
+        }
+        {
+            std::lock_guard<std::mutex> kLock(m_kLiveMutex);
+            auto DetachShaders = [&](auto& kVec) {
+                while (!kVec.empty())
+                {
+                    auto* s = kVec.back();
+                    kVec.pop_back();
+                    if (s->m_kModule.module)
+                        vkDestroyShaderModule(m_hDevice, s->m_kModule.module, 0);
+                    s->m_kModule.module = VK_NULL_HANDLE;
+                    s->m_kModule.owner = nullptr;
+                    s->m_kModule.ownerTryAddRef = nullptr;
+                    s->m_pDevice = nullptr;
+                }
+            };
+            DetachShaders(m_kLiveVShaders);
+            DetachShaders(m_kLivePShaders);
+            while (!m_kLiveQueries.empty())
+            {
+                VkQueryObj* q = m_kLiveQueries.back();
+                m_kLiveQueries.pop_back();
+                q->m_kSlots.clear();
+                q->m_pDevice = nullptr;
+            }
+        }
+        {
+            std::lock_guard<std::mutex> kMapLock(m_kModuleMapMutex);
+            m_kModuleByHash.clear();
         }
         for (FrameSlot& f : m_akFrames)
         {
@@ -953,7 +987,7 @@ void VulkanDevice::LogMemory(const char* pWhy)
         std::lock_guard<std::mutex> kLock(m_kLiveMutex);
         for (VkBufferObj* b : m_kLiveBuffers)
         {
-            uiBufBytes += b->m_uiLength * (1 + b->m_kRetired.size());
+            uiBufBytes += b->m_uiLength * (1 + (uint64_t)b->m_aRetiredCount.load(std::memory_order_relaxed));
             (void)uiBufHost;
         }
     }

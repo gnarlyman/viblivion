@@ -780,6 +780,9 @@ class NiAVObject;
 #include "TESShared/TESTerrainLODManager.h"
 #include "TESShared/MenuGameSettings.h"
 #include "Port/Platform.h"
+#if defined(_WIN32) && defined(TES4_SDL)
+#include "RHI/RHI.h"
+#endif
 
 // Frame counter, incremented once per Main::OnIdle.
 // GLOBAL PC1.2.1 0x00B02C54 XB1.2.1 ? PC1.2 0x00B02C54 PC1.1 0x00AC4ACC PC1.0 0x00AAF4D8 XB1.0 ?. Name src: OR PDB
@@ -4828,6 +4831,10 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     FileFinder::Close();
     spTexturePalette = 0;
     NiStaticDataManager::Shutdown();
+#if defined(_WIN32) && defined(TES4_SDL)
+    rhi::ShutdownForExit();
+    port::ShutdownPlatform();
+#endif
     return 0;
 }
 #else

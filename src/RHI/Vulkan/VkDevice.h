@@ -235,6 +235,7 @@ public:
         uint64_t apiFrame;  // reusable once the GPU has finished this API frame
     };
     std::vector<Retired> m_kRetired;
+    std::atomic<uint32_t> m_aRetiredCount{0};
     uint64_t m_uiApiUseFrame = 0;  // last API frame that drew from it
     bool m_bLocked = false;
     // Non-dynamic buffers behave like D3D9's managed pool: locks return a cached CPU copy (the engine reads locked
@@ -310,6 +311,8 @@ struct ShaderModule
     enum { kReady, kQueued, kBuilding };
     std::atomic<int> state{kReady};
     const std::vector<DWORD>* code = nullptr;
+    Unknown* owner = nullptr;  // owning VkVertexShaderObj/VkPixelShaderObj (pinned by PrewarmMain)
+    bool (*ownerTryAddRef)(Unknown*) = nullptr;
     bool pixel = false;
     uint8_t ff = 0;          // fixed function: ffKey is its FFVSKey/FFPSKey (pipeline manifest)
     uint8_t ffKey[128];
@@ -790,8 +793,17 @@ public:
     // textures after the device at shutdown).
     std::vector<TexStorage*> m_kLiveTex;
     std::vector<VkBufferObj*> m_kLiveBuffers;
+    std::vector<VkVertexShaderObj*> m_kLiveVShaders;
+    std::vector<VkPixelShaderObj*> m_kLivePShaders;
+    std::vector<VkQueryObj*> m_kLiveQueries;
     void Untrack(TexStorage* p);
     void Untrack(VkBufferObj* p);
+    void Track(VkVertexShaderObj* p);
+    void Track(VkPixelShaderObj* p);
+    void Track(VkQueryObj* p);
+    void Untrack(VkVertexShaderObj* p);
+    void Untrack(VkPixelShaderObj* p);
+    void Untrack(VkQueryObj* p);
     void DropDeviceRef(TexStorage& s)
     {
         if (s.holdsDeviceRef)
@@ -1149,7 +1161,10 @@ public:
     std::atomic<uint64_t> m_aExecutedApiFrame{0}, m_aCompletedApiFrame{0};
     std::atomic<int64_t> m_aLoaderLockWaitTicks{0};
     std::atomic<int64_t> m_aStagingWaitTicks{0}, m_aThrottleTicks{0};  // any thread: profiler only
+    std::atomic<int64_t> m_aProfShaderTicks{0};
+    std::atomic<uint32_t> m_aProfShadersCompiled{0};
     std::atomic<uint32_t> m_aStagingFlushes{0};
+    std::atomic<bool> m_bDestroying{false};
     CsChunk* CsGetChunk(size_t uiMin);
     void CsSubmit(CsChunk* c);
     void FlushChunk();

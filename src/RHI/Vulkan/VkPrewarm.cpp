@@ -241,26 +241,31 @@ void VulkanDevice::PrewarmMain()
     while (!kPending.empty() && !m_bPrewarmStop)
     {
         std::vector<PipelineKey> kReady;
+        std::vector<std::pair<CsRef<Unknown>, CsRef<Unknown>>> kReadyOwners;
         std::vector<PipelineRecord> kStill;
         for (const PipelineRecord& r : kPending)
         {
             VkShaderModule hVS = VK_NULL_HANDLE, hPS = VK_NULL_HANDLE;
+            CsRef<Unknown> kVSOwner(nullptr), kPSOwner(nullptr);
             if (r.vsFF)
                 hVS = ResolveFF(false, r.vsKey);
             if (r.psFF)
                 hPS = ResolveFF(true, r.psKey);
             {
                 std::lock_guard<std::mutex> kLock(m_kModuleMapMutex);
+                auto PinModule = [&](uint64_t uiHash, VkShaderModule& hOut, CsRef<Unknown>& kOwner) {
+                    auto it = m_kModuleByHash.find(uiHash);
+                    if (it == m_kModuleByHash.end() || !it->second->module)
+                        return;
+                    if (it->second->owner && it->second->ownerTryAddRef && !it->second->ownerTryAddRef(it->second->owner))
+                        return;
+                    hOut = it->second->module;
+                    kOwner.p = it->second->owner;
+                };
                 if (!r.vsFF)
-                {
-                    auto it = m_kModuleByHash.find(r.vsHash);
-                    hVS = it != m_kModuleByHash.end() ? it->second->module : VK_NULL_HANDLE;
-                }
+                    PinModule(r.vsHash, hVS, kVSOwner);
                 if (!r.psFF)
-                {
-                    auto it = m_kModuleByHash.find(r.psHash);
-                    hPS = it != m_kModuleByHash.end() ? it->second->module : VK_NULL_HANDLE;
-                }
+                    PinModule(r.psHash, hPS, kPSOwner);
             }
             if (hVS && hPS)
             {
@@ -268,6 +273,7 @@ void VulkanDevice::PrewarmMain()
                 k.vs = hVS;
                 k.ps = hPS;
                 kReady.push_back(k);
+                kReadyOwners.emplace_back(std::move(kVSOwner), std::move(kPSOwner));
             }
             else
                 kStill.push_back(r);
@@ -399,13 +405,12 @@ void ShutdownForExit()
     // The game's last release can land on the render worker, which hands the delete to a thread of its own.
     for (int i = 0; i < 500 && vk::g_aDeviceDeletes.load(); i++)
         Sleep(10);
+    if (vk::VulkanDevice* pDevice = vk::g_pVkDevice)
+        pDevice->AddRef();   // keep alive across ExitPrewarm and worker drain until delete below
     if (vk::s_pPrewarmDevice)
         vk::s_pPrewarmDevice->ExitPrewarm();
     if (vk::VulkanDevice* pDevice = vk::g_pVkDevice)
-    {
-        pDevice->AddRef();   // the worker's last releases while it drains must not delete it again
         delete pDevice;   // frees the GPU objects of what the engine still holds and detaches them
-    }
     if (vk::g_pVkInstance)
         vk::g_pVkInstance->DestroyHandles();
     Log("Vulkan: device and instance destroyed for exit");

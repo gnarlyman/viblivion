@@ -195,6 +195,8 @@ void VulkanDevice::ProfFrameEnd(int64_t iCpuFrameTicks)
     m_kProf.stagingWaitTicks = m_aStagingWaitTicks.exchange(0);
     m_kProf.throttleTicks = m_aThrottleTicks.exchange(0);
     m_kProf.stagingFlushes = m_aStagingFlushes.exchange(0);
+    m_kProf.shaderTicks += m_aProfShaderTicks.exchange(0);
+    m_kProf.shadersCompiled += m_aProfShadersCompiled.exchange(0);
     m_kMutex.m_iWaitTicks = 0;
     if (m_kProf.pipelinesCreated || m_kProf.shadersCompiled)
     {
