@@ -43,6 +43,7 @@ static LONGLONG Now()
 #include "OBSE/Hooks.h"
 #endif
 #include "TESShared/Settings/Setting.h"
+#include "TESShared/Renderer.h"
 #include "RHI/RHI.h"
 #include "BSShader/BSTextureManager.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiRenderer.h"
@@ -150,6 +151,10 @@ void FpsUnlock::LimitFrame()
 {
     static LONGLONG s_iNext;
     UInt32 uiFps = iMaxFPS.uValue.u;
+#ifdef TES4_FPS_UNLOCK
+    if (!uiFps && !Renderer::QPresentInterval() && Tile::GetMenuByClass(Interface::eMainMenu) && !Tile::GetMenuByClass(Interface::eLoadingMenu))
+        uiFps = 120;
+#endif
     if (!uiFps || uiFps > 1000)
     {
         s_iNext = 0;
