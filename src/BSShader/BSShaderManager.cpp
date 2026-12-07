@@ -2563,7 +2563,7 @@ BSShaderPPLightingProperty::TangentSpaceData* BSShaderManager::CreateTangentSpac
     for (UInt16 i = 0; i < uiVerts; ++i)
     {
         pTangents[i] = pAccum[i] - pkNormal[i] * (pkNormal[i] * pAccum[i]);
-        pBinormals[i] = pTangents[i].Cross(pkNormal[i]);
+        pBinormals[i] = pkNormal[i].Cross(pTangents[i]);
         pTangents[i].Unitize();
         pBinormals[i].Unitize();
     }
