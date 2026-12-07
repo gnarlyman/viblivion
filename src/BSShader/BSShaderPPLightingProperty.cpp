@@ -1103,26 +1103,30 @@ BSShaderProperty::RenderPassList* BSShaderPPLightingProperty::GetRenderPasses(Ni
             {
                 if (BSShaderManager::fEyeEnvMapLODStartFade > fDist || BSShaderManager::fEyeEnvMapLODEnd == 0.0f)
                     fEnvironment = 1.0f;
+                else if (BSShaderManager::fEyeEnvMapLODEnd <= fDist)
+                    fEnvironment = 0.0f;
                 else
                 {
-                    float fT = (fDist - BSShaderManager::fEyeEnvMapLODStartFade) / BSShaderManager::fEyeEnvMapLODEnd;
+                    float fT = (fDist - BSShaderManager::fEyeEnvMapLODStartFade) / (BSShaderManager::fEyeEnvMapLODEnd - BSShaderManager::fEyeEnvMapLODStartFade);
                     if (fT < 1.0f)
                         fEnvironment = 1.0f - fT;
                     else
-                        fEnvironment = 1.0f - 1.0f;
+                        fEnvironment = 0.0f;
                 }
             }
             else
             {
                 if (BSShaderManager::fEnvMapLODStartFade > fDist || BSShaderManager::fEnvMapLODEnd == 0.0f)
                     fEnvironment = 1.0f;
+                else if (BSShaderManager::fEnvMapLODEnd <= fDist)
+                    fEnvironment = 0.0f;
                 else
                 {
-                    float fT = (fDist - BSShaderManager::fEnvMapLODStartFade) / BSShaderManager::fEnvMapLODEnd;
+                    float fT = (fDist - BSShaderManager::fEnvMapLODStartFade) / (BSShaderManager::fEnvMapLODEnd - BSShaderManager::fEnvMapLODStartFade);
                     if (fT < 1.0f)
                         fEnvironment = 1.0f - fT;
                     else
-                        fEnvironment = 1.0f - 1.0f;
+                        fEnvironment = 0.0f;
                 }
             }
         }
@@ -1130,13 +1134,15 @@ BSShaderProperty::RenderPassList* BSShaderPPLightingProperty::GetRenderPasses(Ni
         {
             if (BSShaderManager::fSpecularLODStartFade > fDist || BSShaderManager::fSpecularLODEnd == 0.0f)
                 fSpecular = 1.0f;
+            else if (BSShaderManager::fSpecularLODEnd <= fDist)
+                fSpecular = 0.0f;
             else
             {
-                float fT = (fDist - BSShaderManager::fSpecularLODStartFade) / BSShaderManager::fSpecularLODEnd;
+                float fT = (fDist - BSShaderManager::fSpecularLODStartFade) / (BSShaderManager::fSpecularLODEnd - BSShaderManager::fSpecularLODStartFade);
                 if (fT < 1.0f)
                     fSpecular = 1.0f - fT;
                 else
-                    fSpecular = 1.0f - 1.0f;
+                    fSpecular = 0.0f;
             }
         }
         if ((0.0f == fSpecular && 0.0f < this->fWaterDepthCameraOffset) || (0.0f < fSpecular && 0.0f == this->fWaterDepthCameraOffset) || (0.0f == fEnvironment && 0.0f < fEnvMapLODFade) || (0.0f < fEnvironment && 0.0f == fEnvMapLODFade))
