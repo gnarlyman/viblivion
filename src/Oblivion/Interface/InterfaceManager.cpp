@@ -2949,6 +2949,16 @@ void InterfaceManager::PreIdleStuff()
     if (cMenuMode == 3 && !bLockMenuModeForFade)
     {
         pcontrols->ClearKeystrokes();
+#ifdef TES4_GAMEPAD_UI
+        // Clear newly-pressed gamepad edge bits so activating from gameplay (e.g. vampire Feed/Pickpocket)
+        // does not immediately click the default button on the opened menu's first frame.
+        for (SInt32 i = 0; i < Controls::NUM_BUTTONS; i++)
+        {
+            UInt32 uiState = pcontrols->GetPadButtonState(i);
+            if (uiState & 0x18)
+                pcontrols->SetButtonState(i, uiState & ~0x18);
+        }
+#endif
         this->cMenuMode = 5;
         pCursor->GetModel()->SetAppCulled(false);
         pCursor->Set(Tile::eVisible, 2.0f);
