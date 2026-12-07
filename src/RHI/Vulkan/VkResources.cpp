@@ -660,7 +660,8 @@ void VulkanDevice::W_ReadbackSub(TexStorage& s, uint32_t uiSub, uint8_t* pDst, u
     const FormatInfo& f = *s.fmt;
     uint32_t w = s.LevelWidth(uiLevel), h = s.LevelHeight(uiLevel), d = s.LevelDepth(uiLevel);
     uint32_t uiRows = FormatRows(f, h);
-    uint32_t uiVkPitch = ((w + f.blockDim - 1) / f.blockDim) * f.vkBlockBytes;
+    uint32_t uiBlockBytes = (s.hasImage && s.img.format == VK_FORMAT_D16_UNORM_S8_UINT) ? 2u : f.vkBlockBytes;
+    uint32_t uiVkPitch = ((w + f.blockDim - 1) / f.blockDim) * uiBlockBytes;
     GpuBuffer kBuf;
     if (!CreateBuffer((VkDeviceSize)uiVkPitch * uiRows * d, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, kBuf))
         return;
@@ -682,7 +683,7 @@ void VulkanDevice::W_ReadbackSub(TexStorage& s, uint32_t uiSub, uint8_t* pDst, u
     Transition(hCmd, s.img, eOld);
     FlushAndWait();
     vmaInvalidateAllocation(m_hAllocator, kBuf.alloc, 0, VK_WHOLE_SIZE);
-    uint32_t uiBytes = std::min(uiPitch, FormatPitch(f, w));
+    uint32_t uiBytes = std::min(uiPitch, std::min(uiVkPitch, FormatPitch(f, w)));
     for (uint32_t z = 0; z < d; z++)
         for (uint32_t y = 0; y < uiRows; y++)
         {
@@ -1555,8 +1556,8 @@ HRESULT VulkanDevice::W_SaveSurfaceToFile(const char* pDestFile, Surface* pSrcSu
     if (!s)
         return D3DERR_INVALIDCALL;
     TexStorage& t = *s->m_pStorage;
-    VkFormat eVk = t.fmt->vk;
-    uint32_t uiBpp = t.fmt->vkBlockBytes;
+    VkFormat eVk = t.hasImage ? t.img.format : t.fmt->vk;
+    uint32_t uiBpp = (eVk == VK_FORMAT_D16_UNORM || eVk == VK_FORMAT_D16_UNORM_S8_UINT) ? 2u : t.fmt->vkBlockBytes;
     if (t.fmt->blockDim != 1 || t.fmt->conversion != FormatConversion::None)
         return E_NOTIMPL;
     uint32_t w = s->Width(), h = s->Height();
@@ -1597,10 +1598,19 @@ HRESULT VulkanDevice::W_SaveSurfaceToFile(const char* pDestFile, Surface* pSrcSu
         }
         case VK_FORMAT_R32_SFLOAT:
         case VK_FORMAT_D32_SFLOAT:
+        case VK_FORMAT_D32_SFLOAT_S8_UINT:
         {
             float f;
             memcpy(&f, p, 4);
             o[0] = o[1] = o[2] = To8(f);
+            break;
+        }
+        case VK_FORMAT_D16_UNORM:
+        case VK_FORMAT_D16_UNORM_S8_UINT:
+        {
+            uint16_t v;
+            memcpy(&v, p, 2);
+            o[0] = o[1] = o[2] = (uint8_t)(v >> 8);
             break;
         }
         case VK_FORMAT_D24_UNORM_S8_UINT:

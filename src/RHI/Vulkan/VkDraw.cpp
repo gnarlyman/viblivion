@@ -865,8 +865,7 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
     ds.depthTest = bDepth;
     ds.depthWrite = bDepth && m_adwRS[D3DRS_ZWRITEENABLE];
     ds.depthOp = CompareOp(m_adwRS[D3DRS_ZFUNC]);
-    ds.stencilTest = m_adwRS[D3DRS_STENCILENABLE] &&
-                     (k.dsFormat == VK_FORMAT_D24_UNORM_S8_UINT || k.dsFormat == VK_FORMAT_D32_SFLOAT_S8_UINT);
+    ds.stencilTest = m_adwRS[D3DRS_STENCILENABLE] && HasStencilFormat(k.dsFormat);
     ds.front[0] = StencilOp(m_adwRS[D3DRS_STENCILFAIL]);
     ds.front[1] = StencilOp(m_adwRS[D3DRS_STENCILPASS]);
     ds.front[2] = StencilOp(m_adwRS[D3DRS_STENCILZFAIL]);
@@ -879,7 +878,7 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
     ds.stencilMasks[0] = m_adwRS[D3DRS_STENCILMASK] & 0xFF;
     ds.stencilMasks[1] = m_adwRS[D3DRS_STENCILWRITEMASK] & 0xFF;
     ds.stencilMasks[2] = m_adwRS[D3DRS_STENCILREF] & 0xFF;
-    float fBiasScale = k.dsFormat == VK_FORMAT_D16_UNORM ? 65535.0f : 16777215.0f;
+    float fBiasScale = DepthBiasScale(k.dsFormat);
     ds.bias[0] = AsFloat(m_adwRS[D3DRS_DEPTHBIAS]) * fBiasScale;
     ds.bias[1] = AsFloat(m_adwRS[D3DRS_SLOPESCALEDEPTHBIAS]);
     ds.biasEnable = ds.bias[0] != 0.0f || ds.bias[1] != 0.0f;  // zero bias with bias enabled costs on some GPUs

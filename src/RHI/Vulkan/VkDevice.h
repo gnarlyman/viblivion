@@ -421,6 +421,17 @@ struct PipelineRecord
     PipelineKey key;  // vs and ps zeroed
 };
 
+inline bool HasStencilFormat(VkFormat e)
+{
+    return e == VK_FORMAT_D24_UNORM_S8_UINT || e == VK_FORMAT_D32_SFLOAT_S8_UINT ||
+           e == VK_FORMAT_D16_UNORM_S8_UINT;
+}
+
+inline float DepthBiasScale(VkFormat e)
+{
+    return (e == VK_FORMAT_D16_UNORM || e == VK_FORMAT_D16_UNORM_S8_UINT) ? 65535.0f : 16777215.0f;
+}
+
 // The calling thread, cheaply (every API call compares it): a register read on the Switch, pthread_self elsewhere.
 inline uintptr_t ThreadKey()
 {
