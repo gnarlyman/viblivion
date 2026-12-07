@@ -74,6 +74,13 @@ void BSTaskManagerThread<T >::ThreadUpdate()
                 WaitPauseSemaphore();
                 iterator.Reset();
             }
+#ifdef TES4_PTR64
+            if (bStopRequested)
+            {
+                SignalPauseSemaphore();
+                return;
+            }
+#endif
             NiPointer<BSTask<T > > sptask;
             T iKey;
             if (pOwner->GetNext(iterator, iKey, sptask, !btaskRun))
@@ -882,6 +889,10 @@ bool IOManager::RequeueTask(IOTask* apTask, IO_TASK_PRIORITY aeNewPriority)
 // FUNCTION PC1.2.1 0x00431F50 XB1.2.1 ? PC1.2 0x00431C50 PC1.1 - PC1.0 - XB1.0 ?.
 void BSTaskThread::Pause()
 {
+#ifdef TES4_PTR64
+    if (bStopRequested)
+        return;
+#endif
     SignalSemaphore();
     WaitPauseSemaphore();
 }

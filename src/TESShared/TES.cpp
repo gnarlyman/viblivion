@@ -4388,10 +4388,14 @@ void TES::CleanupTemporaryParticleCache()
 // FUNCTION PC1.2.1 0x004466F0 XB1.2.1 0x8215A628 PC1.2 0x00446990 PC1.1 0x00441600 PC1.0 0x00441690 XB1.0 ?.
 TES::~TES()
 {
+	pDataHandler->SetClearingData(true);
+#ifdef TES4_PTR64
+	BSTaskThread::StopAll();   // stop IO and clone workers before releasing loaders, bound objects, or forms
+	BackgroundLoaderThread::StopAll();
+#endif
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 change: the bound object data is cleaned up first.
 	TESBoundObject::CleanUp();
 #endif
-	pDataHandler->SetClearingData(true);
 	ExteriorCellLoader::Release();
 	DistantLODLoader::Release();
 	pPlayer->Set3D(0);
@@ -4436,10 +4440,6 @@ TES::~TES()
 	UnloadTemporaryParticleEffects();
 	pDataHandler->ClearData();
 	pDataHandler->SetClearingData(true);
-#ifdef TES4_PTR64
-	BSTaskThread::StopAll();   // the workers use the loaders' queues: stop them before those are freed
-	BackgroundLoaderThread::StopAll();
-#endif
 	delete pModelLoader;
 	pModelLoader = 0;
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 change: the IO manager is owned by TES.

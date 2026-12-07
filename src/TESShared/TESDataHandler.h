@@ -205,6 +205,9 @@ public:
     // Worldspace a cell belongs to, looked up by position.
     void CreateBarterContainer(TESObjectREFR* apVendor);
     UInt32 GetNextID();
+#ifdef TES4_PTR64
+    UInt32 GetNextIDUnlocked();
+#endif
     // Looks up a form by ID.
     // Name src: inferred.
     // FUNCTION PC1.2.1 0x004471A0 XB1.2.1 0x82166908 PC1.2 0x004473C0 PC1.1 0x00443720 PC1.0 0x00443840 XB1.0 ?.

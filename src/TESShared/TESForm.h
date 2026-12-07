@@ -133,6 +133,15 @@ class TESForm : public BaseFormComponent
     static void* pFormBuffer;
 public:
     static NiTPointerMap<unsigned int, TESForm*> allForms;
+#ifdef TES4_PTR64
+    static void LockAllForms();
+    static void UnlockAllForms();
+    struct ScopedAllFormsLock
+    {
+        ScopedAllFormsLock() { LockAllForms(); }
+        ~ScopedAllFormsLock() { UnlockAllForms(); }
+    };
+#endif
     // GLOBAL PC1.2.1 0x00B0614C XB1.2.1 ? PC1.2 0x00B0614C PC1.1 0x00AC7D24 PC1.0 0x00AB2724 XB1.0 ?. Name src: OR PDB
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     // 1.0/1.1: 16-bit counts (movzx/dec word on the size fields).

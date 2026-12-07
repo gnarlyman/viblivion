@@ -4263,6 +4263,14 @@ void BackgroundCloneThread::ThreadUpdate()
             while (spqueuedReference)
             {
                 WaitPauseSemaphore();
+#ifdef TES4_PTR64
+                if (bStopRequested)
+                {
+                    SignalPauseSemaphore();
+                    InterlockedDecrement((volatile LONG*)&this->iRunningCount);
+                    return;
+                }
+#endif
                 if (!spqueuedReference->GetTaskCanceled())
                     spqueuedReference->BackgroundClone();
                 spqueuedReference = this->pCloneReferencesQueue->Pop();
@@ -4275,6 +4283,10 @@ void BackgroundCloneThread::ThreadUpdate()
             SignalPauseSemaphore();
         }
         InterlockedDecrement((volatile LONG*)&this->iRunningCount);
+#ifdef TES4_PTR64
+        if (bStopRequested)
+            return;
+#endif
     }
 }
 

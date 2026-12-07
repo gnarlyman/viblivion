@@ -65,6 +65,7 @@ void BSTaskThread::StopAll()
     {
         p->bStopRequested = true;
         p->SignalSemaphore();
+        p->SignalPauseSemaphore();
         ResumeThread(p->hThreadHandle);   // one never started still has to run to its exit
     }
     for (BSTaskThread* p : kThreads)

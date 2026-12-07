@@ -4914,7 +4914,14 @@ bool TESObjectREFR::Load(TESFile* apFile)
                 apFile->GetChunkData(iRefID);
                 TESForm::AddCompileIndex(iRefID, apFile);
                 TESForm* pBaseObj = 0;
+#ifdef TES4_PTR64
+                {
+                    TESForm::ScopedAllFormsLock kAllFormsLock;
+                    TESForm::allForms.GetAt(iRefID, pBaseObj);
+                }
+#else
                 TESForm::allForms.GetAt(iRefID, pBaseObj);
+#endif
                 data.pObjectReference = dynamic_cast<TESBoundObject*>(pBaseObj);
                 if (!data.pObjectReference)
                 {
