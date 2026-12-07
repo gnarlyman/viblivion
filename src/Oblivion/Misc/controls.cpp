@@ -1033,6 +1033,10 @@ SInt32 Controls::GetMouseButton(SInt32 buttonNumber, SInt32 toggleFlags)
 // FUNCTION PC1.2.1 0x00403490 XB1.2.1 ? PC1.2 0x004034A0 PC1.1 0x004034F0 PC1.0 0x00403450 XB1.0 ?.
 SInt32 Controls::GetMappedActionPerformed(DEVICE aeDevice, UInt8 key, TOGGLE_FLAGS aeToggleFlags)
 {
+#ifdef TES4_PTR64
+    if (key == 0xFF)
+        return 0;
+#endif
     switch (aeDevice)
     {
     case DEVICE_KEYBOARD:

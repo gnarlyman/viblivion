@@ -178,7 +178,11 @@ void ContainerMenu::DoIdle()
             && !PAD_UI()   // a pad's Activate is the same button that takes the selected item
 #endif
             )
-        || (appMain->GetControls()->GetUserAction(UACTN_MENUMODE, TF_PRESSED) && appMain->GetControls()->cControlMap[0][0xF] != 0x1C))
+        || (appMain->GetControls()->GetUserAction(UACTN_MENUMODE, TF_PRESSED) && appMain->GetControls()->cControlMap[0][0xF] != 0x1C
+#ifdef TES4_GAMEPAD_UI
+            && !PAD_UI()
+#endif
+            ))
     {
         if (Interface::IsTopMenuID(Interface::eContainerMenu) && !Interface::IsConsoleVisible())
             Close();

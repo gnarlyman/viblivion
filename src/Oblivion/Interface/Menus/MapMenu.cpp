@@ -355,13 +355,7 @@ bool MapMenu::DoGamepad(Interface::enumGamepadButtons aiButton, float afValue)
             return true;
         }
     }
-#ifdef TES4_GAMEPAD_UI
-    // Bound to open the menus (a rebind), X closes them here too and the marker moves to Y.
-    else if (aiButton == (appMain->GetControls()->GetActionPadButton(UACTN_MENUMODE) == 12 ? Interface::eButtonY : Interface::eButtonX)
-        && afValue >= 1.0 && Interface::GetTopMenuID() == 1)
-#else
     else if (aiButton == Interface::eButtonX && afValue >= 1.0 && Interface::GetTopMenuID() == 1)
-#endif
     {
         if (pBackground->GetFloat(Tile::eUser0) == 2.0f)
         {
@@ -402,11 +396,6 @@ void MapMenu::DoIdle()
 #if defined(XENON) || defined(TES4_GAMEPAD_UI)  // the right stick moves the map cursor, scrolling the map once the cursor reaches the edge
     if (!PAD_UI())
         return;
-#ifdef TES4_GAMEPAD_UI
-    if (appMain->GetControls()->GetActionPadButton(UACTN_MENUMODE) == 12)   // the marker hint follows it to Y
-        if (Tile* pHint = Tile::GetTileByName(GetMenuTile(), "map_hint_x"))
-            pHint->Set(Tile::eUser20, GamepadUI::HintsShown() ? (float)0xFFA : 1.0f);
-#endif
     if (!Interface::GetMenuMode() || !pMenu->IsVisible() || !Interface::IsTopMenuID(Interface::eMapMenu))
         return;
     SInt32 iMode = (SInt32)pBackground->GetFloat(Tile::eUser0);
