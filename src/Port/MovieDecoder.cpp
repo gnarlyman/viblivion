@@ -457,7 +457,7 @@ MovieDecoder* MovieDecoder::Open(const char* apPath, MovieSinkFactory apSinkFact
     bool bOk = p->pPacket && p->pFrame && p->pAudioFrame;
     for (int i = 0; i < kSlots && bOk; i++)
     {
-        p->apPixels[i] = (uint8_t*)av_mallocz((size_t)p->uiPitch * p->uiHeight);
+        p->apPixels[i] = (uint8_t*)av_mallocz((size_t)p->uiPitch * p->uiHeight + AV_INPUT_BUFFER_PADDING_SIZE);
         bOk = p->apPixels[i] != nullptr;
         p->aiFree[p->iFreeCount++] = i;
     }
