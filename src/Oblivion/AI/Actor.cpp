@@ -13476,13 +13476,15 @@ bool Actor::ObjectHit()
                 bhkRigidBody* pbody = bhkRigidBody::Getbhk(prb);
                 bret = true;
                 NiAVObject* pav = Get3D();
+                NiPoint3 swingStart = NiPoint3::ZERO;
+                NiPoint3 swingEnd = NiPoint3::ZERO;
                 if (pav)
                 {
                     const NiTransform& rWorld = pav->GetWorldTransform();
-                    origin = rWorld * *pCurrentProcess->GetWeaponLastPos();
-                    direction = rWorld * GetWeaponPosition();
+                    swingStart = rWorld * *pCurrentProcess->GetWeaponLastPos();
+                    swingEnd = rWorld * GetWeaponPosition();
                 }
-                NiPoint3 dir = direction - origin;
+                NiPoint3 dir = swingEnd - swingStart;
                 dir.Unitize();
                 NiPoint3 contactPoint;
                 HK2NI(&contactPoint, &phitCaster->PointCollector.getHits()[0].m_contact.getPosition());
