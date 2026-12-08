@@ -304,20 +304,83 @@ void BlurShader_P20::Render(NiGeometry* apGeometry, BSRenderedTexture** appSourc
         ((DebugShader*)(NiD3DShader*)BSShaderManager::GetSDInfo(9)->spShader)->SetTextureToRender(pDebugTexture);
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pDebug);
     }
+    BSRenderedTexture* pBlurSrc = *appSource;
+    float fSrcX = fTexelSrcX + 0.0f;
+    float fSrcY = fTexelSrcY + 0.0f;
+    float fDownSrcX = fSrcX;
+    float fDownSrcY = fSrcY;
+#ifdef TES4_FPS_UNLOCK
+    // Progressive <=2x bilinear blit chain before BlurShader_P20's bright-pass into TEX_BLUR20_BUFFER
+    // so high resolutions (1080p/1440p/4K -> 256x256) never skip source pixels and cause bloom Moire.
+    UInt32 uiDstW = pTempA->GetWidth();
+    UInt32 uiDstH = pTempA->GetHeight();
+#ifdef TES4_PTR64
+    static UInt32 s_auiLastStepW[4] = {};
+    static UInt32 s_auiLastStepH[4] = {};
+    UInt32 auiCurStepW[4] = {};
+    UInt32 auiCurStepH[4] = {};
+    UInt32 uiCurSteps = 0;
+#endif
+    if (fRatioX == 1.0f && fRatioY == 1.0f && uiDstW > 0 && uiDstH > 0)
+    {
+        NiD3DRenderer* pD3D = (NiD3DRenderer*)NiRenderer::GetRenderer();
+        while (pBlurSrc->GetWidth() > uiDstW * 2u || pBlurSrc->GetHeight() > uiDstH * 2u)
+        {
+            UInt32 uiStepW = max(uiDstW, (pBlurSrc->GetWidth() + 1u) / 2u);
+            UInt32 uiStepH = max(uiDstH, (pBlurSrc->GetHeight() + 1u) / 2u);
+            BSRenderedTexture* pStep = BSShaderManager::pTextureManager->BorrowRenderedTexture(
+                BSShaderManager::pRenderer, uiStepW, uiStepH, 6, 0, 0);
+            if (!pStep)
+                break;
+            NiDX92DBufferData* pSrcBuf = (NiDX92DBufferData*)pBlurSrc->GetTexture()->GetBuffer()->GetRendererData();
+            NiDX92DBufferData* pDstBuf = (NiDX92DBufferData*)pStep->GetTexture()->GetBuffer()->GetRendererData();
+            if (!pSrcBuf || !pDstBuf)
+            {
+                BSShaderManager::pTextureManager->ReturnRenderedTexture(pStep);
+                break;
+            }
+            pD3D->m_pkD3DDevice9->StretchRect(pSrcBuf->GetSurface(), 0, pDstBuf->GetSurface(), 0, D3DTEXF_LINEAR);
+            if (pBlurSrc != *appSource)
+                BSShaderManager::pTextureManager->ReturnRenderedTexture(pBlurSrc);
+            pBlurSrc = pStep;
+#ifdef TES4_PTR64
+            if (uiCurSteps < 4u)
+            {
+                auiCurStepW[uiCurSteps] = uiStepW;
+                auiCurStepH[uiCurSteps] = uiStepH;
+                ++uiCurSteps;
+            }
+#endif
+        }
+    }
+    fDownSrcX = (float)(0.5f / (float)pBlurSrc->GetWidth());
+    fDownSrcY = (float)(0.5f / (float)pBlurSrc->GetHeight());
+#endif
     g_afBlurP20Constant0[0] = fRatioX;
     g_afBlurP20Constant0[1] = fRatioY;
-    float fSrcX = fTexelSrcX + 0.0f;
-    g_afBlurP20Constant0[2] = fSrcX;
-    float fSrcY = fTexelSrcY + 0.0f;
-    g_afBlurP20Constant0[3] = fSrcY;
+    g_afBlurP20Constant0[2] = fDownSrcX;
+    g_afBlurP20Constant0[3] = fDownSrcY;
     uiBlend = 0;
     uiMode = 0;
-    SetRenderedTexture(*appSource);
+    SetRenderedTexture(pBlurSrc);
     BSRenderedTexture::StartOffscreen(1, pTempA->GetRenderTargetGroup());
     NiD3DRenderer* pRenderer = (NiD3DRenderer*)NiRenderer::GetRenderer();
     pRenderer->SetScreenSpaceCameraData(0);
     ((NiScreenElements*)apGeometry)->Draw(NiRenderer::GetRenderer());
     BSRenderedTexture::StopOffscreen();
+#ifdef TES4_FPS_UNLOCK
+    if (pBlurSrc != *appSource)
+        BSShaderManager::pTextureManager->ReturnRenderedTexture(pBlurSrc);
+#ifdef TES4_PTR64
+    for (UInt32 s = 0; s < 4u; ++s)
+    {
+        if (s_auiLastStepW[s] != 0 && (s_auiLastStepW[s] != auiCurStepW[s] || s_auiLastStepH[s] != auiCurStepH[s]))
+            BSShaderManager::pTextureManager->FreeUnusedSized(s_auiLastStepW[s], s_auiLastStepH[s]);
+        s_auiLastStepW[s] = auiCurStepW[s];
+        s_auiLastStepH[s] = auiCurStepH[s];
+    }
+#endif
+#endif
     BSRenderedTexture* pTempB = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, BSTextureManager::TEX_BLUR20_BUFFER);
     g_afBlurP20Constant0[0] = 1.0f;
     g_afBlurP20Constant0[1] = 1.0f;

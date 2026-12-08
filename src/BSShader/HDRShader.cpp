@@ -760,6 +760,38 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     }
     else
     {
+        kRect.m_right = 1.0f / fRatioX;
+        kRect.m_top = 1.0f / fRatioY;
+#ifdef TES4_FPS_UNLOCK
+        // Progressive 4x4 box downsample: never exceed 4x per pass so 720p/1440p/4K+ never skip pixels.
+        BSRenderedTexture* pCur = pSource;
+        const NiRect<float>* pCurRect = (const NiRect<float>*)&kRect;
+        while (pCur->GetWidth() > uiWidth * 4u || pCur->GetHeight() > uiHeight * 4u)
+        {
+            UInt32 uiStepW = max(uiWidth, (pCur->GetWidth() + 3u) / 4u);
+            UInt32 uiStepH = max(uiHeight, (pCur->GetHeight() + 3u) / 4u);
+            BSRenderedTexture* pStep = BSShaderManager::pTextureManager->BorrowRenderedTexture(
+                BSShaderManager::pRenderer, uiStepW, uiStepH, 4, 0x71, 0);
+            if (!pStep)
+                break;
+#ifdef TES4_PTR64
+            uiCurAnisoW = uiStepW;
+            uiCurAnisoH = uiStepH;
+#endif
+            uiCurrentPass = 3;
+            SetRenderedTexture(pCur);
+            HDR_RENDER(uiClear, pStep, pCurRect);
+            if (pCur != pSource)
+                BSShaderManager::pTextureManager->ReturnRenderedTexture(pCur);
+            pCur = pStep;
+            pCurRect = 0;
+        }
+        uiCurrentPass = (pCur->GetWidth() == 0x280) ? 6 : 3;
+        SetRenderedTexture(pCur);
+        HDR_RENDER(uiClear, pTempA, pCurRect);
+        if (pCur != pSource)
+            BSShaderManager::pTextureManager->ReturnRenderedTexture(pCur);
+#else
         UInt32 uiType = pSource->GetWidth();
         if (uiType == 0x400)
             uiCurrentPass = 4;
@@ -768,9 +800,8 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
         else
             uiCurrentPass = 3;
         SetRenderedTexture(pSource);
-        kRect.m_right = 1.0f / fRatioX;
-        kRect.m_top = 1.0f / fRatioY;
         HDR_RENDER(uiClear, pTempA, (const NiRect<float>*)&kRect);
+#endif
     }
     if (pSource != *appSource)
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pSource);
@@ -995,8 +1026,9 @@ HDRShader::HDRShader()
     spSourceTexture = 0;
     spLuminanceTexture = 0;
     g_spHDRLuminanceTexture = 0;
-#ifdef XENON
-    // The Xbox constructor does not check the filtering caps.
+#if defined(XENON) || defined(TES4_FPS_UNLOCK)
+    // Hardware anisotropic minification on a 1-mip FP16 render target (maxLod=0.25) undersamples
+    // high-res scenes and creates Moire shimmering on bright periodic geometry; use progressive 4x4 box filtering.
     ucAnisoDownsample = 0;
 #else
     UInt32 uiEnabled = BSShaderManager::bFPFiltering && BSShaderManager::bAnisoMinFiltering;
