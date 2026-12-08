@@ -711,9 +711,6 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     UInt32 uiWidth = pTempA->GetWidth();
     UInt32 uiHeight = pTempA->GetHeight();
     BSRenderedTexture* pSource = *appSource;
-#if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
-    UInt32 uiCurAnisoW = 0, uiCurAnisoH = 0;
-#endif
     if (ucAnisoDownsample)
     {
         SetRenderedTexture(pSource);
@@ -735,10 +732,6 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
         NiD3DRenderer* pR = (NiD3DRenderer*)NiRenderer::GetRenderer();
         pR->GetD3DDevice()->SetSamplerState(0, D3DSAMP_MAXANISOTROPY, 8);
         BSRenderedTexture* pSmall = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, BSTextureManager::TEX_HDR_DOWNSAMPLE_ANISOINTERMEDIATE);
-#if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
-        uiCurAnisoW = pSmall ? pSmall->GetWidth() : 0;
-        uiCurAnisoH = pSmall ? pSmall->GetHeight() : 0;
-#endif
         BSRenderedTexture::StartOffscreen(uiClear, pSmall->GetRenderTargetGroup());
         pR = (NiD3DRenderer*)NiRenderer::GetRenderer();
         pR->SetScreenSpaceCameraData((const NiRect<float>*)&kRect);
