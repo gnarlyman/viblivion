@@ -141,7 +141,6 @@
 #include <mbstring.h>
 #include <new>
 #include "Oblivion/AI/Actor.h"
-#include "Oblivion/AI/ArrowProjectile.h"
 #include "Oblivion/AI/BaseProcess.h"
 #include "TESShared/Havok/XBlendSettings.h"
 #include "Oblivion/AI/Character.h"
@@ -2427,7 +2426,7 @@ void Main::OnIdle()
         NiBSLODNode::fLODFadeOutActorMult = fLODFadeOutActorMultComplex.uValue.f;
     }
     else if (tes->GetWorldSpace()
-        && ((ArrowProjectile*)tes->GetWorldSpace())->GetEnchantment())
+        && tes->GetWorldSpace()->GetParentWorld())
     {
         NiBSLODNode::fLODFadeOutObjectMult = fLODFadeOutObjectMultCity.uValue.f;
         NiBSLODNode::fLODFadeOutItemMult = fLODFadeOutItemMultCity.uValue.f;
