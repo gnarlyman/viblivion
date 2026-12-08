@@ -217,6 +217,8 @@ public:
     static float QMenuFit(Tile* apTile);
     // Places and scales the menu and cursor roots for the canvas and UI scale.
     void ApplyUIScale();
+    // Cleared in Tile::Release() / Tile::~Tile() so Idle() detects if pover_target was freed across callbacks.
+    static Tile* spPickedTile;
 #endif
     // Fades a tile model tree between two alpha values. Argument names unknown.
     // Name & args src: OR PDB.

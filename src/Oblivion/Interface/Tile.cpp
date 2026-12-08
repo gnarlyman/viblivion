@@ -986,6 +986,10 @@ void Tile::Release()
         pim->pDragOverTileTarget = 0;
         pim->pDragOverTileMenu = 0;
     }
+#ifdef TES4_PTR64
+    if (InterfaceManager::spPickedTile == this)
+        InterfaceManager::spPickedTile = 0;
+#endif
     bReleased = true;
     SeverExtraData();
     SetParent(0, 0);
@@ -1075,6 +1079,10 @@ Tile::~Tile()
     }
     if (pim->GetCurrentFocusTarget() == this)
         pim->pMouseOverTarget = 0;
+#ifdef TES4_PTR64
+    if (InterfaceManager::spPickedTile == this)
+        InterfaceManager::spPickedTile = 0;
+#endif
     if (!bReleased)
     {
         SendProgramFlowMessage("WARNING: Base tile should have been released before deleted.");
