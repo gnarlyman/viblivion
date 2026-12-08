@@ -3215,7 +3215,6 @@ void InterfaceManager::Idle()
                     NiPoint3 dir;
                     NiPoint3 origin;
                     NiCamera* pCamera = Main::spWorldRoot->GetCamera();
-                    activatePick.SetIntersectType((NiPick::IntersectType)0);
                     pCamera->WindowPointToRay((SInt32)sRealCursorPos.x, (SInt32)sRealCursorPos.z, origin, dir);
                     if (activatePick.PickObjects(origin, dir, false) && activatePick.GetResults().m_pBase[0])
                     {
