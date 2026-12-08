@@ -233,14 +233,17 @@ bool MovieDecoder::Impl::StepVideo()
         }
         av_frame_unref(pFrame);
         bFrameHeld = false;
-        std::lock_guard<std::mutex> kGuard(kLock);
-        aiIndex[iSlot] = iNextIndex++;
-        abConverted[iSlot] = !bLate;
-        aiQueue[(iQueueHead + iQueueCount++) % kSlots] = iSlot;
-        kStats.uiDecoded++;
-        if (bLate)
-            kStats.uiDropped++;
-        uiPassFrames++;
+        {
+            std::lock_guard<std::mutex> kGuard(kLock);
+            aiIndex[iSlot] = iNextIndex++;
+            abConverted[iSlot] = !bLate;
+            aiQueue[(iQueueHead + iQueueCount++) % kSlots] = iSlot;
+            kStats.uiDecoded++;
+            if (bLate)
+                kStats.uiDropped++;
+            uiPassFrames++;
+        }
+        kWake.notify_all();
         return true;
     }
     int iResult = avcodec_receive_frame(pVideo, pFrame);
@@ -261,16 +264,26 @@ bool MovieDecoder::Impl::StepVideo()
         }
         if (bDemuxEnd && !bFlushSent)
         {
-            avcodec_send_packet(pVideo, nullptr);
+            int iSend = avcodec_send_packet(pVideo, nullptr);
             bFlushSent = true;
-            return true;
+            if (iSend >= 0 || iSend == AVERROR_EOF)
+                return true;
+            {
+                std::lock_guard<std::mutex> kGuard(kLock);
+                bVideoEnd = true;
+            }
+            kWake.notify_all();
+            return false;
         }
         return false;
     }
     if (iResult == AVERROR_EOF && uiPassFrames && Rewind())
         return true;
-    std::lock_guard<std::mutex> kGuard(kLock);
-    bVideoEnd = true;
+    {
+        std::lock_guard<std::mutex> kGuard(kLock);
+        bVideoEnd = true;
+    }
+    kWake.notify_all();
     return false;
 }
 
@@ -493,9 +506,14 @@ uint32_t MovieDecoder::AudioChannels() const { return pImpl->uiAudioChannels; }
 void MovieDecoder::Start()
 {
     {
-        std::lock_guard<std::mutex> kGuard(pImpl->kLock);
+        std::unique_lock<std::mutex> kGuard(pImpl->kLock);
         if (pImpl->bStarted)
             return;
+        // Match vanilla Bink: ensure frame 0 is decoded before starting playback so
+        // freshly cleared tile textures are never drawn black behind the Main Menu UI.
+        pImpl->kWake.wait(kGuard, [p = pImpl] {
+            return p->iQueueCount > 0 || p->bVideoEnd || p->bQuit;
+        });
         pImpl->bStarted = true;
         pImpl->fClockBase = 0.0;
         pImpl->fWallBase = Now();
@@ -533,8 +551,9 @@ bool MovieDecoder::Advance()
             p->iQueueHead = (p->iQueueHead + 1) % kSlots;
             p->iQueueCount--;
             p->iCurrent = iSlot;
-            // a frame whose successor is already due is not worth showing
-            bool bLate = p->bStarted && !p->bPaused && p->ClockLocked(Now()) >= (double)(p->aiIndex[iSlot] + 1) * p->fFrameTime;
+            // a frame whose successor is already due is not worth showing (never drop the first frame)
+            bool bLate = p->bStarted && !p->bPaused && p->kStats.uiShown > 0
+                && p->ClockLocked(Now()) >= (double)(p->aiIndex[iSlot] + 1) * p->fFrameTime;
             p->bCurrentShown = p->abConverted[iSlot] && !bLate;
             if (p->bCurrentShown)
             {
