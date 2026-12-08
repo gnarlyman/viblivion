@@ -852,8 +852,9 @@ HDRShader::HDRShader()
     spSourceTexture = 0;
     spLuminanceTexture = 0;
     g_spHDRLuminanceTexture = 0;
-#ifdef XENON
-    // The Xbox constructor does not check the filtering caps.
+#if defined(XENON) || defined(TES4_FPS_UNLOCK)
+    // Hardware anisotropic minification on a 1-mip FP16 render target (maxLod=0.25) undersamples
+    // high-res scenes and creates Moire shimmering on bright periodic geometry; use the 4x4 box filter.
     ucAnisoDownsample = 0;
 #else
     UInt32 uiEnabled = BSShaderManager::bFPFiltering && BSShaderManager::bAnisoMinFiltering;
