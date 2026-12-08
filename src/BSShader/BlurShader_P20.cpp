@@ -312,15 +312,9 @@ void BlurShader_P20::Render(NiGeometry* apGeometry, BSRenderedTexture** appSourc
 #ifdef TES4_FPS_UNLOCK
     // Progressive <=2x bilinear blit chain before BlurShader_P20's bright-pass into TEX_BLUR20_BUFFER
     // so high resolutions (1080p/1440p/4K -> 256x256) never skip source pixels and cause bloom Moire.
+    // Using flags=0x106 (NODEPTH, non-precreated) avoids spSharedDepthBuffer and lets BSTextureManager::Update auto-evict on resize.
     UInt32 uiDstW = pTempA->GetWidth();
     UInt32 uiDstH = pTempA->GetHeight();
-#ifdef TES4_PTR64
-    static UInt32 s_auiLastStepW[4] = {};
-    static UInt32 s_auiLastStepH[4] = {};
-    UInt32 auiCurStepW[4] = {};
-    UInt32 auiCurStepH[4] = {};
-    UInt32 uiCurSteps = 0;
-#endif
     if (fRatioX == 1.0f && fRatioY == 1.0f && uiDstW > 0 && uiDstH > 0)
     {
         NiD3DRenderer* pD3D = (NiD3DRenderer*)NiRenderer::GetRenderer();
@@ -329,7 +323,7 @@ void BlurShader_P20::Render(NiGeometry* apGeometry, BSRenderedTexture** appSourc
             UInt32 uiStepW = max(uiDstW, (pBlurSrc->GetWidth() + 1u) / 2u);
             UInt32 uiStepH = max(uiDstH, (pBlurSrc->GetHeight() + 1u) / 2u);
             BSRenderedTexture* pStep = BSShaderManager::pTextureManager->BorrowRenderedTexture(
-                BSShaderManager::pRenderer, uiStepW, uiStepH, 6, 0, 0);
+                BSShaderManager::pRenderer, uiStepW, uiStepH, 0x106, 0, 0);
             if (!pStep)
                 break;
             NiDX92DBufferData* pSrcBuf = (NiDX92DBufferData*)pBlurSrc->GetTexture()->GetBuffer()->GetRendererData();
@@ -343,14 +337,6 @@ void BlurShader_P20::Render(NiGeometry* apGeometry, BSRenderedTexture** appSourc
             if (pBlurSrc != *appSource)
                 BSShaderManager::pTextureManager->ReturnRenderedTexture(pBlurSrc);
             pBlurSrc = pStep;
-#ifdef TES4_PTR64
-            if (uiCurSteps < 4u)
-            {
-                auiCurStepW[uiCurSteps] = uiStepW;
-                auiCurStepH[uiCurSteps] = uiStepH;
-                ++uiCurSteps;
-            }
-#endif
         }
     }
     fDownSrcX = (float)(0.5f / (float)pBlurSrc->GetWidth());
@@ -371,15 +357,6 @@ void BlurShader_P20::Render(NiGeometry* apGeometry, BSRenderedTexture** appSourc
 #ifdef TES4_FPS_UNLOCK
     if (pBlurSrc != *appSource)
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pBlurSrc);
-#ifdef TES4_PTR64
-    for (UInt32 s = 0; s < 4u; ++s)
-    {
-        if (s_auiLastStepW[s] != 0 && (s_auiLastStepW[s] != auiCurStepW[s] || s_auiLastStepH[s] != auiCurStepH[s]))
-            BSShaderManager::pTextureManager->FreeUnusedSized(s_auiLastStepW[s], s_auiLastStepH[s]);
-        s_auiLastStepW[s] = auiCurStepW[s];
-        s_auiLastStepH[s] = auiCurStepH[s];
-    }
-#endif
 #endif
     BSRenderedTexture* pTempB = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, BSTextureManager::TEX_BLUR20_BUFFER);
     g_afBlurP20Constant0[0] = 1.0f;

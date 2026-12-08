@@ -771,13 +771,9 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
             UInt32 uiStepW = max(uiWidth, (pCur->GetWidth() + 3u) / 4u);
             UInt32 uiStepH = max(uiHeight, (pCur->GetHeight() + 3u) / 4u);
             BSRenderedTexture* pStep = BSShaderManager::pTextureManager->BorrowRenderedTexture(
-                BSShaderManager::pRenderer, uiStepW, uiStepH, 4, 0x71, 0);
+                BSShaderManager::pRenderer, uiStepW, uiStepH, 0x104, 0x71, 0);
             if (!pStep)
                 break;
-#ifdef TES4_PTR64
-            uiCurAnisoW = uiStepW;
-            uiCurAnisoH = uiStepH;
-#endif
             uiCurrentPass = 3;
             SetRenderedTexture(pCur);
             HDR_RENDER(uiClear, pStep, pCurRect);
@@ -786,7 +782,7 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
             pCur = pStep;
             pCurRect = 0;
         }
-        uiCurrentPass = (pCur->GetWidth() == 0x280) ? 6 : 3;
+        uiCurrentPass = (pCur == pSource && uiWidth == 0x100u && pCur->GetWidth() == 0x280u && pCur->GetHeight() == 0x1E0u) ? 6 : 3;
         SetRenderedTexture(pCur);
         HDR_RENDER(uiClear, pTempA, pCurRect);
         if (pCur != pSource)
@@ -965,24 +961,20 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
         ((DebugShader*)(NiD3DShader*)BSShaderManager::GetSDInfo(9)->spShader)->SetTextureToRender(pLumTex);
     }
 #if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
-    static UInt32 s_uiLastBlurW = 0, s_uiLastBlurH = 0, s_uiLastAnisoW = 0, s_uiLastAnisoH = 0;
+    static UInt32 s_uiLastBlurW = 0, s_uiLastBlurH = 0;
     UInt32 uiCurBlurW = pTempA ? pTempA->GetWidth() : 0;
     UInt32 uiCurBlurH = pTempA ? pTempA->GetHeight() : 0;
 #endif
     BSShaderManager::pTextureManager->ReturnRenderedTexture(pTempA);
     BSShaderManager::pTextureManager->ReturnRenderedTexture(pTempC);
 #if defined(TES4_FPS_UNLOCK) && defined(TES4_PTR64)
-    if (s_uiLastBlurH != 0 && (s_uiLastBlurW != uiCurBlurW || s_uiLastBlurH != uiCurBlurH || s_uiLastAnisoW != uiCurAnisoW || s_uiLastAnisoH != uiCurAnisoH))
+    if (s_uiLastBlurH != 0 && (s_uiLastBlurW != uiCurBlurW || s_uiLastBlurH != uiCurBlurH))
     {
         if (s_uiLastBlurW > 256u || s_uiLastBlurH > 256u)
-            BSShaderManager::pTextureManager->FreeUnusedSized(s_uiLastBlurW, s_uiLastBlurH);
-        if ((s_uiLastAnisoW > 256u || s_uiLastAnisoH > 256u) && (s_uiLastAnisoW != s_uiLastBlurW || s_uiLastAnisoH != s_uiLastBlurH))
-            BSShaderManager::pTextureManager->FreeUnusedSized(s_uiLastAnisoW, s_uiLastAnisoH);
+            BSShaderManager::pTextureManager->FreeUnusedSized(s_uiLastBlurW, s_uiLastBlurH, 0x71);
     }
     s_uiLastBlurW = uiCurBlurW;
     s_uiLastBlurH = uiCurBlurH;
-    s_uiLastAnisoW = uiCurAnisoW;
-    s_uiLastAnisoH = uiCurAnisoH;
 #endif
     if (pFinal != g_spHDRLuminanceTexture)
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pFinal);

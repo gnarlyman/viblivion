@@ -184,9 +184,11 @@ void BSTextureManager::PrecreateTextures(NiRenderer* apRenderer)
         apTargets[6] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), TEX_HDR_BLURSWAP);
         apTargets[7] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), TEX_HDR_DOWNSAMPLE);
         apTargets[8] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), TEX_MAIN_IMAGESPACE);
+#ifndef TES4_FPS_UNLOCK
         if (BSShaderManager::bFPFiltering && BSShaderManager::bAnisoMinFiltering)
             apTargets[9] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), TEX_HDR_DOWNSAMPLE_ANISOINTERMEDIATE);
         else
+#endif
             apTargets[9] = 0;
     }
     else
@@ -351,7 +353,7 @@ void BSTextureManager::SetFrustumShadowTextureCount(NiRenderer* apRenderer, UInt
 }
 
 #ifdef TES4_PTR64
-void BSTextureManager::FreeUnusedSized(UInt32 auiWidth, UInt32 auiHeight)
+void BSTextureManager::FreeUnusedSized(UInt32 auiWidth, UInt32 auiHeight, UInt32 auiFormat)
 {
     NiTListItem<BSTextureManager::RenderedTextureData*>* pPos = unusedRTPool.GetHeadPos();
     while (pPos)
@@ -359,7 +361,8 @@ void BSTextureManager::FreeUnusedSized(UInt32 auiWidth, UInt32 auiHeight)
         NiTListItem<BSTextureManager::RenderedTextureData*>* pNext = pPos->m_pkNext;
         BSTextureManager::RenderedTextureData* pEntry = pPos->m_element;
         if (pEntry->spRenderedTexture && pEntry->spRenderedTexture->GetWidth() == auiWidth
-            && pEntry->spRenderedTexture->GetHeight() == auiHeight)
+            && pEntry->spRenderedTexture->GetHeight() == auiHeight
+            && (auiFormat == 0 || pEntry->iD3DFormat == auiFormat))
         {
             unusedRTPool.RemovePos(pPos);
             pEntry->spRenderedTexture = 0;
