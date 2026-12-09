@@ -786,6 +786,12 @@ class NiAVObject;
 // Frame counter, incremented once per Main::OnIdle.
 // GLOBAL PC1.2.1 0x00B02C54 XB1.2.1 ? PC1.2 0x00B02C54 PC1.1 0x00AC4ACC PC1.0 0x00AAF4D8 XB1.0 ?. Name src: OR PDB
 UInt32 Main::iFrameCounter = 1;
+#ifdef TES4_FPS_UNLOCK
+UInt32 Main::QFrameCount()
+{
+    return Main::iFrameCounter;
+}
+#endif
 
 #if OBLIVION_VERSION < OBLIVION_1_1_425
 // 1.1 change: the out-of-line refraction test is gone (its only callers, the Lighting30 LOD passes, no longer test it).

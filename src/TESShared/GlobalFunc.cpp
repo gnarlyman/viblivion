@@ -52,6 +52,9 @@
 #include <mbstring.h>
 #include <new>
 #include "Oblivion/Interface/InterfaceManager.h"
+#ifdef TES4_FPS_UNLOCK
+#include "Oblivion/Misc/Main.h"
+#endif
 #include "TESShared/GlobalFunc.h"
 #include "Oblivion/AI/ProcessLists.h"
 #include <stdexcept>
@@ -1321,11 +1324,21 @@ bool NodeInFrustum(NiNode* apNode, NiCamera* apCamera)
     // GLOBAL PC1.2.1 0x00B069C4 XB1.2.1 ? PC1.2 0x00B069C4 PC1.1 0x00AC8498 PC1.0 0x00AB2E98 XB1.0 ?. Name src: inferred
     static UInt32 g_uiFrustumPlanesTime = 0xFFFFFFFF;
     static NiFrustumPlanes cullPlanes;
+#ifdef TES4_FPS_UNLOCK
+    static UInt32 g_uiFrustumPlanesFrame = 0xFFFFFFFF;
+    if (g_uiFrustumPlanesTime != appTimer.GetTime() || g_uiFrustumPlanesFrame != Main::QFrameCount())
+    {
+        cullPlanes.Set(*apCamera);
+        g_uiFrustumPlanesTime = appTimer.GetTime();
+        g_uiFrustumPlanesFrame = Main::QFrameCount();
+    }
+#else
     if (g_uiFrustumPlanesTime != appTimer.GetTime())
     {
         cullPlanes.Set(*apCamera);
         g_uiFrustumPlanesTime = appTimer.GetTime();
     }
+#endif
     NiBound objBounds = apNode->GetWorldBound();
     for (UInt32 uiplane = 0; uiplane < 6; uiplane++)
     {

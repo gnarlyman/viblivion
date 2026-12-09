@@ -21,6 +21,9 @@
 #include "TESShared/Settings/XRegSetting.h"
 #include "TESShared/Settings/XINISetting.h"
 #include "TESShared/Settings/Setting.h"
+#ifdef TES4_FPS_UNLOCK
+#include "TESShared/BSTimer.h"
+#endif
 
 extern SettingT<INISettingCollection> bDisableHeadTracking;
 
@@ -415,11 +418,21 @@ void BSFaceGenNiNode::UpdateDownwardPass(float afTime, bool abUpdateControllers)
             || (GetAnimationData() && ((BSFaceGenAnimationData*)GetAnimationData())->GetMustUpdate())))
     {
         fLastTime = afTime;
+#ifdef TES4_FPS_UNLOCK
+        const float fFaceGenDelta = (appTimer.QEnabled() && appTimer.GetSeconds() > 0.0f
+            && (1.0f / 60.0f) - appTimer.GetSeconds() > 1e-3f)
+            ? appTimer.GetSeconds()
+            : ((iCurrentFaceGenTime - iLastFaceGenTime) * 0.001f);
+#endif
         bool bchanged;
         if (bAnimationUpdate && ((BSFaceGenAnimationData*)GetAnimationData())->ShouldHeadTrack())
         {
             ((BSFaceGenAnimationData*)GetAnimationData())->SetMustUpdate(false);
+#ifdef TES4_FPS_UNLOCK
+            bchanged = ((BSFaceGenAnimationData*)GetAnimationData())->Update(fFaceGenDelta);
+#else
             bchanged = ((BSFaceGenAnimationData*)GetAnimationData())->Update((iCurrentFaceGenTime - iLastFaceGenTime) * 0.001f);
+#endif
         }
         else
             bchanged = ((BSFaceGenAnimationData*)GetAnimationData())->GetChangedLastUpdate();
@@ -428,12 +441,20 @@ void BSFaceGenNiNode::UpdateDownwardPass(float afTime, bool abUpdateControllers)
             NiNode* pParent = m_pkParent;
             NiMatrix3 rotmods = NiMatrix3::IDENTITY;
             NiMatrix3 rottrack = NiMatrix3::IDENTITY;
+#ifdef TES4_FPS_UNLOCK
+            rottrack = ((BSFaceGenAnimationData*)GetAnimationData())->GetHeadTrackRotation(fFaceGenDelta, pParent);
+#else
             rottrack = ((BSFaceGenAnimationData*)GetAnimationData())->GetHeadTrackRotation((iCurrentFaceGenTime - iLastFaceGenTime) * 0.001f, pParent);
+#endif
             ((BSFaceGenAnimationData*)GetAnimationData())->GetModifierValuesAsRotation(rotmods);
             NiNode* pRotated = m_pkParent;
             pRotated->SetWorldRotate(pRotated->GetWorldRotate() * rottrack * rotmods);
             ((BSBipNode*)m_pkParent)->UpdateNodeButSkip(0.0f, false, this);
+#ifdef TES4_FPS_UNLOCK
+            bool beyeTrackingChanged = ((BSFaceGenAnimationData*)GetAnimationData())->UpdateEyeTracking(fFaceGenDelta, m_pkParent);
+#else
             bool beyeTrackingChanged = ((BSFaceGenAnimationData*)GetAnimationData())->UpdateEyeTracking((iCurrentFaceGenTime - iLastFaceGenTime) * 0.001f, m_pkParent);
+#endif
             if (bchanged || beyeTrackingChanged)
                 bchanged = true;
         }
