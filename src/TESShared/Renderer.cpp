@@ -772,6 +772,8 @@ bool Renderer::ApplyDisplaySettings(bool abWindow)
     if (!pOnscreen)
         return false;
     D3DPRESENT_PARAMETERS& kParams = pOnscreen->m_kD3DPresentParams;
+    // Device::Reset puts the window in fullscreen when !Windowed, so keep the flag aligned with the setting.
+    kParams.Windowed = !Renderer::QFullScreen();
     NiDX9Renderer::FramebufferMode eNewMode = Renderer::QSettingsFramebufferMode();
     D3DMULTISAMPLE_TYPE eSamples = NiDX9Renderer::GetMultiSampleType(eNewMode);
     DWORD uiFlags = eNewMode == NiDX9Renderer::FBMODE_LOCKABLE ? D3DPRESENTFLAG_LOCKABLE_BACKBUFFER : 0;
