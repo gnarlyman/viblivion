@@ -325,6 +325,9 @@ bool TaskMap::GetNext(LockFreeMapIterator& arIterator, __int64& arKey, NiPointer
 TaskMapNode::HashListNode(__int64 aKey, const NiPointer<BSTask<__int64 > >& aspValue)
 {
     pNext.Clear();
+#ifdef TES4_PTR64
+    pDeletedNext = 0;
+#endif
     Key = aKey;
     Data = aspValue;
 }
@@ -452,7 +455,11 @@ bool TaskMap::LockFreeMapInterface::FindValue(UInt32 aiBucket, const NiPointer<B
 void TaskMap::LockFreeMapInterface::DeleteNode(HashListNode* apNode)
 {
     apNode->Data = 0;
+#ifdef TES4_PTR64
+    apNode->pDeletedNext = pDeleteHead;
+#else
     *(HashListNode**)&apNode->Data = pDeleteHead;
+#endif
     pDeleteHead = apNode;
     iDeleteCount++;
     if (iDeleteCount == pOwner->iDeleteBatchSize)
@@ -471,13 +478,21 @@ void TaskMap::LockFreeMapInterface::ScanForDeletedNodes()
     while (pDeleteHead)
     {
         HashListNode* pNode = pDeleteHead;
+#ifdef TES4_PTR64
+        pDeleteHead = pNode->pDeletedNext;
+#else
         pDeleteHead = *(HashListNode**)&pNode->Data;
+#endif
         bool bKept = false;
         for (UInt32 i = 0; i < ireferencedNodeCount; i++)
         {
             if (pNode == ppSnapshot[i])
             {
+#ifdef TES4_PTR64
+                pNode->pDeletedNext = pKept;
+#else
                 *(HashListNode**)&pNode->Data = pKept;
+#endif
                 inewDeleteCount++;
                 pKept = pNode;
                 bKept = true;
@@ -487,7 +502,9 @@ void TaskMap::LockFreeMapInterface::ScanForDeletedNodes()
         if (!bKept)
         {
             __int64 Key = pNode->Key;
+#ifndef TES4_PTR64
             *(HashListNode**)&pNode->Data = 0;
+#endif
             pOwner->DeleteKey(Key);
             delete pNode;
         }
@@ -532,7 +549,13 @@ bool TaskMap::LockFreeMapInterface::RemoveAt(UInt32 aiBucket, __int64 aKey)
         MarkedNext.SetMark(true);
         if (!CompareAndSwapPtrEx((void* volatile*)&Current.GetPointer()->pNext, (void*)(intptr_t)MarkedNext, (void*)(intptr_t)UnmarkedNext))
             continue;
+#ifdef TES4_PTR64
+        // The thread that unlinks the node releases the task in DeleteNode, as in Remove. Retail also released it
+        // here, racing the DeleteNode of another thread's Find: both dropped a reference, and a finished tree
+        // billboard was freed while still in the post-process queue (IOManager::UpdateQueue during a save load).
+#else
         Current.GetPointer()->Data = 0;
+#endif
         MarkedPointer<HashListNode> UnmarkedCurrent(Current.GetPointer());
         UnmarkedCurrent.SetMark(false);
         if (CompareAndSwapPtrEx((void* volatile*)pPrev, (void*)(intptr_t)UnmarkedNext, (void*)(intptr_t)UnmarkedCurrent))
