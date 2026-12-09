@@ -2881,7 +2881,7 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 float fPreAirVelZ = 0.0f;
                 float fPostAirRestoreZ = 0.0f;
                 const float fRefAirStep = 1.0f / 60.0f;
-                if (GetState() == HK_CHARACTER_IN_AIR && rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-6f)
+                if (GetState() == HK_CHARACTER_IN_AIR && rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-3f)
                 {
                     GethkWorld()->markForRead();
                     const float fGravZ = GethkWorld()->getGravity()(2);
@@ -2897,7 +2897,9 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                     ((hkCharacterProxy*)phkObject)->setLinearVelocity(rVelocity);
                 brunIntegrate = true;
 #ifdef TES4_FPS_UNLOCK
-                if (bStill && GetState() != 2 && bsupported && pp->getManifold().getSize() <= LastManifold.getSize())
+                const bool bHighFpsUnsupportedGround = GetState() == HK_CHARACTER_ON_GROUND && !bsupported
+                    && rStep.m_deltaTime > 0.0f && (1.0f / 60.0f) - rStep.m_deltaTime > 1e-3f;
+                if (bStill && GetState() != 2 && !bHighFpsUnsupportedGround && pp->getManifold().getSize() <= LastManifold.getSize())
 #else
                 if (bStill && GetState() != 2 && pp->getManifold().getSize() <= LastManifold.getSize())
 #endif
