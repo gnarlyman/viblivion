@@ -273,7 +273,8 @@ bool VulkanDevice::StagingAlloc(VkDeviceSize uiSize, StagingSlice& kOut)
     int64_t tWait = 0;
     for (int iTry = 0; uiSize <= m_uiStagingBlock; iTry++)
     {
-        uint32_t uiWait = ~0u;
+        bool bCanWait = false;
+        uint64_t uiGfx = 0, uiXfer = 0;
         {
             std::lock_guard<std::mutex> kLock(m_kStagingMutex);
             uint32_t n = (uint32_t)m_kStaging.size();
@@ -288,8 +289,17 @@ bool VulkanDevice::StagingAlloc(VkDeviceSize uiSize, StagingSlice& kOut)
                 for (uint32_t i = 1; i <= n && uiPick == ~0u; i++)
                 {
                     uint32_t j = (m_uiStagingCur + i) % n;
-                    if (j != m_uiStagingCur && StagingBlockFree(m_kStaging[j], uiGfxDone, uiXferDone))
+                    const StagingBlock& b = m_kStaging[j];
+                    if (StagingBlockFree(b, uiGfxDone, uiXferDone))
                         uiPick = j;
+                    else if (!bCanWait && !b.pending)
+                    {
+                        // Pending copies may be in the render thread's open chunk while it waits for this loader.
+                        // Only a fully recorded block can be reclaimed by submitting work and waiting for the GPU.
+                        uiGfx = b.gfxTag;
+                        uiXfer = b.xferTag;
+                        bCanWait = true;
+                    }
                 }
                 if (uiPick == ~0u && n < m_uiStagingMax)
                 {
@@ -307,8 +317,6 @@ bool VulkanDevice::StagingAlloc(VkDeviceSize uiSize, StagingSlice& kOut)
                     b.gfxTag = b.xferTag = 0;
                     m_uiStagingCur = uiPick;
                 }
-                else if (n)
-                    uiWait = (m_uiStagingCur + 1) % n;  // the oldest block
             }
             if (uiPick != ~0u)
             {
@@ -327,23 +335,13 @@ bool VulkanDevice::StagingAlloc(VkDeviceSize uiSize, StagingSlice& kOut)
                 return true;
             }
         }
-        // Everything is in flight and the cap is reached. The render thread takes a buffer of its own; a loader
-        // waits for the GPU to finish the oldest block, asking the worker to submit it if it is still open.
-        if (bRender || uiWait == ~0u || iTry > 2000)
+        // Use a dedicated buffer if making room would require the render thread to publish more commands.
+        if (bRender || !bCanWait || iTry > 2000)
             break;
         if (!tWait)
         {
             tWait = Ticks();
             m_aStagingFlushes++;
-        }
-        uint64_t uiGfx, uiXfer;
-        uint32_t uiPending;
-        {
-            std::lock_guard<std::mutex> kLock(m_kStagingMutex);
-            const StagingBlock& b = m_kStaging[uiWait];
-            uiGfx = b.gfxTag;
-            uiXfer = b.xferTag;
-            uiPending = b.pending;
         }
         if (uiXfer > m_aXferSubmitted.load() && !m_aXferFlushAsked.exchange(true))
             Emit([this]() {
@@ -356,7 +354,7 @@ bool VulkanDevice::StagingAlloc(VkDeviceSize uiSize, StagingSlice& kOut)
                 m_aSubmitAsked = false;
                 Submit(false, VK_NULL_HANDLE);
             });
-        if (uiPending || uiGfx > m_aSubmittedSerial.load() || uiXfer > m_aXferSubmitted.load())
+        if (uiGfx > m_aSubmittedSerial.load() || uiXfer > m_aXferSubmitted.load())
         {
             Sleep(1);
             continue;
