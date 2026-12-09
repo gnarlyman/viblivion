@@ -116,4 +116,5 @@ template void BSSimpleList<FileData*>::Insert(FileData* item, int (*compare)(Fil
 class SpellItem; class TESObjectREFR; struct CombatTarget;
 template void BSSimpleList<SpellItem*>::ShellSort(SpellItem** items, int (*compare)(SpellItem*, SpellItem*), SInt32 count);
 template void BSSimpleList<TESObjectREFR*>::ShellSort(TESObjectREFR** items, int (*compare)(TESObjectREFR*, TESObjectREFR*), SInt32 count);
+template void BSSimpleList<TESObjectREFR*>::Insert(TESObjectREFR* item, int (*compare)(TESObjectREFR*, TESObjectREFR*));
 template void BSSimpleList<CombatTarget*>::ShellSort(CombatTarget** items, int (*compare)(CombatTarget*, CombatTarget*), SInt32 count);

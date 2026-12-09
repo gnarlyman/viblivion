@@ -2977,6 +2977,8 @@ void ProcessLists::RebuildActorsCloseToPlayer()
         if (fdistancefromplayer < fShaderShadowUpdateDistance.uValue.f && !g_processManager.ActorsCloseToPlayer.IsInList(pactor))
             g_processManager.ActorsCloseToPlayer.AddHead(pactor);
     }
+    // Sort immediately so the closest actors receive shadow slots right after load instead of waiting fSortActorDistanceListTimer (3s).
+    SortActorsCloseToPlayer();
 }
 
 // Youngest unfinished shader hit effect playing on a reference.
@@ -3987,12 +3989,15 @@ ProcessLists::~ProcessLists()
 // Adds an item to the list at +0x60 unless it is already in it.
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x00674820 XB1.2.1 ? PC1.2 0x006742E0 PC1.1 0x0065ED60 PC1.0 0x0065EFB0 XB1.0 ?.
+// Vanilla 1.2.0416 ignored afDistance and called AddHead(), letting distant NPCs (up to fShaderShadowUpdateDistance = 3000u)
+// hijack slot #1 of ActorsCloseToPlayer for up to fSortActorDistanceListTimer (3.0s) and fade out nearby NPC shadows.
+// Insert in distance order so newly discovered distant actors never displace closer shadow casters.
 void ProcessLists::InsertActorCloseToPlayer(Actor* apActor, float afDistance)
 {
     if (apActor)
     {
         if (!ActorsCloseToPlayer.IsInList(apActor))
-            this->ActorsCloseToPlayer.AddHead(apActor);
+            this->ActorsCloseToPlayer.Insert(apActor, ProcessLists::DistanceListCompareFn);
     }
 }
 
