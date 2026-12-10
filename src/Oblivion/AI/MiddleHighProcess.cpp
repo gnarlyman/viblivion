@@ -3455,6 +3455,10 @@ void bhkCharacterController::SetLinearVelocity(const NiPoint3* apDirection)
 {
     if (this && phkObject)
     {
+#ifdef VIBLIVION
+        fHighFpsLandingTime = 0.0f;
+        fHighFpsLandingVelZ = 0.0f;
+#endif
         hkVector4 kVelocity;
         kVelocity(0) = (float)(apDirection->x * 0.1428767293691635f);
         kVelocity(1) = (float)(apDirection->y * 0.1428767293691635f);
