@@ -83,7 +83,7 @@ void bhkCharacterStateOnGround::Update(bhkCharacterController& arInput)
         const float fRefStep = 1.0f / 60.0f;
         const bool bMovingInput = (arInput.iFlags & 8) != 0;
         const bool bTrulySupported = arInput.m_supportedState == hkSurfaceInfo::SUPPORTED && !arInput.bAllSurfacesStopped;
-        if (!bMovingInput && !bTrulySupported && fGravStep > 0.0f && fRefStep > fGravStep)
+        if (!bMovingInput && !bTrulySupported && fGravStep > 0.0f && fRefStep - fGravStep > 1e-3f)
             fGravStep = fRefStep;
         gravity.mul4(fGravStep);
 #else
