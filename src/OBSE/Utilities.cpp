@@ -148,6 +148,21 @@ static std::string s_oblivionDirectory;	// file scope: /Zc:threadSafeInit-
 std::string GetOblivionDirectory(void)
 {
 
+#ifndef _WIN32
+	// The game folder is the working folder (MainPosix.cpp moves there), which a development build's executable
+	// isn't in; the path has no backslash to cut at either.
+	if(s_oblivionDirectory.empty())
+	{
+		char acDir[MAX_PATH];
+		if(getcwd(acDir, sizeof(acDir)))
+		{
+			s_oblivionDirectory = acDir;
+			s_oblivionDirectory += '/';
+		}
+		else
+			_WARNING("couldn't find oblivion path (getcwd failed)");
+	}
+#endif
 	if(s_oblivionDirectory.empty())
 	{
 		// can't determine how many bytes we'll need, hope it's not more than MAX_PATH
