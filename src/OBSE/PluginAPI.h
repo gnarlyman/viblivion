@@ -304,7 +304,7 @@ struct OBSENativeHooksInterface
 // and virtual members, but not the executable's other functions or globals: nothing is exported from it.
 struct OBSEGameInterface
 {
-	enum { kVersion = 1 };
+	enum { kVersion = 2 };
 
 	UInt32		version;
 	// The player, or null before the game has made one.
@@ -315,6 +315,14 @@ struct OBSEGameInterface
 	const char*	(* GetModName)(UInt8 modIndex);
 	// The cell the reference is in, or null (a reference in transit between cells has none).
 	TESObjectCELL*	(* GetParentCell)(TESObjectREFR* ref);
+
+	// Version 2.
+	// Saves the next frame the game presents as a PNG at path (a relative path is against the working folder): the
+	// back buffer at the game's render resolution with the display gamma applied, before it is scaled to the window.
+	// The renderer writes it when it presents that frame, stalling that frame while it does (an uncompressed PNG:
+	// about 200 ms at 3456x2104), and logs the result to RHI.log. A request made before the last one was taken
+	// replaces it. The Vulkan renderer only; others ignore it.
+	void	(* RequestScreenshot)(const char* path);
 };
 
 struct PluginInfo

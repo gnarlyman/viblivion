@@ -110,13 +110,22 @@ static TESObjectCELL* GetRefParentCell(TESObjectREFR* ref)
 	return ref ? ref->GetParentCell() : NULL;
 }
 
+namespace rhi { void RequestScreenshot(const char* pPath); }	// RHI/RHI.h, whose D3D9 types OBSE doesn't need
+
+static void RequestScreenshot(const char* path)
+{
+	if (path && *path)
+		rhi::RequestScreenshot(path);
+}
+
 static const OBSEGameInterface g_OBSEGameInterface =
 {
 	OBSEGameInterface::kVersion,
 	GetPlayer,
 	LookupFormByID,
 	GetModNameByIndex,
-	GetRefParentCell
+	GetRefParentCell,
+	RequestScreenshot
 };
 
 PluginManager::PluginManager()
