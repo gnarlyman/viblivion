@@ -21,6 +21,7 @@ class MagicCaster;
 class MagicItem;
 class MagicTarget;
 class TESQuestStageItem;
+class TESQuest;
 
 namespace OBSEHooks
 {
@@ -155,6 +156,41 @@ namespace OBSEHooks
         LoadGameScope() : bLoaded(false) {}
         ~LoadGameScope() { PostLoadGame(bLoaded); }
     };
+
+    // Native hooks for plugins (OBSENativeHooksInterface in PluginAPI.h). With no listener each costs one test of a
+    // counter, so the call sites stay in every build.
+    extern UInt32 g_uiScriptRunListeners;
+    extern UInt32 g_uiQuestStageListeners;
+    void FireScriptRun(Script* apScript, TESObjectREFR* apOwner, bool abBegin);
+    void FireQuestStage(TESQuest* apQuest, UInt8 aucStage);
+
+    // ScriptRunManager::Run: the run's begin, and its end on every return path. A listener added mid-run gets no
+    // end for a begin it never saw.
+    struct ScriptRunScope
+    {
+        Script* pScript;
+        TESObjectREFR* pOwner;
+        bool bFired;
+        ScriptRunScope(Script* apScript, TESObjectREFR* apOwner) : pScript(apScript), pOwner(apOwner), bFired(false)
+        {
+            if (g_uiScriptRunListeners)
+            {
+                bFired = true;
+                FireScriptRun(pScript, pOwner, true);
+            }
+        }
+        ~ScriptRunScope()
+        {
+            if (bFired)
+                FireScriptRun(pScript, pOwner, false);
+        }
+    };
+    // TESQuest::SetStageDone, once the stage is found, before its result scripts run.
+    inline void QuestStageSet(TESQuest* apQuest, UInt8 aucStage)
+    {
+        if (g_uiQuestStageListeners)
+            FireQuestStage(apQuest, aucStage);
+    }
 }
 
 #endif

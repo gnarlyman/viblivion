@@ -10,6 +10,7 @@ bool FreeRef;
 bool NoisyTestExpr;
 bool PreventCrashOnMapMarkerLoadSave;
 bool IR_WriteAllRef;
+bool LoadNativePlugins;
 
 bool InitializeSettings() {
 	std::string	runtimePath = GetOblivionDirectory();
@@ -29,5 +30,6 @@ bool InitializeSettings() {
 	NoisyTestExpr = GetPrivateProfileInt(INI_SECTION_RUNTIME, "bTestExprComplainsOnError", 0, s_configPath.c_str());
 	PreventCrashOnMapMarkerLoadSave = GetPrivateProfileInt(INI_SECTION_RUNTIME, "bPreventCrashOnMapMarkerLoad", 1, s_configPath.c_str());
 	IR_WriteAllRef = GetPrivateProfileInt(INI_SECTION_RUNTIME, "bWriteAllRefInventoryReference", 1, s_configPath.c_str());
+	LoadNativePlugins = GetPrivateProfileInt(INI_SECTION_RUNTIME, "bLoadNativePlugins", 0, s_configPath.c_str());
     return true;
 }

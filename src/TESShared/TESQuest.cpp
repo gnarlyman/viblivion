@@ -437,6 +437,9 @@ bool TESQuest::SetStageDone(UInt8 aucIndex)
             }
             if (cStage > cCurrentStage)
                 this->cCurrentStage = cStage;
+#ifdef TES4_OBSE
+            OBSEHooks::QuestStageSet(this, cStage);
+#endif
             pList->m_item->SetDone(this);
             AddChange(CHANGE_QUEST_STAGES);
             return true;

@@ -1,7 +1,12 @@
 #include "OBSE/obse_prefix.h"
-// Plugin handles, opcode bases, messaging and the query API as in OBSE; extensions are linked in, not loaded.
+// Plugin handles, opcode bases, messaging and the query API as in OBSE; extensions are linked in, native plugins are
+// loaded from viblivion/plugins (NativePlugins.cpp).
 #include "OBSE/PluginManager.h"
+#include "OBSE/EventManager.h"
+#include "OBSE/NativePlugins.h"
+#include "OBSE/Tasks.h"
 #include "OBSE/GameAPI.h"
+#include "OBSE/GameObjects.h"
 #include "OBSE/ParamInfos.h"
 #include "OBSE/Serialization.h"
 #include "OBSE/StringVar.h"
@@ -80,6 +85,40 @@ static OBSEScriptInterface g_OBSEScriptInterface =
 	PluginAPI::IsUserFunction
 };
 
+static const OBSEEventManagerInterface g_OBSEEventManagerInterface =
+{
+	PluginAPI::DispatchEvent,
+	PluginAPI::RegisterEvent,
+	PluginAPI::UnRegisterEvent,
+	PluginAPI::IsEventRegistered,
+	PluginAPI::GetHandleGameEventFuncAddress,
+	PluginAPI::RegisterEventNative
+};
+
+static PlayerCharacter* GetPlayer()
+{
+	return pPlayer;
+}
+
+static const char* GetModNameByIndex(UInt8 modIndex)
+{
+	return GetNthModName(modIndex);
+}
+
+static TESObjectCELL* GetRefParentCell(TESObjectREFR* ref)
+{
+	return ref ? ref->GetParentCell() : NULL;
+}
+
+static const OBSEGameInterface g_OBSEGameInterface =
+{
+	OBSEGameInterface::kVersion,
+	GetPlayer,
+	LookupFormByID,
+	GetModNameByIndex,
+	GetRefParentCell
+};
+
 PluginManager::PluginManager()
 {
 }
@@ -89,36 +128,45 @@ PluginManager::~PluginManager()
 	DeInit();
 }
 
+PluginManager::LoadResult PluginManager::LoadPlugin(OBSEExtension* ext, _OBSEPlugin_Query query, _OBSEPlugin_Load load, const char* kind)
+{
+	LoadedPlugin plugin;
+	memset(&plugin, 0, sizeof(plugin));
+	plugin.extension = ext;
+
+	s_currentLoadingPlugin = &plugin;
+	s_currentPluginHandle = (PluginHandle)m_plugins.size() + 1;	// +1 because 0 is reserved for internal use
+
+	if (!query || !query(&g_OBSEInterface, &plugin.info) || !plugin.info.name)
+	{
+		_WARNING("%s query failed", kind);
+		return kLoad_QueryFailed;
+	}
+
+	// the plugin may register commands from Load, so add it first
+	m_plugins.push_back(plugin);
+	s_currentLoadingPlugin = &m_plugins.back();
+
+	if (!load || !load(&g_OBSEInterface))
+	{
+		_WARNING("%s %s failed to load", kind, plugin.info.name);
+		m_plugins.pop_back();
+		return kLoad_LoadFailed;
+	}
+
+	_MESSAGE("loaded %s %s version %d (handle %d)", kind, plugin.info.name, plugin.info.version, s_currentPluginHandle);
+	return kLoad_Loaded;
+}
+
 bool PluginManager::Init(void)
 {
 	for (OBSEExtension* ext = OBSEExtension::s_head; ext; ext = ext->next)
-	{
-		LoadedPlugin plugin;
-		memset(&plugin, 0, sizeof(plugin));
-		plugin.extension = ext;
+		LoadPlugin(ext, ext->query, ext->load, "extension");
 
-		s_currentLoadingPlugin = &plugin;
-		s_currentPluginHandle = (PluginHandle)m_plugins.size() + 1;	// +1 because 0 is reserved for internal use
-
-		if (!ext->query || !ext->query(&g_OBSEInterface, &plugin.info) || !plugin.info.name)
-		{
-			_WARNING("extension query failed");
-			continue;
-		}
-
-		// the plugin may register commands from Load, so add it first
-		m_plugins.push_back(plugin);
-		s_currentLoadingPlugin = &m_plugins.back();
-
-		if (!ext->load || !ext->load(&g_OBSEInterface))
-		{
-			_WARNING("extension %s failed to load", plugin.info.name);
-			m_plugins.pop_back();
-			continue;
-		}
-
-		_MESSAGE("loaded extension %s version %d (handle %d)", plugin.info.name, plugin.info.version, s_currentPluginHandle);
-	}
+	// A native plugin that failed in Load may have registered callbacks already, so only a failed Query unloads it.
+	for (const NativePlugins::Library& library : NativePlugins::Open())
+		if (LoadPlugin(NULL, library.pQuery, library.pLoad, "native plugin") == kLoad_QueryFailed)
+			NativePlugins::Close(library);
 
 	s_currentLoadingPlugin = NULL;
 
@@ -243,6 +291,11 @@ void* PluginManager::QueryInterface(UInt32 id)
 	case kInterface_Messaging:		return (void*)&g_OBSEMessagingInterface;
 	case kInterface_ArrayVar:		return (void*)&g_OBSEArrayVarInterface;
 	case kInterface_Script:			return (void*)&g_OBSEScriptInterface;
+	case kInterface_Tasks:			return (void*)&TaskManager::g_kTasksInterface;
+	case kInterface_Tasks2:			return (void*)&TaskManager::g_kTasks2Interface;
+	case kInterface_EventManager:	return (void*)&g_OBSEEventManagerInterface;
+	case kInterface_NativeHooks:	return (void*)&g_kNativeHooksInterface;
+	case kInterface_Game:			return (void*)&g_OBSEGameInterface;
 	default:
 		_WARNING("unknown QueryInterface %08X", id);
 		return NULL;

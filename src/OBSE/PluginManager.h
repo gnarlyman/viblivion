@@ -39,12 +39,16 @@ public:
 private:
 	struct LoadedPlugin
 	{
-		OBSEExtension*	extension;
+		OBSEExtension*	extension;	// NULL for a native plugin
 		PluginInfo		info;
 		UInt32			baseOpcode;
 	};
 
 	typedef std::vector <LoadedPlugin>	LoadedPluginList;
+
+	enum LoadResult { kLoad_Loaded, kLoad_QueryFailed, kLoad_LoadFailed };
+	// Query, then Load (kind names the plugin in the log).
+	LoadResult	LoadPlugin(OBSEExtension* ext, _OBSEPlugin_Query query, _OBSEPlugin_Load load, const char* kind);
 
 	LoadedPluginList	m_plugins;
 

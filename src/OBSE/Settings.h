@@ -20,5 +20,6 @@ extern bool FreeRef;
 extern bool NoisyTestExpr;
 extern bool PreventCrashOnMapMarkerLoadSave;
 extern bool IR_WriteAllRef;
+extern bool LoadNativePlugins;	// [Runtime] bLoadNativePlugins: plugin libraries in viblivion/plugins (PluginAPI.h)
 
 bool InitializeSettings();

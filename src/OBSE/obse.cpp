@@ -17,6 +17,7 @@
 #include "OBSE/Commands_MiscReference.h"
 #include "TESShared/TESScriptShared.h"
 #include "OBSE/ScriptUtils.h"
+#include "OBSE/Tasks.h"
 
 IDebugLog gLog("obse.log");
 
@@ -67,6 +68,8 @@ void OBSEHooks::OnFrame()
 		InventoryReference::Clean();
 
 	EventManager::Tick();
+	// plugin tasks (OBSETasksInterface)
+	TaskManager::Run();
 }
 
 SCRIPT_FUNCTION* OBSEHooks::GetFunctionDef(UInt32 auiOpcode)

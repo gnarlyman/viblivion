@@ -2,6 +2,7 @@
 // The extension interface. 32-bit OBSE plugin DLLs can't load into this exe, so extensions are built in: each one
 // fills an OBSEExtension (see OBSE_REGISTER_EXTENSION) and gets the same Query/Load calls and interfaces a plugin
 // gets. Opcode bases and co-save chunks keep the values assigned by the OBSE team, so saves and ESPs stay valid.
+// Native 64-bit plugins built against these headers can load too: see "Native plugins" at the end.
 #pragma once
 
 #include "OBSE/CommandTable.h"
@@ -9,9 +10,16 @@
 class TESObjectREFR;
 class Script;
 class TESForm;
+class TESQuest;
+class TESObjectCELL;
+class PlayerCharacter;
 struct ArrayKey;
-namespace PluginAPI { class ArrayAPI; }
+namespace PluginAPI { class ArrayAPI; struct PluginEventInfo; }
 struct PluginInfo;
+
+// As declared in EventManager.h (a repeated typedef is allowed), so this header doesn't pull it in.
+namespace EventManager { typedef void (*EventFunc)(void* arg0, void* arg1, TESObjectREFR* thisObj); }
+namespace PluginAPI { typedef void (__stdcall *HandleEventFunc)(UInt32 mask, TESObjectREFR* arg0, TESForm* arg1); }
 
 typedef UInt32	PluginHandle;	// treat this as an opaque type
 
@@ -34,7 +42,11 @@ enum
 	kInterface_Input,
 	kInterface_EventManager,
 	kInterface_Tasks2,
-	kInterface_Max
+	kInterface_Max,
+
+	// This port's own interfaces, numbered clear of xOBSE's.
+	kInterface_NativeHooks = 0x100,
+	kInterface_Game,
 };
 
 struct OBSEInterface
@@ -229,6 +241,82 @@ struct OBSESerializationInterface
 	bool	(* PeekNextRecordInfo)(UInt32 * type, UInt32 * version, UInt32 * length);
 };
 
+// Main-loop tasks, as xOBSE's Tasks and Tasks2 interfaces: each queued function runs once a frame on the main thread
+// (OBSEHooks::OnFrame) until removed. A removable task (Tasks2) is dropped the frame it returns true. Removing a task
+// keeps its handle valid, so ReEnqueueTask can queue it again. Tasks queued while tasks run start the next frame.
+template<typename T> class Task;
+template<typename T> using TaskFunc = T (*)();
+
+struct OBSETasksInterface
+{
+	Task<void>*	(* EnqueueTask)(TaskFunc<void> func);
+	void		(* RemoveTask)(Task<void>* task);
+	bool		(* IsTaskPresent)(Task<void>* task);
+};
+
+struct OBSETasks2Interface
+{
+	enum { kVersion = 1 };
+
+	UInt32		version;
+	Task<void>*	(* EnqueueTask)(TaskFunc<void> func);
+	void		(* RemoveTask)(Task<void>* task);
+	bool		(* IsTaskPresent)(Task<void>* task);
+	void		(* ReEnqueueTask)(Task<void>* task);
+	Task<bool>*	(* EnqueueTaskRemovable)(TaskFunc<bool> func);
+	void		(* RemoveTaskRemovable)(Task<bool>* task);
+	bool		(* IsTaskPresentRemovable)(Task<bool>* task);
+	void		(* ReEnqueueTaskRemovable)(Task<bool>* task);
+	bool		(* HasTasks)();
+};
+
+// The script event system (EventManager.h), as xOBSE's interface: native handlers for the events scripts can
+// SetEventHandler on (OnActivate, OnDeath, OnPackageChange...), and events of the plugin's own.
+struct OBSEEventManagerInterface
+{
+	bool	(* DispatchEvent)(const char* eventName, const char* senderName, UInt32 argsArrayId);
+	bool	(* RegisterEvent)(const char* eventName, EventManager::EventFunc func, void* arg0, void* arg1, TESObjectREFR* refr);
+	bool	(* UnregisterEvent)(const char* eventName, EventManager::EventFunc func, void* arg0, void* arg1, TESObjectREFR* refr);
+	bool	(* IsEventRegistered)(const char* eventName, EventManager::EventFunc func, void* arg0, void* arg1, TESObjectREFR* refr);
+	PluginAPI::HandleEventFunc	(* GetGameHandleAddress)(void);
+	bool	(* RegisterEventNative)(PluginAPI::PluginEventInfo* info);
+};
+
+// Engine notifications OBSE never had (this port's own). Listeners run inline on the thread running the game code
+// (the main thread), so they must be short and must not throw. At most kMaxListeners each; they can't be removed.
+struct OBSENativeHooksInterface
+{
+	enum { kVersion = 1, kMaxListeners = 8 };
+
+	// A script run, from ScriptRunManager::Run: abBegin true before the script runs, false after. Nested runs
+	// (a script running another) come as nested begin/end pairs. apOwner is null for quest and magic effect scripts.
+	typedef void (* ScriptRunCallback)(Script* apScript, TESObjectREFR* apOwner, bool abBegin);
+	// A quest stage set (TESQuest::SetStageDone found the stage), before the stage's result scripts run.
+	typedef void (* QuestStageCallback)(TESQuest* apQuest, UInt8 aucStage);
+
+	UInt32	version;
+	// false when the list is full or the callback is null
+	bool	(* AddScriptRunListener)(ScriptRunCallback callback);
+	bool	(* AddQuestStageListener)(QuestStageCallback callback);
+};
+
+// Game state a native plugin can't reach itself (this port's own). A native plugin can use the game headers' inline
+// and virtual members, but not the executable's other functions or globals: nothing is exported from it.
+struct OBSEGameInterface
+{
+	enum { kVersion = 1 };
+
+	UInt32		version;
+	// The player, or null before the game has made one.
+	PlayerCharacter*	(* GetPlayer)();
+	// The loaded form with this ID, or null.
+	TESForm*	(* LookupFormByID)(UInt32 formID);
+	// The file name of the mod at this load order index, or "" when no file has it.
+	const char*	(* GetModName)(UInt8 modIndex);
+	// The cell the reference is in, or null (a reference in transit between cells has none).
+	TESObjectCELL*	(* GetParentCell)(TESObjectREFR* ref);
+};
+
 struct PluginInfo
 {
 	enum
@@ -257,3 +345,7 @@ struct OBSEExtension
 
 // at file scope in the extension's source: OBSE_REGISTER_EXTENSION(MyExtension_Query, MyExtension_Load);
 #define OBSE_REGISTER_EXTENSION(query, load) static OBSEExtension s_obseExtension_##load(query, load)
+
+// Native plugins: shared libraries (.dll, .so, .dylib) in viblivion/plugins next to the executable, loaded after the
+// built-in extensions when obse.ini has [Runtime] bLoadNativePlugins=1. Each gets the same Query/Load calls and
+// interfaces as an extension. The exports and the build check are in OBSE/PluginABI.h.

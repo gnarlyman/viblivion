@@ -662,6 +662,9 @@ ScriptRunManager* ScriptRunManager::Instance()
 bool ScriptRunManager::Run(Script* apScript, TESObjectREFR* apOwnerObject, ScriptLocals* apOwnerVars, TESObjectREFR* apOwnerContainer,
                            bool abIsPartialScript, bool abScriptEffectStart, bool abScriptEffectFinish, float afSecondsElapsed)
 {
+#ifdef TES4_OBSE
+    OBSEHooks::ScriptRunScope kNativeHook(apScript, apOwnerObject);
+#endif
     if (!m_pScriptRunner)
         m_pScriptRunner = new ScriptRunner;
     if (m_pScriptRunner->IsRunning())

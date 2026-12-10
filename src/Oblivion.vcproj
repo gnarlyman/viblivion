@@ -3097,6 +3097,34 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\NativeHooks.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\NativePlugins.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\NativePlugins.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\obse.cpp"
 				>
 				<FileConfiguration
@@ -3118,6 +3146,10 @@
 			</File>
 			<File
 				RelativePath="OBSE\ParamInfos.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\PluginABI.h"
 				>
 			</File>
 			<File
@@ -3234,6 +3266,22 @@
 			</File>
 			<File
 				RelativePath="OBSE\StringVar.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\Tasks.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\Tasks.h"
 				>
 			</File>
 			<File
