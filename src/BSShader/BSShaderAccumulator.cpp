@@ -2230,6 +2230,16 @@ bool BSShaderAccumulator::RenderNormals(NiCamera* apCamera, NiRenderTargetGroup*
     NiPointer<NiAccumulator> spOld = pRenderer->GetAccumulator();
     pRenderer->SetSorter(0);
     BSShaderProperty::RenderPass* pPass = new BSShaderProperty::RenderPass(0, 0, 1, 0, 0);
+#ifdef TES4_FPS_UNLOCK
+    // Under MSAA + scaled scene, Main::DrawWorld sets m_pkCamera->GetViewPort() to the top-left [0..Ws, 0..Hs]
+    // corner of the unscaled MSAA RTG. Since TEX_REFRACTION_NORMALS is already Ws x Hs, use full [0, 1] here
+    // so SetCameraData does not shrink the viewport a second time.
+    const NiRect<float> kNormVP = (Renderer::eMode >= 2 && BSShaderManager::bImageSpaceEffects && FpsUnlock::QSceneScaled())
+        ? NiRect<float>(0.0f, 1.0f, 1.0f, 0.0f)
+        : *reinterpret_cast<const NiRect<float>*>(&m_pkCamera->GetViewPort());
+#else
+    const NiRect<float>& kNormVP = *reinterpret_cast<const NiRect<float>*>(&m_pkCamera->GetViewPort());
+#endif
     BSRenderedTexture* pRefractionNormalBuffer = GetNormalsTexture(false);
     if (pRefractionNormalBuffer && pRendered1stPersonGeometryCache.Allocator.m_uiCount > 0)
     {
@@ -2251,8 +2261,7 @@ bool BSShaderAccumulator::RenderNormals(NiCamera* apCamera, NiRenderTargetGroup*
 #endif
         BSRenderedTexture::StartOffscreen(0, pRefractionNormalBuffer->GetRenderTargetGroup());
         pRenderer->SetCameraData(m_pkCamera->GetWorldLocation(), m_pkCamera->GetWorldDirection(), m_pkCamera->GetWorldUpVector(),
-            m_pkCamera->GetWorldRightVector(), m_pkCamera->GetViewFrustum(),
-            *reinterpret_cast<const NiRect<float>*>(&m_pkCamera->GetViewPort()));
+            m_pkCamera->GetWorldRightVector(), m_pkCamera->GetViewFrustum(), kNormVP);
         for (BSTPersistentList<NiTPointerAllocator<unsigned int >, NiGeometry * >::ListItem* pNode = pRendered1stPersonGeometryCache.pHead; pNode;)
         {
             NiGeometry* pGeom = (NiGeometry*)pNode->tElement;
@@ -2313,8 +2322,7 @@ bool BSShaderAccumulator::RenderNormals(NiCamera* apCamera, NiRenderTargetGroup*
 #endif
             BSRenderedTexture::StartOffscreen(bCreated, pRefractionNormalBuffer->GetRenderTargetGroup());
             pRenderer->SetCameraData(m_pkCamera->GetWorldLocation(), m_pkCamera->GetWorldDirection(), m_pkCamera->GetWorldUpVector(),
-                m_pkCamera->GetWorldRightVector(), m_pkCamera->GetViewFrustum(),
-                *reinterpret_cast<const NiRect<float>*>(&m_pkCamera->GetViewPort()));
+                m_pkCamera->GetWorldRightVector(), m_pkCamera->GetViewFrustum(), kNormVP);
         }
         pPass->ucMaxNumLights = 0;
         for (BSTPersistentList<NiTPointerAllocator<unsigned int >, NiGeometry * >::ListItem* pNode = pRenderedGeometryCache.pHead; pNode;)
