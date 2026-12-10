@@ -101,6 +101,9 @@
 #include "TESShared/CombatFormulas.h"
 #include <xmmintrin.h>
 #include "Oblivion/Interface/Menus/SleepWaitMenu.h"
+#include "Oblivion/Misc/Main.h"
+#include "Oblivion/Misc/controls.h"
+#include "Port/Platform.h"
 
 // GLOBAL PC1.2.1 0x00B13980 XB1.2.1 ? PC1.2 0x00B13980 PC1.1 0x00AD4468 PC1.0 0x00ABEE78 XB1.0 ?. Name src: OR PDB
 SInt32 iConsoleLineSpacing = 35;
@@ -296,6 +299,148 @@ void MenuConsole::PrintLine(const char* apString, va_list axList)
     }
 }
 
+static char* ReadClipboardText()
+{
+#ifdef TES4_SDL
+    return port::GetClipboardText();
+#elif defined(_WIN32)
+    if (!OpenClipboard(0))
+        return 0;
+    char* pOut = 0;
+    HANDLE hData = GetClipboardData(CF_TEXT);
+    if (hData)
+    {
+        const char* pText = (const char*)GlobalLock(hData);
+        if (pText)
+        {
+            size_t uLen = strlen(pText);
+            if (uLen > 0)
+            {
+                pOut = (char*)malloc(uLen + 1);
+                if (pOut)
+                    memcpy(pOut, pText, uLen + 1);
+            }
+            GlobalUnlock(hData);
+        }
+    }
+    CloseClipboard();
+    return pOut;
+#else
+    return 0;
+#endif
+}
+
+static void ReleaseClipboardText(char* apText)
+{
+    if (!apText)
+        return;
+#ifdef TES4_SDL
+    port::FreeClipboardText(apText);
+#elif defined(_WIN32)
+    free(apText);
+#endif
+}
+
+void MenuConsole::PasteFromClipboard()
+{
+    char* pClip = ReadClipboardText();
+    if (!pClip)
+        return;
+
+    const size_t kMaxLineLen = 0x7FD;
+    std::vector<std::string> kLines;
+    const char* p = pClip;
+    while (*p)
+    {
+        std::string kLine;
+        bool bHasNonSpace = false;
+        while (*p && *p != '\r' && *p != '\n')
+        {
+            unsigned char uc = (unsigned char)*p++;
+            char c = (uc == '\t') ? ' ' : (char)uc;
+            if ((unsigned char)c < 0x20 || c == 0x7F || c == '|')
+                continue;
+            if (kLine.size() < kMaxLineLen)
+                kLine.push_back(c);
+            if (c != ' ')
+                bHasNonSpace = true;
+        }
+        if (*p == '\r')
+        {
+            p++;
+            if (*p == '\n')
+                p++;
+        }
+        else if (*p == '\n')
+            p++;
+        if (bHasNonSpace)
+            kLines.push_back(kLine);
+    }
+    ReleaseClipboardText(pClip);
+
+    if (kLines.empty())
+        return;
+
+    char pbuf[0x800];
+    pbuf[0] = 0;
+    DebugText::Instance(1)->GetDebugText(pbuf, (float)iConsoleXPos, (float)iConsoleYPos, 1);
+    pbuf[0x7FE] = 0;
+
+    std::string kPrefix;
+    std::string kSuffix;
+    const char* pCursor = strchr(pbuf, '|');
+    if (pCursor)
+    {
+        kPrefix.assign(pbuf, (size_t)(pCursor - pbuf));
+        kSuffix.assign(pCursor + 1);
+    }
+    else
+        kPrefix.assign(pbuf);
+
+    if (kLines.size() == 1)
+    {
+        size_t uAvail = (kPrefix.size() + kSuffix.size() < kMaxLineLen)
+            ? (kMaxLineLen - kPrefix.size() - kSuffix.size())
+            : 0;
+        std::string kResult = kPrefix;
+        if (uAvail > 0)
+            kResult.append(kLines[0], 0, kLines[0].size() < uAvail ? kLines[0].size() : uAvail);
+        kResult.push_back('|');
+        kResult.append(kSuffix);
+
+        BSStringT<char> xstr(kResult.c_str());
+        if (xInputs.GetSize())
+            xInputs.RemoveHead();
+        xInputs.AddHead(xstr);
+        DebugText::Instance(1)->Print(kResult.c_str(), (float)iConsoleXPos, (float)iConsoleYPos, 1, -1, -1.0f,
+            iConsoleFont.uValue.u);
+        return;
+    }
+
+    for (size_t i = 0; i < kLines.size(); ++i)
+    {
+        if (!IsVisible())
+            break;
+        std::string kLine;
+        if (i == 0 && (!kPrefix.empty() || !kSuffix.empty()))
+        {
+            size_t uAvail = (kPrefix.size() + kSuffix.size() < kMaxLineLen)
+                ? (kMaxLineLen - kPrefix.size() - kSuffix.size())
+                : 0;
+            kLine = kPrefix;
+            if (uAvail > 0)
+                kLine.append(kLines[i], 0, kLines[i].size() < uAvail ? kLines[i].size() : uAvail);
+            kLine.append(kSuffix);
+        }
+        else
+            kLine = kLines[i];
+        kLine.push_back('|');
+        DebugText::Instance(1)->Print(kLine.c_str(), (float)iConsoleXPos, (float)iConsoleYPos, 1, -1, -1.0f,
+            iConsoleFont.uValue.u);
+        Idle(0x80000008);
+    }
+}
+
 // Handles a key typed into the open console. The input line keeps a '|' cursor: Enter prints the line, keeps
 // it in the history and runs it (a few built-in debug commands, a "bat" file of lines, else a console script);
 // the other keys edit the line, move the cursor, page the output or walk the history. Returns whether the key
@@ -308,6 +453,27 @@ bool MenuConsole::Idle(SInt32 aiKey)
         return false;
     if (!aiKey)
         return true;
+    if (aiKey == 'v' || aiKey == 'V')
+    {
+        InterfaceManager* pim = InterfaceManager::Instance(0, 1);
+        Controls* pControls = appMain ? appMain->GetControls() : 0;
+        bool bPaste = (pim && (pim->iModifierKeys & 2) != 0);
+        if (!bPaste && pControls)
+        {
+            bPaste = pControls->GetKeyboardButton(0x1D, 0) != 0
+                || pControls->GetKeyboardButton(0x9D, 0) != 0;
+#ifdef __APPLE__
+            if (!bPaste)
+                bPaste = pControls->GetKeyboardButton(0xDB, 0) != 0
+                    || pControls->GetKeyboardButton(0xDC, 0) != 0;
+#endif
+        }
+        if (bPaste)
+        {
+            PasteFromClipboard();
+            return true;
+        }
+    }
     char pbuf[0x800];
     char pubuf[0x800];
     DebugText::Instance(1)->GetDebugText(pbuf, (float)iConsoleXPos, (float)iConsoleYPos, 1);

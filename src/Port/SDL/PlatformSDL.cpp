@@ -484,6 +484,25 @@ namespace port
         SDL_PushEvent(&e);
     }
 
+    char* GetClipboardText()
+    {
+        if (!SDL_HasClipboardText())
+            return 0;
+        char* pText = SDL_GetClipboardText();
+        if (!pText || !*pText)
+        {
+            SDL_free(pText);
+            return 0;
+        }
+        return pText;
+    }
+
+    void FreeClipboardText(char* apText)
+    {
+        if (apText)
+            SDL_free(apText);
+    }
+
     bool HasDisplayMode(UInt32 auiWidth, UInt32 auiHeight, UInt32 auiRefreshRate)
     {
         int iCount = SDL_GetNumDisplayModes(0);
