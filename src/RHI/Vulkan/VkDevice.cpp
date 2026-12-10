@@ -436,6 +436,14 @@ bool VulkanDevice::Init(HWND hFocusWindow, D3DPRESENT_PARAMETERS* pParams, std::
             m_kPortability.triangleFans, m_kPortability.formatSwizzle, m_kPortability.pointPolygons,
             m_kPortability.mipLodBias, m_kPortability.constantAlpha, m_kPortability.beyondStride);
     }
+    {
+        // NVK keeps ZCull only for depth images that are never transfer destinations, so there depth isn't copied.
+        VkPhysicalDeviceDriverProperties kDriver = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceProperties2 kP2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        kP2.pNext = &kDriver;
+        vkGetPhysicalDeviceProperties2(m_hPhysical, &kP2);
+        m_bDepthTransferDst = kDriver.driverID != VK_DRIVER_ID_MESA_NVK;
+    }
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT kGplQuery = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT};
     VkPhysicalDeviceFeatures2 kQuery2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     kQuery2.pNext = &kGplQuery;

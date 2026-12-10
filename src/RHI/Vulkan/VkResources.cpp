@@ -51,9 +51,10 @@ bool VulkanDevice::CreateImage(TexStorage& s, VkImageUsageFlags eExtraUsage, std
         img.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (s.usage & D3DUSAGE_DEPTHSTENCIL)
     {
-        // No TRANSFER_DST: NVK keeps ZCull only for depth written as an attachment.
+        // No TRANSFER_DST on NVK, which keeps ZCull only for depth written as an attachment (StretchDepth).
         img.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-        img.usage &= ~VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        if (!m_bDepthTransferDst)
+            img.usage &= ~VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     }
     VkImageCreateInfo kInfo = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     kInfo.flags = s.type == D3DRTYPE_CUBETEXTURE ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
@@ -1240,6 +1241,94 @@ static VkImageAspectFlags CopyAspect(const GpuImage& img)
     return img.aspect;
 }
 
+// A depth StretchRect: D3D9 allows only a whole depth surface into another of its size and format. The game copies the
+// scene's depth into the shared depth buffer this way before the passes that depth-test against it, such as the
+// refraction normals that draw Chameleon and Invisibility (BSShaderAccumulator::RenderNormals); skipped, they test
+// against whatever depth that buffer last held. A multisampled source is resolved (sample 0) by an empty rendering
+// pass; a single-sample one is copied. The caller has ended the rendering pass.
+HRESULT VulkanDevice::StretchDepth(VkSurfaceObj* s, VkSurfaceObj* d, const RECT& sr, const RECT& dr)
+{
+    GpuImage& si = s->m_pStorage->img;
+    GpuImage& di = d->m_pStorage->img;
+    bool bWhole = sr.left == 0 && sr.top == 0 && sr.right == (LONG)s->Width() && sr.bottom == (LONG)s->Height() &&
+                  dr.left == 0 && dr.top == 0 && dr.right == (LONG)d->Width() && dr.bottom == (LONG)d->Height();
+    if (!(si.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || !(di.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || si.format != di.format ||
+        s->Width() != d->Width() || s->Height() != d->Height() || !bWhole || s->Level() || d->Level())
+    {
+        static bool s_bLogged;
+        if (!s_bLogged)
+            Log("Vulkan: depth StretchRect between surfaces of different size or format refused");
+        s_bLogged = true;
+        return D3DERR_INVALIDCALL;
+    }
+    VkCommandBuffer hCmd = MainCmd();
+    // The source's last depth writes, and the destination's last use, as attachments in the same layout: a layout
+    // transition alone would leave them unordered with the resolve or copy.
+    auto Barrier = [hCmd](VkPipelineStageFlags2 eSrcStage, VkAccessFlags2 eSrcAccess, VkPipelineStageFlags2 eDstStage,
+                          VkAccessFlags2 eDstAccess) {
+        VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        b.srcStageMask = eSrcStage;
+        b.srcAccessMask = eSrcAccess;
+        b.dstStageMask = eDstStage;
+        b.dstAccessMask = eDstAccess;
+        VkDependencyInfo kDep = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        kDep.memoryBarrierCount = 1;
+        kDep.pMemoryBarriers = &b;
+        vkCmdPipelineBarrier2(hCmd, &kDep);
+    };
+    const VkPipelineStageFlags2 eTests =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    const VkAccessFlags2 eDepthRW =
+        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    if (si.samples > 1)
+    {
+        // Depth and stencil resolves run in the colour output stage and are written as colour attachments.
+        const VkPipelineStageFlags2 eResolve = eTests | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        const VkAccessFlags2 eResolveRW = eDepthRW | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        Transition(hCmd, si, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        Transition(hCmd, di, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+        Barrier(eTests, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, eResolve, eResolveRW);
+        VkRenderingAttachmentInfo kDepth = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        kDepth.imageView = s->AttachmentView();
+        kDepth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        kDepth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;  // the one mode every device supports for both
+        kDepth.resolveImageView = d->AttachmentView();
+        kDepth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        kDepth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        kDepth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingAttachmentInfo kStencil = kDepth;
+        VkRenderingInfo kInfo = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+        kInfo.renderArea = {{0, 0}, {s->Width(), s->Height()}};
+        kInfo.layerCount = 1;
+        kInfo.pDepthAttachment = &kDepth;
+        if ((si.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) && (di.aspect & VK_IMAGE_ASPECT_STENCIL_BIT))
+            kInfo.pStencilAttachment = &kStencil;
+        vkCmdBeginRendering(hCmd, &kInfo);
+        vkCmdEndRendering(hCmd);
+        Barrier(eResolve, eResolveRW, eTests, eDepthRW);
+        return D3D_OK;
+    }
+    if (!(di.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+    {
+        static bool s_bLogged;
+        if (!s_bLogged)
+            Log("Vulkan: depth StretchRect skipped: this driver's depth surfaces take no copies");
+        s_bLogged = true;
+        return D3D_OK;
+    }
+    Barrier(eTests, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+            VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    Transition(hCmd, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+    Transition(hCmd, di, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    VkImageCopy c = {};
+    c.srcSubresource = {si.aspect & di.aspect, 0, 0, 1};
+    c.dstSubresource = c.srcSubresource;
+    c.extent = {s->Width(), s->Height(), 1};
+    vkCmdCopyImage(hCmd, si.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                   1, &c);
+    return D3D_OK;
+}
+
 HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface* pDst, const RECT* pDstRect,
                                   D3DTEXTUREFILTERTYPE Filter)
 {
@@ -1255,16 +1344,10 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
     EndRendering();
     VkCommandBuffer hCmd = MainCmd();
     si.lastUse = si.lastMainUse = di.lastUse = di.lastMainUse = m_uiSerial;
-    if (di.samples > 1 || ((si.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && si.samples > 1))
-        return D3DERR_INVALIDCALL;  // D3D9 only resolves colour into single-sample surfaces
-    if (!(di.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
-    {
-        static bool s_bLogged;
-        if (!s_bLogged)
-            Log("Vulkan: StretchRect into a depth surface skipped");
-        s_bLogged = true;
-        return D3D_OK;
-    }
+    if (di.samples > 1)
+        return D3DERR_INVALIDCALL;  // D3D9 only resolves into single-sample surfaces
+    if ((si.aspect | di.aspect) & VK_IMAGE_ASPECT_DEPTH_BIT)
+        return StretchDepth(s, d, sr, dr);
     bool bSameSize = (sr.right - sr.left) == (dr.right - dr.left) && (sr.bottom - sr.top) == (dr.bottom - dr.top);
     if (si.samples > 1 && bSameSize && si.format == di.format)
     {
