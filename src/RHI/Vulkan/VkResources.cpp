@@ -53,8 +53,10 @@ bool VulkanDevice::CreateImage(TexStorage& s, VkImageUsageFlags eExtraUsage, std
     {
         // No TRANSFER_DST on NVK, which keeps ZCull only for depth written as an attachment (StretchDepth).
         img.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-        if (!m_bDepthTransferDst)
+        if (!m_bDepthTransferDst || !(kProps.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_DST_BIT))
             img.usage &= ~VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        if (!(kProps.optimalTilingFeatures & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT))
+            img.usage &= ~VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     }
     VkImageCreateInfo kInfo = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     kInfo.flags = s.type == D3DRTYPE_CUBETEXTURE ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
@@ -1236,11 +1238,6 @@ HRESULT VulkanDevice::W_GetRenderTargetData(Surface* pRenderTarget, Surface* pDe
     return D3D_OK;
 }
 
-static VkImageAspectFlags CopyAspect(const GpuImage& img)
-{
-    return img.aspect;
-}
-
 // A depth StretchRect: D3D9 allows only a whole depth surface into another of its size and format. The game copies the
 // scene's depth into the shared depth buffer this way before the passes that depth-test against it, such as the
 // refraction normals that draw Chameleon and Invisibility (BSShaderAccumulator::RenderNormals); skipped, they test
@@ -1252,18 +1249,17 @@ HRESULT VulkanDevice::StretchDepth(VkSurfaceObj* s, VkSurfaceObj* d, const RECT&
     GpuImage& di = d->m_pStorage->img;
     bool bWhole = sr.left == 0 && sr.top == 0 && sr.right == (LONG)s->Width() && sr.bottom == (LONG)s->Height() &&
                   dr.left == 0 && dr.top == 0 && dr.right == (LONG)d->Width() && dr.bottom == (LONG)d->Height();
-    if (!(si.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || !(di.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || si.format != di.format ||
-        s->Width() != d->Width() || s->Height() != d->Height() || !bWhole || s->Level() || d->Level())
+    if (si.image == di.image || !(si.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) || si.aspect != di.aspect ||
+        si.format != di.format || s->Width() != d->Width() || s->Height() != d->Height() || !bWhole || s->Level() ||
+        d->Level() || s->Face() || d->Face())
     {
         static bool s_bLogged;
         if (!s_bLogged)
-            Log("Vulkan: depth StretchRect between surfaces of different size or format refused");
+            Log("Vulkan: depth StretchRect between incompatible surfaces or sub-rectangles refused");
         s_bLogged = true;
         return D3DERR_INVALIDCALL;
     }
     VkCommandBuffer hCmd = MainCmd();
-    // The source's last depth writes, and the destination's last use, as attachments in the same layout: a layout
-    // transition alone would leave them unordered with the resolve or copy.
     auto Barrier = [hCmd](VkPipelineStageFlags2 eSrcStage, VkAccessFlags2 eSrcAccess, VkPipelineStageFlags2 eDstStage,
                           VkAccessFlags2 eDstAccess) {
         VkMemoryBarrier2 b = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -1276,15 +1272,19 @@ HRESULT VulkanDevice::StretchDepth(VkSurfaceObj* s, VkSurfaceObj* d, const RECT&
         kDep.pMemoryBarriers = &b;
         vkCmdPipelineBarrier2(hCmd, &kDep);
     };
-    const VkPipelineStageFlags2 eTests =
-        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-    const VkAccessFlags2 eDepthRW =
-        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     if (si.samples > 1)
     {
-        // Depth and stencil resolves run in the colour output stage and are written as colour attachments.
+        // Depth and stencil resolves run in the colour output stage (reading via COLOR_ATTACHMENT_READ and writing the
+        // resolve target via COLOR_ATTACHMENT_WRITE); both attachments stay in DEPTH_STENCIL_ATTACHMENT_OPTIMAL, so
+        // explicit barriers order the resolve after prior depth writes/reads and before the next depth tests.
+        const VkPipelineStageFlags2 eTests =
+            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        const VkAccessFlags2 eDepthRW =
+            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         const VkPipelineStageFlags2 eResolve = eTests | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        const VkAccessFlags2 eResolveRW = eDepthRW | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        const VkAccessFlags2 eResolveRW =
+            eDepthRW | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        bool bFreshSrc = si.layout == VK_IMAGE_LAYOUT_UNDEFINED;
         Transition(hCmd, si, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
         Transition(hCmd, di, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
         Barrier(eTests, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, eResolve, eResolveRW);
@@ -1294,21 +1294,22 @@ HRESULT VulkanDevice::StretchDepth(VkSurfaceObj* s, VkSurfaceObj* d, const RECT&
         kDepth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;  // the one mode every device supports for both
         kDepth.resolveImageView = d->AttachmentView();
         kDepth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        kDepth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        kDepth.loadOp = bFreshSrc ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD;
         kDepth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingAttachmentInfo kStencil = kDepth;
         VkRenderingInfo kInfo = {VK_STRUCTURE_TYPE_RENDERING_INFO};
         kInfo.renderArea = {{0, 0}, {s->Width(), s->Height()}};
         kInfo.layerCount = 1;
         kInfo.pDepthAttachment = &kDepth;
-        if ((si.aspect & VK_IMAGE_ASPECT_STENCIL_BIT) && (di.aspect & VK_IMAGE_ASPECT_STENCIL_BIT))
+        if (si.aspect & VK_IMAGE_ASPECT_STENCIL_BIT)
             kInfo.pStencilAttachment = &kStencil;
+        g_aStatPasses.fetch_add(1, std::memory_order_relaxed);
         vkCmdBeginRendering(hCmd, &kInfo);
         vkCmdEndRendering(hCmd);
         Barrier(eResolve, eResolveRW, eTests, eDepthRW);
         return D3D_OK;
     }
-    if (!(di.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
+    if (!(si.usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !(di.usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
     {
         static bool s_bLogged;
         if (!s_bLogged)
@@ -1316,12 +1317,14 @@ HRESULT VulkanDevice::StretchDepth(VkSurfaceObj* s, VkSurfaceObj* d, const RECT&
         s_bLogged = true;
         return D3D_OK;
     }
-    Barrier(eTests, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-            VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    // Transition orders prior attachment writes before the copy; only back-to-back copies into di share a layout.
+    if (di.layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+        Barrier(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     Transition(hCmd, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     Transition(hCmd, di, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     VkImageCopy c = {};
-    c.srcSubresource = {si.aspect & di.aspect, 0, 0, 1};
+    c.srcSubresource = {si.aspect, 0, 0, 1};
     c.dstSubresource = c.srcSubresource;
     c.extent = {s->Width(), s->Height(), 1};
     vkCmdCopyImage(hCmd, si.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -1402,9 +1405,9 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
     if (bSameSize && si.format == di.format)
     {
         VkImageCopy c = {};
-        c.srcSubresource = {CopyAspect(si), s->Level(), s->Face(), 1};
+        c.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, s->Level(), s->Face(), 1};
         c.srcOffset = {sr.left, sr.top, 0};
-        c.dstSubresource = {CopyAspect(di), d->Level(), d->Face(), 1};
+        c.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, d->Level(), d->Face(), 1};
         c.dstOffset = {dr.left, dr.top, 0};
         c.extent = {(uint32_t)(sr.right - sr.left), (uint32_t)(sr.bottom - sr.top), 1};
         vkCmdCopyImage(hCmd, kSrcImg.image, eSrcL, di.image, eDstL, 1, &c);
@@ -1412,13 +1415,12 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
     else
     {
         VkImageBlit b = {};
-        b.srcSubresource = {CopyAspect(si), s->Level(), s->Face(), 1};
+        b.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, s->Level(), s->Face(), 1};
         b.srcOffsets[0] = {sr.left, sr.top, 0};
         b.srcOffsets[1] = {sr.right, sr.bottom, 1};
-        b.dstSubresource = {CopyAspect(di), d->Level(), d->Face(), 1};
+        b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, d->Level(), d->Face(), 1};
         b.dstOffsets[0] = {dr.left, dr.top, 0};
         b.dstOffsets[1] = {dr.right, dr.bottom, 1};
-        bool bDepth = (si.aspect & VK_IMAGE_ASPECT_DEPTH_BIT) != 0;
         VkFormatProperties kSrcProps, kDstProps;
         vkGetPhysicalDeviceFormatProperties(m_hPhysical, si.format, &kSrcProps);
         vkGetPhysicalDeviceFormatProperties(m_hPhysical, di.format, &kDstProps);
@@ -1432,7 +1434,7 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
         }
         else
         {
-            bool bLinear = Filter == D3DTEXF_LINEAR && !bDepth &&
+            bool bLinear = Filter == D3DTEXF_LINEAR &&
                            (kSrcProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
             vkCmdBlitImage(hCmd, kSrcImg.image, eSrcL, di.image, eDstL, 1, &b, bLinear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
         }

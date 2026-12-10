@@ -33,6 +33,7 @@ namespace vk
 extern std::atomic<const char*> g_pWorkerStage;
 extern std::atomic<int64_t> g_aStatGpuUs;   // GPU time of profiled frames (rhi::TakeFrameStats)
 extern std::atomic<uint32_t> g_aStatGpuFrames;
+extern std::atomic<uint32_t> g_aStatPasses;
 
 class VulkanInstance;
 class VulkanDevice;

@@ -395,10 +395,14 @@ bool VulkanDevice::Init(HWND hFocusWindow, D3DPRESENT_PARAMETERS* pParams, std::
     }
     {
         // Set 0 pushes 16 pixel + 4 vertex samplers; set 1 holds four dynamic uniform buffers.
+        // NVK keeps ZCull only for depth images that are never transfer destinations, so there depth isn't copied.
+        VkPhysicalDeviceDriverProperties kDriver = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
         VkPhysicalDevicePushDescriptorPropertiesKHR kPush = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR};
+        kPush.pNext = &kDriver;
         VkPhysicalDeviceProperties2 kP2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
         kP2.pNext = &kPush;
         vkGetPhysicalDeviceProperties2(m_hPhysical, &kP2);
+        m_bDepthTransferDst = kDriver.driverID != VK_DRIVER_ID_MESA_NVK;
         const VkPhysicalDeviceLimits& l = kP2.properties.limits;
         if (kPush.maxPushDescriptors < 20 || l.maxBoundDescriptorSets < 2 || l.maxDescriptorSetUniformBuffersDynamic < 4 ||
             l.maxPerStageDescriptorSamplers < 16 || l.maxVertexInputBindings < 17 || l.maxVertexInputAttributes < 16 ||
@@ -435,14 +439,6 @@ bool VulkanDevice::Init(HWND hFocusWindow, D3DPRESENT_PARAMETERS* pParams, std::
             "constant alpha blend %d, attribute beyond stride %d",
             m_kPortability.triangleFans, m_kPortability.formatSwizzle, m_kPortability.pointPolygons,
             m_kPortability.mipLodBias, m_kPortability.constantAlpha, m_kPortability.beyondStride);
-    }
-    {
-        // NVK keeps ZCull only for depth images that are never transfer destinations, so there depth isn't copied.
-        VkPhysicalDeviceDriverProperties kDriver = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-        VkPhysicalDeviceProperties2 kP2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-        kP2.pNext = &kDriver;
-        vkGetPhysicalDeviceProperties2(m_hPhysical, &kP2);
-        m_bDepthTransferDst = kDriver.driverID != VK_DRIVER_ID_MESA_NVK;
     }
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT kGplQuery = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT};
     VkPhysicalDeviceFeatures2 kQuery2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};

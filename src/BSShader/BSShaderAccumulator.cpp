@@ -2240,7 +2240,12 @@ bool BSShaderAccumulator::RenderNormals(NiCamera* apCamera, NiRenderTargetGroup*
         bRestoreColor = true;
         BSRenderedTexture::StopOffscreen();
 #ifndef XENON  // Xbox RenderNormals takes a pooled target instead
+#ifdef TES4_FPS_UNLOCK
+        // A scaled scene drew straight into apCurRenderTarget (Main::DrawWorld), so its depth is already there.
+        if (Renderer::eMode >= 2 && !(BSShaderManager::bImageSpaceEffects && FpsUnlock::QSceneScaled()))
+#else
         if (Renderer::eMode >= 2)
+#endif
         {
             NiDX92DBufferData* pSource = (NiDX92DBufferData*)NiRenderer::GetRenderer()->GetDefaultRenderTargetGroup()
                 ->GetDepthStencilBufferRendererData();
@@ -2302,7 +2307,11 @@ bool BSShaderAccumulator::RenderNormals(NiCamera* apCamera, NiRenderTargetGroup*
             bRestoreColor = true;
             BSRenderedTexture::StopOffscreen();
 #ifndef XENON  // Xbox RenderNormals takes a pooled target instead
+#ifdef TES4_FPS_UNLOCK
+            if (Renderer::eMode >= 2 && !(BSShaderManager::bImageSpaceEffects && FpsUnlock::QSceneScaled()))
+#else
             if (Renderer::eMode >= 2)
+#endif
             {
                 NiDX92DBufferData* pSource = (NiDX92DBufferData*)NiRenderer::GetRenderer()->GetDefaultRenderTargetGroup()
                     ->GetDepthStencilBufferRendererData();
