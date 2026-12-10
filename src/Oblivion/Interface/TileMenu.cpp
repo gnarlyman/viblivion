@@ -10,6 +10,9 @@
 #include "Oblivion/Interface/Tile.h"
 #include "Oblivion/Interface/TileMenu.h"
 #include "Types.h"
+#ifdef TES4_OBSE
+#include "OBSE/Hooks.h"
+#endif
 // Declarations of code that stayed in its original file.
 
 class XMLStorage;
@@ -62,6 +65,9 @@ Tile* TileMenu::PostParse(SInt32 aiTrait, float afValue, const char* axString)
                 Set(Tile::eDepth, Menu::GetMaxDepth());
             }
             Menu::SetMenuByClass((SInt32)afValue, this);
+#ifdef TES4_OBSE
+            OBSEHooks::MenuChanged((UInt32)menu->iClass, true);
+#endif
             return this;
         }
     }

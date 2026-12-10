@@ -241,6 +241,9 @@
 #include <vector>
 #include <windows.h>
 #include <xmmintrin.h>
+#ifdef TES4_OBSE
+#include "OBSE/Hooks.h"
+#endif
 
 template <>
 NiTPointerMap<char const *, XMLStorage * >::~NiTPointerMap();
@@ -266,6 +269,9 @@ Menu::Menu()
 // FUNCTION PC1.2.1 0x00585330 XB1.2.1 0x822E1568 PC1.2 0x00585300 PC1.1 0x00578780 PC1.0 0x00578930 XB1.0 ?.
 Menu::~Menu()
 {
+#ifdef TES4_OBSE
+    OBSEHooks::MenuChanged((UInt32)iClass, false);
+#endif
     if (iIsModal)
         InterfaceManager::Instance(false, true)->PopFromEnterStack(this->iIsModal, 1);
     SetMenuByClass(iClass, 0);

@@ -13,6 +13,11 @@ class TESForm;
 class TESQuest;
 class TESObjectCELL;
 class PlayerCharacter;
+class Actor;
+class TESTopic;
+class TESTopicInfo;
+class TESDataHandler;
+class ProcessLists;
 struct ArrayKey;
 namespace PluginAPI { class ArrayAPI; struct PluginEventInfo; }
 struct PluginInfo;
@@ -286,25 +291,43 @@ struct OBSEEventManagerInterface
 // (the main thread), so they must be short and must not throw. At most kMaxListeners each; they can't be removed.
 struct OBSENativeHooksInterface
 {
-	enum { kVersion = 1, kMaxListeners = 8 };
+	enum { kVersion = 2, kMaxListeners = 8 };
 
 	// A script run, from ScriptRunManager::Run: abBegin true before the script runs, false after. Nested runs
 	// (a script running another) come as nested begin/end pairs. apOwner is null for quest and magic effect scripts.
 	typedef void (* ScriptRunCallback)(Script* apScript, TESObjectREFR* apOwner, bool abBegin);
 	// A quest stage set (TESQuest::SetStageDone found the stage), before the stage's result scripts run.
 	typedef void (* QuestStageCallback)(TESQuest* apQuest, UInt8 aucStage);
+	// Version 2.
+	// A line the user entered in the console, before it runs (console built-ins and bat files' own lines included).
+	typedef void (* ConsoleLineCallback)(const char* apLine);
+	// An NPC starting to say a line in the dialogue menu: a greeting, the answer to a topic, or the next line of one.
+	// apText is the subtitle text; any of the forms may be null.
+	typedef void (* DialogueLineCallback)(Actor* apSpeaker, TESQuest* apQuest, TESTopic* apTopic, TESTopicInfo* apInfo,
+		const char* apText);
+	// A menu made (abOpen) or destroyed, by its class (Interface::enumMenus: 1001 message box ... 1051 text edit).
+	// The HUD's menus are made once and never destroyed.
+	typedef void (* MenuCallback)(UInt32 auiMenuClass, bool abOpen);
 
 	UInt32	version;
 	// false when the list is full or the callback is null
 	bool	(* AddScriptRunListener)(ScriptRunCallback callback);
 	bool	(* AddQuestStageListener)(QuestStageCallback callback);
+
+	// Version 2.
+	bool	(* AddConsoleLineListener)(ConsoleLineCallback callback);
+	bool	(* AddDialogueLineListener)(DialogueLineCallback callback);
+	bool	(* AddMenuListener)(MenuCallback callback);
 };
 
 // Game state a native plugin can't reach itself (this port's own). A native plugin can use the game headers' inline
 // and virtual members, but not the executable's other functions or globals: nothing is exported from it.
 struct OBSEGameInterface
 {
-	enum { kVersion = 2 };
+	enum { kVersion = 3 };
+
+	// ForEachItem's callback: return false to stop.
+	typedef bool (* ItemCallback)(TESForm* apItem, SInt32 aiCount, bool abEquipped, void* apContext);
 
 	UInt32		version;
 	// The player, or null before the game has made one.
@@ -323,6 +346,23 @@ struct OBSEGameInterface
 	// about 200 ms at 3456x2104), and logs the result to RHI.log. A request made before the last one was taken
 	// replaces it. The Vulkan renderer only; others ignore it.
 	void	(* RequestScreenshot)(const char* path);
+
+	// Version 3. Main thread only, like the game state they read.
+	// The loaded game data (its lists of quests, globals and other forms are inline members), or null before it loads.
+	TESDataHandler*	(* GetDataHandler)();
+	// The AI's process lists (the high process list holds the actors near the player).
+	ProcessLists*	(* GetProcessLists)();
+	// The quest's current stage.
+	UInt8	(* GetQuestStage)(TESQuest* quest);
+	// Each item the reference holds, as its inventory shows it: its base container merged with what has changed
+	// since, leveled lists left out. aiCount is above 0; abEquipped is whether any of the stack is worn.
+	void	(* ForEachItem)(TESObjectREFR* ref, ItemCallback callback, void* context);
+	// The actor value's maximum: base plus the modifiers that raise the maximum (Fortify effects and the like).
+	float	(* GetActorValueMax)(Actor* actor, UInt32 actorValue);
+	// The actor's level, with a level-with-player NPC's offset applied.
+	SInt32	(* GetLevel)(Actor* actor);
+	// The name the game shows for the form (a reference's is its base object's), or "" where it has none.
+	const char*	(* GetName)(TESForm* form);
 };
 
 struct PluginInfo

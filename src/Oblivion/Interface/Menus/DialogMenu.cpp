@@ -203,6 +203,9 @@ static float g_fDialogZoomProgress = 1.0f;
 // GLOBAL PC1.2.1 0x00B36B00 XB1.2.1 ? PC1.2 0x00B36B00 PC1.1 0x00AFBE14 PC1.0 0x00AE286C XB1.0 ?. Name src: OR PDB
 extern SettingT<GameSettingCollection> fDialogSpeachDelay;
 #include "TESShared/BSTimer.h"
+#ifdef TES4_OBSE
+#include "OBSE/Hooks.h"
+#endif
 
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0059F640 XB1.2.1 0x82306980 PC1.2 0x0059F4F0 PC1.1 0x00591F80 PC1.0 0x00592180 XB1.0 ?.
@@ -329,6 +332,10 @@ void DialogMenu::UpdateText()
     DialogueResponse* presponse = ptopic ? ptopic->GetCurrentResponse() : 0;
     if (presponse)
     {
+#ifdef TES4_OBSE
+        OBSEHooks::DialogueLine(pSpeaker, ptopic->GetQuest(), ptopic->GetTopic(), ptopic->GetInfo(),
+            presponse->GetText().m_data);
+#endif
         pSpeaker->UpdateActorInDialogue(0.0f, presponse);
         iSpeakingMode = 2;
         fSpeakingTimer = 2.0f;

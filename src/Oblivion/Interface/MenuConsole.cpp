@@ -101,6 +101,9 @@
 #include "TESShared/CombatFormulas.h"
 #include <xmmintrin.h>
 #include "Oblivion/Interface/Menus/SleepWaitMenu.h"
+#ifdef TES4_OBSE
+#include "OBSE/Hooks.h"
+#endif
 
 // GLOBAL PC1.2.1 0x00B13980 XB1.2.1 ? PC1.2 0x00B13980 PC1.1 0x00AD4468 PC1.0 0x00ABEE78 XB1.0 ?. Name src: OR PDB
 SInt32 iConsoleLineSpacing = 35;
@@ -356,6 +359,9 @@ bool MenuConsole::Idle(SInt32 aiKey)
         }
         if (!pubuf[0])
             return true;
+#ifdef TES4_OBSE
+        OBSEHooks::ConsoleLine(pubuf);
+#endif
         InterfaceManager* pim = InterfaceManager::Instance(0, 1);
         ScrollBy(xStrings.GetSize());
         PrintLine(pubuf);

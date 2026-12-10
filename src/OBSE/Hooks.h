@@ -22,6 +22,8 @@ class MagicItem;
 class MagicTarget;
 class TESQuestStageItem;
 class TESQuest;
+class TESTopic;
+class TESTopicInfo;
 
 namespace OBSEHooks
 {
@@ -161,8 +163,15 @@ namespace OBSEHooks
     // counter, so the call sites stay in every build.
     extern UInt32 g_uiScriptRunListeners;
     extern UInt32 g_uiQuestStageListeners;
+    extern UInt32 g_uiConsoleLineListeners;
+    extern UInt32 g_uiDialogueLineListeners;
+    extern UInt32 g_uiMenuListeners;
     void FireScriptRun(Script* apScript, TESObjectREFR* apOwner, bool abBegin);
     void FireQuestStage(TESQuest* apQuest, UInt8 aucStage);
+    void FireConsoleLine(const char* apLine);
+    void FireDialogueLine(Actor* apSpeaker, TESQuest* apQuest, TESTopic* apTopic, TESTopicInfo* apInfo,
+        const char* apText);
+    void FireMenu(UInt32 auiMenuClass, bool abOpen);
 
     // ScriptRunManager::Run: the run's begin, and its end on every return path. A listener added mid-run gets no
     // end for a begin it never saw.
@@ -190,6 +199,25 @@ namespace OBSEHooks
     {
         if (g_uiQuestStageListeners)
             FireQuestStage(apQuest, aucStage);
+    }
+    // MenuConsole::Idle: a line the user entered, before it runs.
+    inline void ConsoleLine(const char* apLine)
+    {
+        if (g_uiConsoleLineListeners)
+            FireConsoleLine(apLine);
+    }
+    // DialogMenu::UpdateText: an NPC starts saying a line in the dialogue menu.
+    inline void DialogueLine(Actor* apSpeaker, TESQuest* apQuest, TESTopic* apTopic, TESTopicInfo* apInfo,
+        const char* apText)
+    {
+        if (g_uiDialogueLineListeners)
+            FireDialogueLine(apSpeaker, apQuest, apTopic, apInfo, apText);
+    }
+    // TileMenu::PostParse (a menu made) and Menu::~Menu (one destroyed).
+    inline void MenuChanged(UInt32 auiMenuClass, bool abOpen)
+    {
+        if (g_uiMenuListeners)
+            FireMenu(auiMenuClass, abOpen);
     }
 }
 

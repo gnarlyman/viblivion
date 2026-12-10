@@ -13,6 +13,12 @@
 #include "OBSE/ArrayVar.h"
 #include "OBSE/FunctionScripts.h"
 #include "OBSE/Utilities.h"
+#include "OBSE/InventoryReference.h"
+#include "TESShared/TESDataHandler.h"
+#include "TESShared/InventoryChanges.h"
+#include "TESShared/TESLevItem.h"
+#include "Oblivion/AI/BaseProcess.h"
+#include "Oblivion/AI/ProcessLists.h"
 
 PluginManager g_pluginManager;
 
@@ -118,6 +124,96 @@ static void RequestScreenshot(const char* path)
 		rhi::RequestScreenshot(path);
 }
 
+static TESDataHandler* GetDataHandler()
+{
+	return pDataHandler;
+}
+
+static ProcessLists* GetProcessLists()
+{
+	return &g_processManager;
+}
+
+static UInt8 GetQuestStage(TESQuest* quest)
+{
+	return quest ? quest->GetCurrentStage() : 0;
+}
+
+// OBSE's own merge (GetNumItems / GetInventoryObject): the base container's counts plus their changes, then the items
+// only the changes hold.
+static void ForEachItem(TESObjectREFR* ref, OBSEGameInterface::ItemCallback callback, void* context)
+{
+	if (!ref || !callback)
+		return;
+	InventoryChanges* changes = InvUtil::GetChanges(ref);
+	std::vector<ItemChange*> remaining;
+	if (changes)
+		for (InvUtil::EntryList* n = changes->pListofChanges; n; n = n->GetNext())
+			if (n->GetItem())
+				remaining.push_back(n->GetItem());
+
+	auto Worn = [](ItemChange* change)
+	{
+		for (InvUtil::XList* n = change ? InvUtil::EntryExtend(change) : NULL; n; n = n->GetNext())
+			if (InvUtil::IsWorn(n->GetItem()))
+				return true;
+		return false;
+	};
+
+	for (BSSimpleList<ContainerObject*>* n = InvUtil::BaseObjects(InvUtil::GetBaseContainer(ref)); n; n = n->GetNext())
+	{
+		ContainerObject* object = n->GetItem();
+		if (!object || !object->pObj || dynamic_cast<TESLevItem*>(object->pObj))
+			continue;
+		SInt32 count = object->i_count;
+		ItemChange* change = NULL;
+		for (ItemChange*& entry : remaining)
+			if (entry && InvUtil::EntryType(entry) == (TESForm*)object->pObj)
+			{
+				change = entry;
+				count += InvUtil::EntryCount(entry);
+				entry = NULL;
+				break;
+			}
+		if (count > 0 && !callback((TESForm*)object->pObj, count, Worn(change), context))
+			return;
+	}
+	for (ItemChange* entry : remaining)
+		if (entry && InvUtil::EntryCount(entry) > 0 &&
+			!callback(InvUtil::EntryType(entry), InvUtil::EntryCount(entry), Worn(entry), context))
+			return;
+}
+
+// OBSE's GetMaxAV.
+static float GetActorValueMax(Actor* actor, UInt32 actorValue)
+{
+	if (!actor || actorValue >= kActorVal_OblivionMax)
+		return 0;
+	ActorValue::Index av = (ActorValue::Index)actorValue;
+	float modifier = 0;
+	if (PlayerCharacter* player = OBLIVION_CAST(actor, Actor, PlayerCharacter))
+		modifier = player->GetModifier(PlayerCharacter::MAGIC, av);
+	else if (BaseProcess* process = actor->GetCurrentAIProcess())
+		modifier = process->GetMagicModifier(av);
+	return actor->GetBaseActorFloatValue(av) + modifier;
+}
+
+static SInt32 GetLevel(Actor* actor)
+{
+	return actor ? actor->GetLevel() : 0;
+}
+
+static const char* GetName(TESForm* form)
+{
+	if (!form)
+		return "";
+	if (TESObjectREFR* ref = OBLIVION_CAST(form, TESForm, TESObjectREFR))
+		if (ref->GetObjectReference())
+			form = (TESForm*)ref->GetObjectReference();
+	const char* name = TESFullName::GetFullName(form);
+	return name ? name : "";
+}
+
 static const OBSEGameInterface g_OBSEGameInterface =
 {
 	OBSEGameInterface::kVersion,
@@ -125,7 +221,14 @@ static const OBSEGameInterface g_OBSEGameInterface =
 	LookupFormByID,
 	GetModNameByIndex,
 	GetRefParentCell,
-	RequestScreenshot
+	RequestScreenshot,
+	GetDataHandler,
+	GetProcessLists,
+	GetQuestStage,
+	ForEachItem,
+	GetActorValueMax,
+	GetLevel,
+	GetName
 };
 
 PluginManager::PluginManager()
