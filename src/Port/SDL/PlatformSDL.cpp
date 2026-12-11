@@ -503,6 +503,11 @@ namespace port
             SDL_free(apText);
     }
 
+    bool SetClipboardText(const char* apText)
+    {
+        return apText && SDL_SetClipboardText(apText) == 0;
+    }
+
     bool HasDisplayMode(UInt32 auiWidth, UInt32 auiHeight, UInt32 auiRefreshRate)
     {
         int iCount = SDL_GetNumDisplayModes(0);

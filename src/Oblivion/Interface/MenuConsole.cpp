@@ -313,12 +313,16 @@ static char* ReadClipboardText()
         const char* pText = (const char*)GlobalLock(hData);
         if (pText)
         {
-            size_t uLen = strlen(pText);
+            SIZE_T uMax = GlobalSize(hData);
+            size_t uLen = strnlen(pText, uMax);
             if (uLen > 0)
             {
                 pOut = (char*)malloc(uLen + 1);
                 if (pOut)
-                    memcpy(pOut, pText, uLen + 1);
+                {
+                    memcpy(pOut, pText, uLen);
+                    pOut[uLen] = 0;
+                }
             }
             GlobalUnlock(hData);
         }
@@ -341,6 +345,137 @@ static void ReleaseClipboardText(char* apText)
 #endif
 }
 
+static void AppendLatin1AsUtf8(std::string& aOut, const char* apSrc)
+{
+    if (!apSrc)
+        return;
+    for (const unsigned char* p = (const unsigned char*)apSrc; *p; ++p)
+    {
+        unsigned char uc = *p;
+        if (uc < 0x80)
+            aOut.push_back((char)uc);
+        else
+        {
+            aOut.push_back((char)(0xC0 | (uc >> 6)));
+            aOut.push_back((char)(0x80 | (uc & 0x3F)));
+        }
+    }
+}
+
+static bool WriteClipboardText(const std::string& aText)
+{
+    if (aText.empty())
+        return false;
+#ifdef TES4_SDL
+    return port::SetClipboardText(aText.c_str());
+#elif defined(_WIN32)
+    std::string kCrlf;
+    kCrlf.reserve(aText.size() + 32);
+    for (size_t i = 0; i < aText.size(); ++i)
+    {
+        char c = aText[i];
+        if (c == '\r')
+            continue;
+        if (c == '\n')
+            kCrlf.push_back('\r');
+        kCrlf.push_back(c);
+    }
+    if (!OpenClipboard(0))
+        return false;
+    bool bOk = false;
+    if (EmptyClipboard())
+    {
+        HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, kCrlf.size() + 1);
+        if (hMem)
+        {
+            void* pDst = GlobalLock(hMem);
+            if (pDst)
+            {
+                memcpy(pDst, kCrlf.c_str(), kCrlf.size() + 1);
+                GlobalUnlock(hMem);
+                if (SetClipboardData(CF_TEXT, hMem))
+                    bOk = true;
+                else
+                    GlobalFree(hMem);
+            }
+            else
+                GlobalFree(hMem);
+        }
+    }
+    CloseClipboard();
+    return bOk;
+#else
+    return false;
+#endif
+}
+
+static bool IsClipboardShortcutModifierDown()
+{
+    InterfaceManager* pim = InterfaceManager::Instance(0, 1);
+    Controls* pControls = appMain ? appMain->GetControls() : 0;
+    // Exclude Alt / AltGr (Windows synthesizes AltGr as LCtrl + RAlt on European layouts).
+    if ((pim && (pim->iModifierKeys & 1) != 0)
+        || (pControls && (pControls->GetKeyboardButton(0x38, 0) != 0 || pControls->GetKeyboardButton(0xB8, 0) != 0)))
+        return false;
+    if (pim && (pim->iModifierKeys & 2) != 0)
+        return true;
+    if (!pControls)
+        return false;
+    if (pControls->GetKeyboardButton(0x1D, 0) != 0 || pControls->GetKeyboardButton(0x9D, 0) != 0)
+        return true;
+#ifdef __APPLE__
+    if (pControls->GetKeyboardButton(0xDB, 0) != 0 || pControls->GetKeyboardButton(0xDC, 0) != 0)
+        return true;
+#endif
+    return false;
+}
+
+void MenuConsole::CopyToClipboard()
+{
+    char pbuf[0x800];
+    pbuf[0] = 0;
+    DebugText::Instance(1)->GetDebugText(pbuf, (float)iConsoleXPos, (float)iConsoleYPos, 1);
+    pbuf[0x7FE] = 0;
+
+    std::string kInput;
+    const char* pCursor = strchr(pbuf, '|');
+    if (pCursor)
+    {
+        kInput.assign(pbuf, (size_t)(pCursor - pbuf));
+        kInput.append(pCursor + 1);
+    }
+    else
+        kInput.assign(pbuf);
+
+    std::string kOut;
+    if (!kInput.empty())
+    {
+#ifdef TES4_SDL
+        AppendLatin1AsUtf8(kOut, kInput.c_str());
+#else
+        kOut = kInput;
+#endif
+    }
+    else
+    {
+        for (NiTListItem<BSStringT<char> >* pNode = xStrings.m_pkHead; pNode; pNode = pNode->m_pkNext)
+        {
+            const char* pLine = pNode->m_element.String();
+            if (!pLine)
+                continue;
+            if (!kOut.empty())
+                kOut.push_back('\n');
+#ifdef TES4_SDL
+            AppendLatin1AsUtf8(kOut, pLine);
+#else
+            kOut.append(pLine);
+#endif
+        }
+    }
+    if (!kOut.empty())
+        WriteClipboardText(kOut);
+}
+
 void MenuConsole::PasteFromClipboard()
 {
     char* pClip = ReadClipboardText();
@@ -358,9 +493,11 @@ void MenuConsole::PasteFromClipboard()
         {
             unsigned char uc = (unsigned char)*p;
             char c = 0;
-            if (uc == 0xC2 && (unsigned char)p[1] == 0xA0)
+#ifdef TES4_SDL
+            if ((uc == 0xC2 || uc == 0xC3) && (((unsigned char)p[1] & 0xC0) == 0x80))
             {
-                c = ' ';   // UTF-8 non-breaking space
+                unsigned char uDecoded = (unsigned char)(((uc & 0x03) << 6) | ((unsigned char)p[1] & 0x3F));
+                c = (uDecoded == 0xA0) ? ' ' : (char)uDecoded;   // UTF-8 Latin-1 (incl. NBSP -> space)
                 p += 2;
             }
             else if (uc == 0xE2 && (unsigned char)p[1] == 0x80 && p[2])
@@ -375,6 +512,7 @@ void MenuConsole::PasteFromClipboard()
                 if (c)
                     p += 3;
             }
+#endif
             if (!c)
             {
                 p++;
@@ -480,26 +618,15 @@ bool MenuConsole::Idle(SInt32 aiKey)
         return false;
     if (!aiKey)
         return true;
-    if (aiKey == 'v' || aiKey == 'V')
+    if ((aiKey == 'v' || aiKey == 'V') && IsClipboardShortcutModifierDown())
     {
-        InterfaceManager* pim = InterfaceManager::Instance(0, 1);
-        Controls* pControls = appMain ? appMain->GetControls() : 0;
-        bool bPaste = (pim && (pim->iModifierKeys & 2) != 0);
-        if (!bPaste && pControls)
-        {
-            bPaste = pControls->GetKeyboardButton(0x1D, 0) != 0
-                || pControls->GetKeyboardButton(0x9D, 0) != 0;
-#ifdef __APPLE__
-            if (!bPaste)
-                bPaste = pControls->GetKeyboardButton(0xDB, 0) != 0
-                    || pControls->GetKeyboardButton(0xDC, 0) != 0;
-#endif
-        }
-        if (bPaste)
-        {
-            PasteFromClipboard();
-            return true;
-        }
+        PasteFromClipboard();
+        return true;
+    }
+    if ((aiKey == 'c' || aiKey == 'C') && IsClipboardShortcutModifierDown())
+    {
+        CopyToClipboard();
+        return true;
     }
     char pbuf[0x800];
     char pubuf[0x800];

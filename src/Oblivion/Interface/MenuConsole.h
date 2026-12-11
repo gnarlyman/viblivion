@@ -63,6 +63,8 @@ private:
     void Init();
     // Pastes clipboard text at the cursor; multi-line pastes run each non-empty line in order.
     void PasteFromClipboard();
+    // Copies the current input line (or console output scrollback if the prompt is empty) to the clipboard.
+    void CopyToClipboard();
 public:
     // Scrolls the console by some lines.
     // Name src: OR PDB.
