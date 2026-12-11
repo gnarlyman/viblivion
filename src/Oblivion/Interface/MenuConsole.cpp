@@ -356,8 +356,31 @@ void MenuConsole::PasteFromClipboard()
         bool bHasNonSpace = false;
         while (*p && *p != '\r' && *p != '\n')
         {
-            unsigned char uc = (unsigned char)*p++;
-            char c = (uc == '\t') ? ' ' : (char)uc;
+            unsigned char uc = (unsigned char)*p;
+            char c = 0;
+            if (uc == 0xC2 && (unsigned char)p[1] == 0xA0)
+            {
+                c = ' ';   // UTF-8 non-breaking space
+                p += 2;
+            }
+            else if (uc == 0xE2 && (unsigned char)p[1] == 0x80 && p[2])
+            {
+                unsigned char uc2 = (unsigned char)p[2];
+                if (uc2 == 0x9C || uc2 == 0x9D)
+                    c = '"';   // UTF-8 smart double quotes
+                else if (uc2 == 0x98 || uc2 == 0x99)
+                    c = '\'';  // UTF-8 smart single quotes
+                else if (uc2 == 0x93 || uc2 == 0x94)
+                    c = '-';   // UTF-8 en/em dashes
+                if (c)
+                    p += 3;
+            }
+            if (!c)
+            {
+                p++;
+                c = (uc == '\t') ? ' ' : (char)uc;
+            }
+            // '|' is the DebugText console cursor sentinel; strip it to avoid dual cursors.
             if ((unsigned char)c < 0x20 || c == 0x7F || c == '|')
                 continue;
             if (kLine.size() < kMaxLineLen)
@@ -419,21 +442,25 @@ void MenuConsole::PasteFromClipboard()
 
     for (size_t i = 0; i < kLines.size(); ++i)
     {
-        if (!IsVisible())
+        if (MenuConsole::Instance(false) != this || !IsVisible())
             break;
         std::string kLine;
-        if (i == 0 && (!kPrefix.empty() || !kSuffix.empty()))
-        {
-            size_t uAvail = (kPrefix.size() + kSuffix.size() < kMaxLineLen)
-                ? (kMaxLineLen - kPrefix.size() - kSuffix.size())
-                : 0;
+        const bool bFirst = (i == 0 && !kPrefix.empty());
+        const bool bLast = (i + 1 == kLines.size() && !kSuffix.empty());
+        if (bFirst)
             kLine = kPrefix;
-            if (uAvail > 0)
-                kLine.append(kLines[i], 0, kLines[i].size() < uAvail ? kLines[i].size() : uAvail);
-            kLine.append(kSuffix);
+        size_t uReserved = bLast ? kSuffix.size() : 0;
+        size_t uAvail = (kLine.size() + uReserved < kMaxLineLen)
+            ? (kMaxLineLen - kLine.size() - uReserved)
+            : 0;
+        if (uAvail > 0)
+            kLine.append(kLines[i], 0, kLines[i].size() < uAvail ? kLines[i].size() : uAvail);
+        if (bLast)
+        {
+            size_t uTailAvail = (kLine.size() < kMaxLineLen) ? (kMaxLineLen - kLine.size()) : 0;
+            if (uTailAvail > 0)
+                kLine.append(kSuffix, 0, kSuffix.size() < uTailAvail ? kSuffix.size() : uTailAvail);
         }
-        else
-            kLine = kLines[i];
         kLine.push_back('|');
         DebugText::Instance(1)->Print(kLine.c_str(), (float)iConsoleXPos, (float)iConsoleYPos, 1, -1, -1.0f,
             iConsoleFont.uValue.u);
