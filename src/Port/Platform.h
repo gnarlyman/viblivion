@@ -73,6 +73,10 @@ namespace port
     void SetSessionIni(const char* apSection, const char* apKey, const char* apValue);
     // Posts a quit, as WM_CLOSE to the window did.
     void RequestQuit();
+    // UTF-8 clipboard text (null when empty); release with FreeClipboardText.
+    char* GetClipboardText();
+    void FreeClipboardText(char* apText);
+    bool SetClipboardText(const char* apText);
     // Whether the primary display offers this mode.
     bool HasDisplayMode(UInt32 auiWidth, UInt32 auiHeight, UInt32 auiRefreshRate);
 
