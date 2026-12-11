@@ -10,6 +10,7 @@
 #include "Oblivion/Interface/InterfaceManager.h"
 #include "Oblivion/Interface/Menu.h"
 #include "Oblivion/Interface/MenuConsole.h"
+#include "Repro.h"
 #include "Oblivion/Interface/Tile.h"
 #include "Oblivion/Interface/TileMenu.h"
 #include "TESShared/TESScriptCompiler.h"
@@ -294,7 +295,7 @@ void MenuConsole::PrintLine(const char* apString, va_list axList)
                 pstring++;
             }
         }
-        if (iLastString == xStrings.GetSize())
+        if (IsVisible() && iLastString == xStrings.GetSize())
             RefreshLines();
     }
 }
@@ -476,15 +477,19 @@ void MenuConsole::CopyToClipboard()
         WriteClipboardText(kOut);
 }
 
-void MenuConsole::PasteFromClipboard()
+static const size_t kMaxLineLen = 0x7FD;
+
+void MenuConsole::ReadClipboardLines(std::vector<std::string>& akLines, bool abKeepLayout)
 {
+    akLines.clear();
     char* pClip = ReadClipboardText();
     if (!pClip)
         return;
 
-    const size_t kMaxLineLen = 0x7FD;
-    std::vector<std::string> kLines;
+    std::vector<std::string>& kLines = akLines;
     const char* p = pClip;
+    if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
+        p += 3;
     while (*p)
     {
         std::string kLine;
@@ -518,8 +523,8 @@ void MenuConsole::PasteFromClipboard()
                 p++;
                 c = (uc == '\t') ? ' ' : (char)uc;
             }
-            // '|' is the DebugText console cursor sentinel; strip it to avoid dual cursors.
-            if ((unsigned char)c < 0x20 || c == 0x7F || c == '|')
+            // '|' is the DebugText console cursor sentinel; strip it to avoid dual cursors (a script keeps it).
+            if ((unsigned char)c < 0x20 || c == 0x7F || (c == '|' && !abKeepLayout))
                 continue;
             if (kLine.size() < kMaxLineLen)
                 kLine.push_back(c);
@@ -534,11 +539,28 @@ void MenuConsole::PasteFromClipboard()
         }
         else if (*p == '\n')
             p++;
-        if (bHasNonSpace)
+        if (bHasNonSpace || abKeepLayout)
             kLines.push_back(kLine);
     }
     ReleaseClipboardText(pClip);
+}
 
+void MenuConsole::PasteFromClipboard()
+{
+    // A repro script (Repro.h) runs as a whole, not line by line here; its blank lines are kept so the line numbers
+    // in its messages match the text that was copied.
+    std::vector<std::string> kLines;
+    ReadClipboardLines(kLines, true);
+    std::string kText;
+    for (size_t i = 0; i < kLines.size(); ++i)
+        kText += kLines[i] + "\n";
+    if (Repro::IsScriptText(kText.c_str()))
+    {
+        Repro::Start(kText.c_str(), "clipboard");
+        return;
+    }
+    kLines.clear();
+    ReadClipboardLines(kLines, false);
     if (kLines.empty())
         return;
 
@@ -685,7 +707,9 @@ bool MenuConsole::Idle(SInt32 aiKey)
         DebugText::Instance(1)->Print("|", (float)iConsoleXPos, (float)iConsoleYPos, 1, -1, -1.0f,
             iConsoleFont.uValue.u);
         char pmenu_name[0x400];
-        if (!_mbsnbicmp((unsigned char*)pubuf, (unsigned char*)"dof", 3))
+        if (Repro::ConsoleCommand(pubuf))
+            ;
+        else if (!_mbsnbicmp((unsigned char*)pubuf, (unsigned char*)"dof", 3))
         {
             float frange = 0.0f;
             sscanf(pubuf, "dof %f", &frange);

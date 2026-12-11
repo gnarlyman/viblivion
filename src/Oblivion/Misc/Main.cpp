@@ -222,6 +222,7 @@
 #include "TESShared/BSTexturePalette.h"
 #include "TESShared/BSTimer.h"
 #include "FpsUnlock.h"
+#include "Repro.h"
 #ifdef __SWITCH__
 #include "Port/Switch/SwitchPort.h"
 #endif
@@ -2398,6 +2399,7 @@ void Main::OnIdle()
         appTimer.Update(GetTickCount());
         bhkWorld::SetDeltaTime(appTimer.fDelta, Main::bSceneIsComplex);
 #endif
+        Repro::Update();
     }
 #ifdef TES4_OBSE
     OBSEHooks::OnFrame();  // OBSE's main loop hook
@@ -4759,6 +4761,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
             continue;
 
         // Back to the main menu: unload the world and restore the player's starting state.
+        Repro::OnWorldReplaced();
         appMain->GetAudioManager()->MediaClose();
         if (pPlayer->GetParentCell())
             pPlayer->GetParentCell()->RemoveReference(pPlayer);
@@ -4789,6 +4792,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     }
 
     // Shutdown.
+    Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
     appMain->bOnIdle = 0;
     if (NiParallelUpdateTaskManager::ms_pkManager)
         NiParallelUpdateTaskManager::Shutdown();
@@ -5589,6 +5593,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     }
 
     // Shutdown.
+    Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
     appMain->bOnIdle = 0;
     if (NiParallelUpdateTaskManager::ms_pkManager)
         NiParallelUpdateTaskManager::Shutdown();
@@ -6356,8 +6361,9 @@ void Main::ApplyVideoSettings(bool abFromIni)
         pPlayer->SetFOV(s_fSnapFOV);
     }
     // Saved now when anything changed, not only at a clean quit.
+    // Not while a repro script runs: its changes are undone when it ends.
     uint64_t uiHash = IniSettingsHash();
-    if (uiHash != s_uiSavedIniHash)
+    if (uiHash != s_uiSavedIniHash && !Repro::bActive)
     {
         s_uiSavedIniHash = uiHash;
         INISettingCollection& kIni = SettingT<INISettingCollection>::stCollection;
