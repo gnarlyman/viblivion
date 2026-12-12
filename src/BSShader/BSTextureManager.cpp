@@ -585,6 +585,10 @@ void BSTextureManager::LookupTextureParameters(NiRenderer* apOwner, UInt32 auiId
     case 20:
         *apuiWidth = apOwner->GetDefaultRenderTargetGroup()->GetWidth(0);
         *apuiHeight = apOwner->GetDefaultRenderTargetGroup()->GetHeight(0);
+#ifdef TES4_FPS_UNLOCK
+        // Match TEX_MAIN_IMAGESPACE scaled dimensions (Ws x Hs) so refraction UV sampling and depth occlusion align.
+        FpsUnlock::SceneTargetSize(*apuiWidth, *apuiHeight);
+#endif
         *apuiType = 0x46;
         *apuiFormat = 0;
         return;
