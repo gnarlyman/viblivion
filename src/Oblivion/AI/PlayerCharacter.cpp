@@ -5164,6 +5164,11 @@ void PlayerCharacter::Update(float afDelta)
 #else
                     fPCTurnScale = (float)fabs(turn) / (float)(*fMouseSensitivity.GetFloatPtr() * 24.0);
 #endif
+#ifdef TES4_FPS_UNLOCK
+                    const float fRefTurnStep = 1.0f / 60.0f;
+                    if (afDelta > 0.0f && fRefTurnStep - afDelta > 1e-3f)
+                        fPCTurnScale *= fRefTurnStep / afDelta;
+#endif
                     if (fPCTurnScale > 1.5f)
                         fPCTurnScale = 1.5f;
                     ModHeading(turn);
@@ -8380,7 +8385,17 @@ void PlayerCharacter::UpdateArmRotation()
         float fchaseTime = fFirstPersonScaleSeconds.uValue.f;
         if (fchaseDelta == 1.0f)
             fchaseTime = 0.1f;
+#ifdef TES4_FPS_UNLOCK
+        const float fArmDt = appTimer.GetSeconds();
+        const float fRefArmStep = 1.0f / 60.0f;
+        const float fArmGain60 = (fchaseTime > 0.0f) ? (fRefArmStep / fchaseTime) : 1.0f;
+        if (fArmDt > 0.0f && fRefArmStep - fArmDt > 1e-3f && fArmGain60 > 0.0f && fArmGain60 < 1.0f)
+            fchaseTime = (1.0f - powf(1.0f - fArmGain60, fArmDt / fRefArmStep)) * (fchaseDelta - fpercent);
+        else
+            fchaseTime = (fArmDt / fchaseTime) * (fchaseDelta - fpercent);
+#else
         fchaseTime = (appTimer.GetSeconds() / fchaseTime) * (fchaseDelta - fpercent);
+#endif
         fpercent = fpercent + fchaseTime;
         if (fchaseTime < 0.0f && fpercent < fchaseDelta)
             fpercent = fchaseDelta;
@@ -8701,7 +8716,19 @@ void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTarge
             if (bVanityMode)
             {
                 if (bAutoVanityMode)
+                {
+#ifdef TES4_FPS_UNLOCK
+                    const float fCamDt = appTimer.GetSeconds();
+                    const float fRefCamStep = 1.0f / 60.0f;
+                    const float fGain60 = fChase3rdPersonVanityXYMult.uValue.f * fRefCamStep;
+                    if (fCamDt > 0.0f && fRefCamStep - fCamDt > 1e-3f && fGain60 > 0.0f && fGain60 < 1.0f)
+                        chaseDelta *= 1.0f - powf(1.0f - fGain60, fCamDt / fRefCamStep);
+                    else
+                        chaseDelta *= fCamDt * fChase3rdPersonVanityXYMult.uValue.f;
+#else
                     chaseDelta *= appTimer.GetSeconds() * fChase3rdPersonVanityXYMult.uValue.f;
+#endif
+                }
                 else
                 {
                     chaseDelta = NiPoint3::ZERO;
@@ -8709,7 +8736,19 @@ void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTarge
                 }
             }
             else
+            {
+#ifdef TES4_FPS_UNLOCK
+                const float fCamDt = appTimer.GetSeconds();
+                const float fRefCamStep = 1.0f / 60.0f;
+                const float fGain60 = fChase3rdPersonXYMult.uValue.f * fRefCamStep;
+                if (fCamDt > 0.0f && fRefCamStep - fCamDt > 1e-3f && fGain60 > 0.0f && fGain60 < 1.0f)
+                    chaseDelta *= 1.0f - powf(1.0f - fGain60, fCamDt / fRefCamStep);
+                else
+                    chaseDelta *= fChase3rdPersonXYMult.uValue.f * fCamDt;
+#else
                 chaseDelta *= fChase3rdPersonXYMult.uValue.f * appTimer.GetSeconds();
+#endif
+            }
             // Never step past the chased point.
             if (chaseDelta.Length() >= fDeltaLength)
                 chaseCameraPos = cameraLocation;
@@ -10818,11 +10857,20 @@ void PlayerCharacter::UpdateCamera(bool abForce)
     fLooking = GetAngleX();
     SceneGraph* pWorldRoot = Main::spWorldRoot;
     if (IsDead(false))
-#if OBLIVION_VERSION < OBLIVION_1_2_0214
+    {
+#ifdef TES4_FPS_UNLOCK
+        const float fEyeDt = appTimer.GetSeconds();
+        const float fRefEyeStep = 1.0f / 60.0f;
+        if (fEyeDt > 0.0f && fRefEyeStep - fEyeDt > 1e-3f)
+            fEyeHeight = powf(1.0f - fRefEyeStep * 0.25f, fEyeDt / fRefEyeStep) * fEyeHeight;
+        else
+            fEyeHeight = (1.0 - fEyeDt * 0.25) * fEyeHeight;
+#elif OBLIVION_VERSION < OBLIVION_1_2_0214
         fEyeHeight = (1.0f - appTimer.GetSeconds() * 0.25f) * fEyeHeight;
 #else
         fEyeHeight = (1.0 - appTimer.GetSeconds() * 0.25) * fEyeHeight;
 #endif
+    }
     NiMatrix3 cameraRot;
     NiMatrix3 rotMod;
     NiPoint3 currentPos;
