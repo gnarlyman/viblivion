@@ -199,6 +199,7 @@ struct Run
     float fOldClamp;
     bool bViewSet;
     bool bOldThirdPerson;
+    std::string kSaveDirectory;
     std::string kSaveName;
     std::string kSavePath;         // captured before the script can change the save directory
     WIN32_FILE_ATTRIBUTE_DATA kSaveInfo;
@@ -478,7 +479,7 @@ void ShowHud(const char* apText)
 #endif
 }
 
-void WriteLog()
+void WriteLog(bool abFinish = true)
 {
     FILE* pFile = fopen("Repro.log", "a");
     if (!pFile)
@@ -488,10 +489,12 @@ void WriteLog()
     struct tm* pTm = localtime(&kNow);
     if (pTm)
         strftime(acTime, sizeof(acTime), "%Y-%m-%d %H:%M:%S", pTm);
-    fprintf(pFile, "== %s  %s  (%s)\n", acTime, s_kRun.kTitle.c_str(), s_kRun.kSource.c_str());
+    if (!s_kRun.bSaved)
+        fprintf(pFile, "== %s  %s  (%s)\n", acTime, s_kRun.kTitle.c_str(), s_kRun.kSource.c_str());
     for (size_t i = 0; i < s_kRun.kLog.size(); i++)
         fprintf(pFile, "   %s\n", s_kRun.kLog[i].c_str());
-    fprintf(pFile, "\n");
+    if (abFinish)
+        fprintf(pFile, "\n");
     fclose(pFile);
     s_kRun.kLog.clear();
 }
@@ -1007,8 +1010,7 @@ void JournalSettingPtr(Setting* apSetting)
     s_kRun.kSettings.push_back(kUndo);
 }
 
-// A player can overwrite a slot from the save menu while the script is paused. Never load or delete a
-// replacement, or a co-save that appeared after the initial save.
+// Refuse to restore or clean up if the recorded files changed while the script was running.
 bool UnchangedFile(const std::string& akPath, const WIN32_FILE_ATTRIBUTE_DATA& arOriginal)
 {
     WIN32_FILE_ATTRIBUTE_DATA kNow;
@@ -1037,43 +1039,50 @@ bool SaveForRestore()
     std::string kDirectory = BSUtilities::pPersonalPath;
     kDirectory += sLocalSavePath.uValue.str;
     CreateDirectoryA(kDirectory.c_str(), 0);
-    // Reserve the actual slot atomically, including across processes and restarts with a repeated clock.
+    // Own a new directory, never an existing slot. The main menu enumerates only top-level saves for Continue.
     static UInt32 uiSequence;
     for (int i = 0; i < 100; ++i)
     {
         char acName[48];
-        sprintf(acName, "ReproRestore_%08X_%08X", (UInt32)GetCurrentProcessId(), (UInt32)GetTickCount() + ++uiSequence);
-        s_kRun.kSaveName = acName;
-        s_kRun.kSavePath = kDirectory + acName;
+        sprintf(acName, "Repro_%08X_%08X", (UInt32)GetCurrentProcessId(), (UInt32)GetTickCount() + ++uiSequence);
+        s_kRun.kSaveDirectory = kDirectory + acName;
+        s_kRun.kSaveName = std::string(acName) + "\\Restore";
+        s_kRun.kSavePath = kDirectory + s_kRun.kSaveName;
         if (s_kRun.kSavePath.size() + 5 >= MAX_PATH)
             return false;
-        std::string kSave = s_kRun.kSavePath + ".ess";
-        std::string kCoSave = s_kRun.kSavePath + ".obse";
-        if (!MissingFile(kCoSave))
-            continue;
-        HANDLE hFile = CreateFileA(kSave.c_str(), GENERIC_WRITE, 0, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
-        if (hFile == INVALID_HANDLE_VALUE)
+        if (!CreateDirectoryA(s_kRun.kSaveDirectory.c_str(), 0))
         {
             DWORD uiError = GetLastError();
             if (uiError == ERROR_FILE_EXISTS || uiError == ERROR_ALREADY_EXISTS)
                 continue;
             return false;
         }
-        CloseHandle(hFile);
         s_bSaving = true;
-        bool bSaved = pSaveLoadGame->SaveGame(0, acName, false);
+        bool bSaved = pSaveLoadGame->SaveGame(0, s_kRun.kSaveName.c_str(), false);
         s_bSaving = false;
+        std::string kSave = s_kRun.kSavePath + ".ess";
+        std::string kCoSave = s_kRun.kSavePath + ".obse";
         if (!GetFileAttributesExA(kSave.c_str(), GetFileExInfoStandard, &s_kRun.kSaveInfo))
-            return false;
-        if (!s_kRun.kSaveInfo.nFileSizeLow && !s_kRun.kSaveInfo.nFileSizeHigh)
         {
-            DeleteFileA(kSave.c_str());  // only our empty reservation
+            RemoveDirectoryA(s_kRun.kSaveDirectory.c_str());  // only succeeds if empty
             return false;
         }
-        Report("Recovery save: %s", kSave.c_str());
-        WriteLog();  // close the log before running any commands, even if the game later crashes
+        Report("Recovery save: %s (load \"%s\")", kSave.c_str(), s_kRun.kSaveName.c_str());
         s_kRun.bCoSave = GetFileAttributesExA(kCoSave.c_str(), GetFileExInfoStandard, &s_kRun.kCoSaveInfo) != 0;
-        return bSaved && (s_kRun.bCoSave || GetLastError() == ERROR_FILE_NOT_FOUND);
+#ifdef VIBLIVION_OBSE
+        if (!s_kRun.bCoSave || (!s_kRun.kCoSaveInfo.nFileSizeLow && !s_kRun.kCoSaveInfo.nFileSizeHigh))
+        {
+            Report("ERROR  missing or empty OBSE recovery file");
+            return false;
+        }
+#else
+        if (!s_kRun.bCoSave && !MissingFile(kCoSave))
+            return false;
+#endif
+        if (!bSaved || (!s_kRun.kSaveInfo.nFileSizeLow && !s_kRun.kSaveInfo.nFileSizeHigh))
+            return false;
+        WriteLog(false);  // close the log before executing commands so the path survives a crash
+        return true;
     }
     return false;
 }
@@ -1081,7 +1090,8 @@ bool SaveForRestore()
 void DeleteRestoreSave()
 {
     if (!RecoveryIntact() || !DeleteFileA((s_kRun.kSavePath + ".ess").c_str())
-        || (s_kRun.bCoSave && !DeleteFileA((s_kRun.kSavePath + ".obse").c_str())))
+        || (s_kRun.bCoSave && !DeleteFileA((s_kRun.kSavePath + ".obse").c_str()))
+        || !RemoveDirectoryA(s_kRun.kSaveDirectory.c_str()))
     {
         Report("ERROR  could not safely remove recovery files for %s", s_kRun.kSavePath.c_str());
         s_kRun.iErrors++;
@@ -1744,9 +1754,9 @@ void Teardown()
     if (s_kRun.bSaved && !s_kRun.bWorldLost)
     {
         s_bRestoring = true;
-        bool bLoaded = sLocalSavePath.uValue.str && s_kRun.kSavePath ==
-                           std::string(BSUtilities::pPersonalPath) + sLocalSavePath.uValue.str + s_kRun.kSaveName
-            && RecoveryIntact() && pSaveLoadGame->LoadGame(0, s_kRun.kSaveName.c_str(), false);
+        bool bSamePath = sLocalSavePath.uValue.str &&
+            s_kRun.kSavePath == std::string(BSUtilities::pPersonalPath) + sLocalSavePath.uValue.str + s_kRun.kSaveName;
+        bool bLoaded = bSamePath && RecoveryIntact() && pSaveLoadGame->LoadGame(0, s_kRun.kSaveName.c_str(), false);
         s_bRestoring = false;
         if (bLoaded)
         {
@@ -1767,7 +1777,7 @@ void Teardown()
 
 void Finish()
 {
-    if (s_kRun.bSaved && (s_kRun.bRestored || (s_kRun.bWorldLost && !s_kRun.bClosing)))
+    if (s_kRun.bSaved && s_kRun.bRestored)
     {
         DeleteRestoreSave();
     }
