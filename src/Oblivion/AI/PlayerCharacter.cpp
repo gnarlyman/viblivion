@@ -4708,6 +4708,35 @@ float g_fHorseTurnLeftSpeed;
 // GLOBAL PC1.2.1 0x00B14E4D XB1.2.1 ? PC1.2 0x00B14E4D PC1.1 0x00AD5668 PC1.0 0x00AC0078 XB1.0 ?. Name src: OR PDB
 bool bSnapChaseCamera = true;
 
+#ifdef VIBLIVION
+// Manual third-person free look changes both the center and the angle of
+// the orbit. Carry the displayed pose across each handoff, including any
+// lag between the player heading and the chase camera.
+struct OrbitHandoff
+{
+    float remaining, yaw, pitch, radius, center, initialCenter;
+
+    void Start(float heading, float tilt)
+    {
+        remaining = 1.0f;
+        yaw = atan2f(sinf(heading), cosf(heading));
+        pitch = tilt;
+        radius = fChaseDistance - vanityModePos.y;
+        initialCenter = center;
+    }
+
+    // Ease in and out over two normal chase time constants. A finite
+    // interval leaves ordinary chase fully in control after the return.
+    float Advance(float dt, float rate)
+    {
+        remaining = rate > 0.0f ? max(0.0f, remaining - 0.5f * dt * rate) : 0.0f;
+        return remaining * remaining * (3.0f - 2.0f * remaining);
+    }
+};
+static OrbitHandoff s_orbit;
+
+#endif
+
 // Scale of the player's alpha.
 // GLOBAL PC1.2.1 0x00B14E50 XB1.2.1 0x82A66A70 PC1.2 0x00B14E50 PC1.1 0x00AD5658 PC1.0 0x00AC0068 XB1.0 ?. Name src: OR PDB
 float fPlayerCameraAlpha = 1.0f;
@@ -5100,11 +5129,19 @@ void PlayerCharacter::Update(float afDelta)
     {
         float rad = (float)0.017453292519943295;
 #ifdef VIBLIVION
-        // Vanity camera multiplies its input by afDelta, so add the un-dt-scaled stick rate to avoid double-scaling by dt.
-        float fVanityX = (float)imouseX + fStickRateX;
-        float fVanityY = (float)imouseY + fStickRateY;
-        vanityModePos.z = fVanityX * rad * fVanityModeXMult.uValue.f * afDelta + vanityModePos.z;
-        vanityModePos.x = afDelta * (rad * fVanityY * fVanityModeYMult.uValue.f) + vanityModePos.x;
+        // Mouse counts already measure displacement. Only the stick is a rate.
+        if (bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED)
+        {
+            vanityModePos.z += (imouseX / 60.0f + fStickRateX * afDelta) * rad * fVanityModeXMult.uValue.f;
+            vanityModePos.x += (imouseY / 60.0f + fStickRateY * afDelta) * rad * fVanityModeYMult.uValue.f;
+        }
+        else
+        {
+            float fVanityX = (float)imouseX + fStickRateX;
+            float fVanityY = (float)imouseY + fStickRateY;
+            vanityModePos.z = fVanityX * rad * fVanityModeXMult.uValue.f * afDelta + vanityModePos.z;
+            vanityModePos.x = afDelta * (rad * fVanityY * fVanityModeYMult.uValue.f) + vanityModePos.x;
+        }
 #else
         vanityModePos.z = imouseX * rad * fVanityModeXMult.uValue.f * afDelta + vanityModePos.z;
         vanityModePos.x = afDelta * (rad * imouseY * fVanityModeYMult.uValue.f) + vanityModePos.x;
@@ -5639,7 +5676,20 @@ void PlayerCharacter::Update(float afDelta)
                     if (!(hold > g_fVanityModeTimer) && !bVanityMode)
                     {
                         bVanityMode = 1;
-                        bSnapChaseCamera = true;
+#ifdef VIBLIVION
+                        if (b3rdPerson && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !bSnapChaseCamera)
+                        {
+                            const NiMatrix3& view = Main::spWorldRoot->GetCameraRoot()->GetRotate();
+                            const float x = view.GetEntry(0, 1), y = view.GetEntry(1, 1);
+                            // The threshold frame already applied its mouse delta to the body.
+                            // Use the heading from before that input so it is retained exactly once.
+                            vanityModePos.z = atan2f(x, y) - g_fCameraHeading;
+                            vanityModePos.x = atan2f(-view.GetEntry(2, 1), sqrtf(x * x + y * y));
+                            s_orbit.Start(0.0f, 0.0f);
+                        }
+                        else
+#endif
+                            bSnapChaseCamera = true;
                         Show1stPerson(false);
                     }
                     else
@@ -5656,7 +5706,16 @@ void PlayerCharacter::Update(float afDelta)
                 }
                 else if (bVanityMode)
                 {
-                    bSnapChaseCamera = true;
+#ifdef VIBLIVION
+                    if (b3rdPerson && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !bAutoVanityMode)
+                    {
+                        // Return around the player on the shorter arc. A straight
+                        // line from the opposite side would pass through the player.
+                        s_orbit.Start(vanityModePos.z, vanityModePos.x - GetAngleX());
+                    }
+                    else
+#endif
+                        bSnapChaseCamera = true;
                     bVanityMode = 0;
                     Show1stPerson(!b3rdPerson);
                 }
@@ -10930,6 +10989,13 @@ void PlayerCharacter::UpdateCamera(bool abForce)
         if (bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !Interface::GetMenuMode())
             targetPos += MobileObject::PlayerViewOffset();
 #endif
+#ifdef VIBLIVION
+        const bool orbit = b3rdPerson && !bAutoVanityMode && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED;
+        if (!orbit || bSnapChaseCamera)
+            s_orbit = OrbitHandoff();
+        const float blend = s_orbit.remaining > 0.0f ?
+            s_orbit.Advance(appTimer.GetSeconds(), fChase3rdPersonXYMult.uValue.f) : 0.0f;
+#endif
         if (bVanityMode)
         {
             float fPitch;
@@ -10981,14 +11047,37 @@ void PlayerCharacter::UpdateCamera(bool abForce)
         }
         else
         {
-            cameraRot.MakeZRotation(g_fCameraHeading);
-            rotMod.MakeXRotation(fLooking);
+#ifdef VIBLIVION
+            if (blend > 0.0f)
+            {
+                cameraRot.MakeZRotation(g_fCameraHeading + s_orbit.yaw * blend);
+                rotMod.MakeXRotation(fLooking + s_orbit.pitch * blend);
+                // Already eased around the player. Keep the collision cast and zoom.
+                bSnapChaseCamera = true;
+            }
+            else
+#endif
+            {
+                cameraRot.MakeZRotation(g_fCameraHeading);
+                rotMod.MakeXRotation(fLooking);
+            }
             targetPos.z = GetScale() * fEyeHeight + targetPos.z;
         }
+#ifdef VIBLIVION
+        if (orbit)
+        {
+            const float goal = bVanityMode ? 1.0f : 0.0f;
+            s_orbit.center = goal + (s_orbit.initialCenter - goal) * blend;
+            targetPos.z += GetScale() * (100.0f - fEyeHeight) * (s_orbit.center - goal);
+        }
+#endif
         cameraRot = cameraRot * rotMod;
         NiPoint3 kBack;
         kBack.x = 0.0f;
         kBack.y = -vanityModePos.y;
+#ifdef VIBLIVION
+        kBack.y -= s_orbit.radius * blend;
+#endif
         kBack.z = 0.0f;
         NiPoint3 cameraPos;
         cameraPos = targetPos + cameraRot * kBack;
