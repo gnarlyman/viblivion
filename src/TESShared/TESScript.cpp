@@ -707,6 +707,11 @@ SCRIPT_REFERENCED_OBJECT* Script::GetReferencedObject(UInt32 aiIndex, ScriptLoca
         GetNumericIDFromDouble(formID, dtemp);
         if (formID)
             pRefObj->pForm = (TESForm*)TESForm::GetFormByNumericID(formID);
+#ifdef VIBLIVION_OBSE
+        else
+            // A cleared ref must stop resolving to its last item, including in IsFormValid loops.
+            pRefObj->pForm = nullptr;
+#endif
     }
     Script::pLastRefObject = pRefObj;
     Script::pLastScriptLocals = apScriptLocals;
