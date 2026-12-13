@@ -67,6 +67,7 @@ struct GpuImage
     VkImageView sampledView = VK_NULL_HANDLE;
     uint64_t lastUse = 0;  // serial of the last command buffer (main or upload) that used it
     uint64_t lastMainUse = 0;  // serial of the last main command buffer that used it
+    bool alphaOpaque = false;  // true when every subresource texel in storage is proven to hold alpha == 1.0f
 };
 
 struct GpuBuffer
@@ -856,7 +857,7 @@ public:
     {
         uint32_t colorMask;  // bit per render target
         bool depth, stencil;
-        VkClearColorValue color;
+        VkClearColorValue color[kMaxRenderTargets];
         VkClearDepthStencilValue ds;
     } m_kPendingClear = {};
     void EndRendering();
@@ -897,11 +898,15 @@ public:
     void W_SetGammaRamp(const D3DGAMMARAMP* pRamp, bool bIdentity);
     bool EnsureGammaPass();
     void DestroyGammaPass();
+    struct AlphaOnePipeline
+    {
+        VkFormat format;
+        VkPipeline pipeline;
+    };
     VkPipelineLayout m_hAlphaOnePipeLayout = VK_NULL_HANDLE;
-    VkPipeline m_hAlphaOnePipeline = VK_NULL_HANDLE;
-    VkFormat m_eAlphaOnePipeFormat = VK_FORMAT_UNDEFINED;
+    std::vector<AlphaOnePipeline> m_kAlphaOnePipelines;
     VkShaderModule m_hAlphaOneVS = VK_NULL_HANDLE, m_hAlphaOnePS = VK_NULL_HANDLE;
-    bool EnsureAlphaOnePass(VkFormat eFormat);
+    VkPipeline EnsureAlphaOnePass(VkFormat eFormat);
     void DestroyAlphaOnePass();
     void FillRectAlphaOne(VkCommandBuffer hCmd, VkSurfaceObj* pDst, const RECT& r);
     bool CreateSwapchain();

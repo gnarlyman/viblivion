@@ -70,7 +70,7 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     static bool GetUseBlurShader() { return bUseBlurShader.uValue.b; }
 #ifdef VIBLIVION
-    static bool GetBlurWithHDR() { return bBlurWithHDR.uValue.b; }
+    static void MigrateHdrBloomSetting();
 #endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
@@ -391,7 +391,7 @@ protected:
     // GLOBAL PC1.2.1 0x00B06D34 XB1.2.1 ? PC1.2 0x00B06D34 PC1.1 0x00AF0684 PC1.0 0x00AD95D4 XB1.0 ?. Name src: OR PDB
     static SettingT<INISettingCollection> bUseBlurShader;
 #ifdef VIBLIVION
-    static SettingT<INISettingCollection> bBlurWithHDR;
+    static SettingT<INISettingCollection> bHdrBloomMigrated;
 #endif
 public:
     // GLOBAL PC1.2.1 0x00B06F14 XB1.2.1 ? PC1.2 0x00B06F14 PC1.1 0x00AF0360 PC1.0 0x00AD92B8 XB1.0 ?. Name src: OR PDB

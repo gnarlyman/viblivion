@@ -35,7 +35,6 @@ static LONGLONG Now()
 #include "TESShared/TESGlobal.h"
 #include "TESShared/TESScriptCompiler.h"
 #include "TESShared/BSTimer.h"
-#include "TESShared/Renderer.h"
 #include "Oblivion/Interface/FaderManager.h"
 #include "BSHavok/bhkCharacterController.h"
 #ifdef VIBLIVION_OBSE
@@ -1255,8 +1254,7 @@ void FpsUnlock::HarnessTick()
                         fprintf(stderr, "stats: mark %s\n", acCmd + 5);
                     else if (!_strnicmp(acCmd, "Bloom ", 6))   // A/B tests: the blur shader on or off, mid-run
                     {
-                        BSShaderManager::bBlurShader =
-                            atoi(acCmd + 6) != 0 && (!BSShaderManager::bHDR || Renderer::GetBlurWithHDR());
+                        BSShaderManager::bBlurShader = atoi(acCmd + 6) != 0 && !BSShaderManager::bHDR;
                         fprintf(stderr, "stats: bloom %d\n", (int)BSShaderManager::bBlurShader);
                     }
                     else if (!_stricmp(acCmd, "OpenVideoMenu"))

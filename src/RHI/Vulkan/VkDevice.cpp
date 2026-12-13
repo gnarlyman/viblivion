@@ -1240,10 +1240,20 @@ void VulkanDevice::BeginRenderingIfNeeded()
             if (kClear.colorMask & (1u << i))
             {
                 a.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-                a.clearValue.color = kClear.color;
+                a.clearValue.color = kClear.color[i];
             }
             else if (img.layout == VK_IMAGE_LAYOUT_UNDEFINED)
-                a.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // never written: nothing to load
+            {
+                if (p->m_pStorage->fmt && p->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_ONE)
+                {
+                    a.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+                    a.clearValue.color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+                }
+                else
+                {
+                    a.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;  // never written: nothing to load
+                }
+            }
             Transition(hCmd, img, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
             img.lastUse = img.lastMainUse = m_uiSerial;
             a.imageView = p->AttachmentView();
@@ -1295,6 +1305,25 @@ void VulkanDevice::BeginRenderingIfNeeded()
     }
     if (w == ~0u)
         w = h = 1;
+    for (uint32_t i = 0; i < uiColorCount; i++)
+    {
+        VkSurfaceObj* p = m_apRT[i];
+        if (!p || !p->m_pStorage->hasImage)
+            continue;
+        GpuImage& img = p->m_pStorage->img;
+        const VkRenderingAttachmentInfo& a = akColor[i];
+        if (a.loadOp == VK_ATTACHMENT_LOAD_OP_DONT_CARE)
+        {
+            img.alphaOpaque = false;
+        }
+        else if (a.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR)
+        {
+            if (a.clearValue.color.float32[3] < 1.0f)
+                img.alphaOpaque = false;
+            else if (img.levels == 1 && img.layers == 1 && w == img.width && h == img.height)
+                img.alphaOpaque = true;
+        }
+    }
     VkRenderingInfo kInfo = {VK_STRUCTURE_TYPE_RENDERING_INFO};
     kInfo.renderArea = {{0, 0}, {w, h}};
     kInfo.layerCount = 1;
@@ -1463,7 +1492,7 @@ HRESULT VulkanDevice::W_Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D
             if (a.aspectMask & VK_IMAGE_ASPECT_COLOR_BIT)
             {
                 c.colorMask |= 1u << a.colorAttachment;
-                c.color = a.clearValue.color;
+                c.color[a.colorAttachment] = a.clearValue.color;
                 m_apRT[a.colorAttachment]->m_pStorage->img.lastMainUse = m_uiSerial;  // later uploads go after it
             }
             if (a.aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT)
@@ -1483,6 +1512,19 @@ HRESULT VulkanDevice::W_Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D
     }
     BeginRenderingIfNeeded();
     vkCmdClearAttachments(Frame().main, n, akAtt, (uint32_t)kRects.size(), kRects.data());
+    const bool bSingleOriginRect = kRects.size() == 1 && r0.offset.x == 0 && r0.offset.y == 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const VkClearAttachment& a = akAtt[i];
+        if (!(a.aspectMask & VK_IMAGE_ASPECT_COLOR_BIT))
+            continue;
+        GpuImage& img = m_apRT[a.colorAttachment]->m_pStorage->img;
+        if (a.clearValue.color.float32[3] < 1.0f)
+            img.alphaOpaque = false;
+        else if (bSingleOriginRect && img.levels == 1 && img.layers == 1 && r0.extent.width == img.width &&
+                 r0.extent.height == img.height)
+            img.alphaOpaque = true;
+    }
     return D3D_OK;
 }
 

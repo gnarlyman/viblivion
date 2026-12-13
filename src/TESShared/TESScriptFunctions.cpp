@@ -6202,6 +6202,11 @@ bool Script::RefreshINIFunction(SCRIPT_FUNCTION_ARGS)
         strcpy(piniPath, BSUtilities::pPersonalPath);
         strcat(piniPath, pAppININame);
         ((SettingCollection<Setting>*)(&SettingT<INISettingCollection>::stCollection))->ReadSettingsFromFile(piniPath);
+#ifdef VIBLIVION
+        Renderer::MigrateHdrBloomSetting();
+        BSShaderManager::bBlurShader =
+            Renderer::QDoImageSpaceEffects() && BSShaderManager::eShaderLevel >= 2 && Renderer::GetUseBlurShader();
+#endif
     }
     Interface::PrintLine("The in-game settings have been refreshed from the Oblivion.ini file.");
     return true;

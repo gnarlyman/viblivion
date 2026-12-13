@@ -850,7 +850,7 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     if (!pSaved)
     {
         UInt32 uiFinalWidth = pFinal->GetWidth();
-        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiFinalWidth, 4, uiLumFmt, 0);
+        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiFinalWidth, 0x24, uiLumFmt, 0);
         uiCurrentPass = 0xC;
         SetRenderedTexture(pFinal);
         HDR_RENDER(uiClear, pLum, 0);
@@ -859,7 +859,7 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     else
     {
         UInt32 uiPrevWidth = pSaved->GetWidth();
-        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiPrevWidth, 4, uiLumFmt, 0);
+        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiPrevWidth, 0x24, uiLumFmt, 0);
         uiCurrentPass = 0xB;
         SetRenderedTexture(g_spHDRLuminanceTexture);
         spSourceTexture = pFinal->GetTexture();

@@ -4426,6 +4426,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     NiTexturePalette::k_pGlobalPalette = spTexturePalette;
     g_kRegSettingCollection.ReadSettingsFromFile("Software\\Bethesda Softworks\\Oblivion");
     SettingT<INISettingCollection>::stCollection.ReadSettingsFromFile(acIniPath);
+#ifdef VIBLIVION
+    Renderer::MigrateHdrBloomSetting();
+#endif
     ReadBlendSettings();
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     FileFinder::CreateFileLoader();
@@ -6287,6 +6290,7 @@ void Main::SwapSwitchProfile(bool abDocked)
         if (kIni.Get(acName, pSetting) && pSetting)
             kIni.ReadSetting(*pSetting);
     }
+    Renderer::MigrateHdrBloomSetting();
     Main::ApplyVideoSettings(true);
 }
 #endif
@@ -6308,7 +6312,7 @@ void Main::ApplyVideoSettings(bool abFromIni)
     // Image space first: the device's multisampling depends on HDR.
     bool bImageSpace = Renderer::QDoImageSpaceEffects() && BSShaderManager::eShaderLevel >= 2;
     bool bHDR = Renderer::GetHighDynamicRange() && bImageSpace && Renderer::bFloatBlend;
-    bool bBlur = (!bHDR || Renderer::GetBlurWithHDR()) && bImageSpace && Renderer::GetUseBlurShader();
+    bool bBlur = bImageSpace && Renderer::GetUseBlurShader();   // bloom runs after the HDR tone map when both are on
     BSShaderManager::bBlurShader = bBlur;
     // Only a changed setting swaps the shaders: startup may have resolved HDR differently (unsupported, say).
     if (Renderer::GetHighDynamicRange() != s_bSnapHDRSetting)
