@@ -860,7 +860,6 @@ namespace
             // render frame by time and retain the rest for the next tick.
             const bool tick = bhkWorld::QSteps() != 0;
             const float step = bhkWorld::QFixedStep();
-            const float duration = (tick ? step : now) - consumed;
             const float span = (tick ? step : 0.0f) + now - phase;
             phase = now;
             // When a full tick would cover more than half the controller radius,
@@ -869,12 +868,18 @@ namespace
             const float radius = HK2NI(controller->GetRadius());
             const float limit = 0.5f * radius * md.fTime;
             const bool fast = radius > 0.0f && input.SqrLength() * step * step > limit * limit;
-            if ((!tick && !transition && !fast) || duration <= 0.0f)
+            // An immediate sample ends at the input time, even on a frame
+            // that crosses a tick. Stopping at the boundary in that case
+            // alternates short and long casts at non-integral render rates.
+            const bool immediate = fast || transition;
+            const float endPhase = immediate ? now : 0.0f;
+            const float duration = (tick ? step : 0.0f) + endPhase - consumed;
+            if ((!tick && !immediate) || duration <= 0.0f)
             {
                 pending += input;
                 return;
             }
-            const float carry = tick && span > now ? now / span : 0.0f;
+            const float carry = !immediate && span > now ? now / span : 0.0f;
             pending += input * (1.0f - carry);
             md.fTime = duration;
             md.Displacement = heading.Inverse() * pending;
@@ -883,7 +888,7 @@ namespace
             controller->GetPosition(position);
             velocity = (position - start) * (1.0f / duration);
             pending = input * carry;
-            consumed = tick ? 0.0f : now;
+            consumed = endPhase;
         }
     };
 
