@@ -823,7 +823,7 @@ namespace
     struct PlayerMotion
     {
         bhkCharacterController* owner;
-        NiPoint3 pending, position, velocity;
+        NiPoint3 pending, position, velocity, requestedVelocity;
         float consumed, phase;
         bool moving;
         UInt32 direction;
@@ -837,7 +837,7 @@ namespace
             {
                 owner = controller;
                 position = start;
-                pending = velocity = NiPoint3::ZERO;
+                pending = velocity = requestedVelocity = NiPoint3::ZERO;
                 consumed = phase = 0.0f;
                 moving = false;
                 direction = 0;
@@ -887,6 +887,7 @@ namespace
             controller->Move(md);
             controller->GetPosition(position);
             velocity = (position - start) * (1.0f / duration);
+            requestedVelocity = pending * (1.0f / duration);
             pending = input * carry;
             consumed = endPhase;
         }
@@ -934,7 +935,22 @@ NiPoint3 MobileObject::PlayerViewOffset()
     }
     // Extrapolate the last collision-resolved velocity for less than one tick.
     // The chase target and the displayed player must use the same offset.
-    return s_motion.velocity * (s_motion.phase - s_motion.consumed);
+    const float elapsed = s_motion.phase - s_motion.consumed;
+    NiPoint3 offset = s_motion.velocity * elapsed;
+    // The animation has already sampled the partial tick. Replaying the last
+    // tick's direction until the next solve creates a sawtooth while turning.
+    // Carry only the fraction of horizontal input accepted by the last solve.
+    // Keep gravity and any motion independent of player input on the resolved path.
+    const NiPoint3& request = s_motion.requestedVelocity;
+    const float length2 = request.x * request.x + request.y * request.y;
+    if (length2 > 0.0f && elapsed > 0.0f)
+    {
+        const float along = request.x * s_motion.velocity.x + request.y * s_motion.velocity.y;
+        const float accepted = along <= 0.0f ? 0.0f : (along >= length2 ? 1.0f : along / length2);
+        offset.x += accepted * (s_motion.pending.x - request.x * elapsed);
+        offset.y += accepted * (s_motion.pending.y - request.y * elapsed);
+    }
+    return offset;
 }
 #endif
 
