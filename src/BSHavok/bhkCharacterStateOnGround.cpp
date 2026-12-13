@@ -83,7 +83,11 @@ void bhkCharacterStateOnGround::Update(bhkCharacterController& arInput)
         const float fRefStep = 1.0f / 60.0f;
         const bool bMovingInput = (arInput.iFlags & 8) != 0;
         const bool bTrulySupported = arInput.m_supportedState == hkSurfaceInfo::SUPPORTED && !arInput.bAllSurfacesStopped;
-        if (bhkWorld::bFrameCorrections && !bMovingInput && !bTrulySupported && fGravStep > 0.0f && fRefStep > fGravStep)
+        // Ground steering replaces the normal velocity on each pass. Its
+        // contact bias is a velocity, so its magnitude must survive subdivision.
+        const bool contact = bhkWorld::iClockMode == bhkWorld::CLOCK_DIRECT && bTrulySupported;
+        if (bhkWorld::bFrameCorrections && (contact || (!bMovingInput && !bTrulySupported))
+            && fGravStep > 0.0f && fRefStep > fGravStep)
             fGravStep = fRefStep;
         gravity.mul4(fGravStep);
 #else

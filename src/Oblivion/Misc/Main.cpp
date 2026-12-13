@@ -2683,7 +2683,12 @@ void Main::OnIdle()
     const bool resampled = shared && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED;
     const bool hybrid = shared && bhkWorld::PerFramePlayer();
     const UInt32 ticks = shared ? bhkWorld::QSteps() : 1;
-    const bool splitPlayer = resampled && ticks > 1;
+    // Direct mode advances the actors by the measured frame time. When the
+    // world needs multiple steps, share the elapsed time evenly across them.
+    // Each pose comes from a completed controller move, even on a zero-tick frame.
+    const bool direct = shared && bhkWorld::iClockMode == bhkWorld::CLOCK_DIRECT;
+    const float actorSeconds = direct && ticks > 1 ? frameSeconds / ticks : frameSeconds;
+    const bool splitPlayer = (resampled || direct) && ticks > 1;
     const bool fixedPlayer = shared && !hybrid;
     if (bhkWorld::SharedClock())
     {
@@ -2710,13 +2715,13 @@ void Main::OnIdle()
         if (shared)
         {
             bhkWorld::SetClockStep(ticks != 0);
-            appTimer.fDelta = bhkWorld::QFixedStep();
+            appTimer.fDelta = direct ? actorSeconds : bhkWorld::QFixedStep();
             if (fixedPlayer || splitPlayer)
                 BeginPhysicsInput(pass == 0);
-            if (ticks)
+            if (ticks || direct)
                 tes->RunAnimations();
         }
-        if (ticks)
+        if (ticks || direct)
         {
 #endif
             iAiStage = 0;
@@ -2742,7 +2747,7 @@ void Main::OnIdle()
         {
             if (hybrid)
             {
-                appTimer.fDelta = frameSeconds;
+                appTimer.fDelta = actorSeconds;
                 if (resampled)
                 {
                     const float interval = MobileObject::BeginPlayerMotion(pass + 1 >= ticks);
@@ -2755,7 +2760,8 @@ void Main::OnIdle()
                     // Sample both animations with that pass's time interval.
                     if (Creature* mount = pPlayer->GetPlayerDrivenMount())
                         mount->UpdateAnimation();
-                    pPlayer->UpdateAnimation();
+                    if (!direct)
+                        pPlayer->UpdateAnimation();
                 }
             }
 #endif
@@ -2765,7 +2771,14 @@ void Main::OnIdle()
             else
             {
                 if (pPlayer->Get3D())
-                    pPlayer->Update(appTimer.fDelta);
+                {
+#ifdef VIBLIVION
+                    if (direct)
+                        pPlayer->UpdateFrame(appTimer.fDelta, true);
+                    else
+#endif
+                        pPlayer->Update(appTimer.fDelta);
+                }
                 TESObjectCELL* pcurrentcell = pPlayer->GetParentCell();
                 NiPoint3 point = pPlayer->GetData()->Location;
                 if (pcurrentcell && !pcurrentcell->GetInterior() && !pcurrentcell->IsPointInCellExterior(point))

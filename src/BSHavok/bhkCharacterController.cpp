@@ -1789,7 +1789,16 @@ void bhkCharacterController::characterInteractionCallback(hkCharacterProxy* apPr
         NiPoint3 mod;
         HK2NI(&mod, &kPush);
         pcc->AddPushDelta(kPush);
+#ifdef VIBLIVION
+        // Contact provides a velocity for one actor step. A fixed 10 ms
+        // duration leaks a weakened push into the next step above 100 Hz.
+        const float duration = bhkWorld::iClockMode == bhkWorld::CLOCK_DIRECT
+            && StepInfo.m_deltaTime > 0.0f && StepInfo.m_deltaTime < 0.01f
+            ? StepInfo.m_deltaTime : 0.01f;
+        pcc->SetVelocityModifier(mod, duration);
+#else
         pcc->SetVelocityModifier(mod, 0.01f);
+#endif
     }
     if (!pcc->QQuadruped())
         return;
@@ -2870,6 +2879,20 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 }
                 else
                     bOnGround = bsupported | (((uiFlags & 0x200) ? true : false));
+#ifdef VIBLIVION
+                if (bhkWorld::iClockMode == bhkWorld::CLOCK_DIRECT)
+                {
+                    // A nearby surface can be a support candidate before the
+                    // sweep actually reaches it. Do not brake a fall in midair.
+                    if (GetState() == HK_CHARACTER_IN_AIR && rVelocity(2) < 0.0f && !bsupported)
+                        bOnGround = false;
+                    // Consume a permitted jump before the ground solver can
+                    // accelerate a character who has already left the floor.
+                    if (bOnGround && GetState() == HK_CHARACTER_ON_GROUND
+                        && QWantState() == HK_CHARACTER_JUMPING && QCanJump())
+                        UpdateState();
+                }
+#endif
                 SetSupported(bOnGround);
                 HK_TIMER_BEGIN("update character state", HK_NULL);
                 GetCurrentState()->Update(*this);

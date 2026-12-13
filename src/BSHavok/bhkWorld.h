@@ -520,8 +520,9 @@ public:
     // and keeps the rest; fInterpAlpha = rest / step places each body between its last two states.
     static bool bFixedStepInterp;
     static bool bFrameCorrections;
-    enum ClockMode { CLOCK_LEGACY, CLOCK_RAW, CLOCK_UNIFIED, CLOCK_UNIFIED_RAW, CLOCK_HYBRID, CLOCK_RESAMPLED };
-    static bool PerFramePlayer() { return iClockMode == CLOCK_HYBRID || iClockMode == CLOCK_RESAMPLED; }
+    enum ClockMode { CLOCK_LEGACY, CLOCK_RAW, CLOCK_UNIFIED, CLOCK_UNIFIED_RAW, CLOCK_HYBRID, CLOCK_RESAMPLED, CLOCK_DIRECT };
+    static bool FrameCamera() { return iClockMode == CLOCK_RESAMPLED || iClockMode == CLOCK_DIRECT; }
+    static bool PerFramePlayer() { return iClockMode == CLOCK_HYBRID || FrameCamera(); }
     static UInt32 iClockMode;
     static bool SharedClock() { return iClockMode >= CLOCK_UNIFIED; }
     static void SetClockStep(bool advance);

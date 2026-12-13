@@ -1384,6 +1384,9 @@ public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00671620 XB1.2.1 0x8240E290 PC1.2 0x006710E0 PC1.1 0x0065BC50 PC1.0 0x0065BEA0 XB1.0 ?.
     virtual void Update(float afDelta);
+#ifdef VIBLIVION
+    void UpdateFrame(float afDelta, bool sampleAnimation);
+#endif
     // Helpers of Update. Names unknown.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x00667520 XB1.2.1 0x82425670 PC1.2 0x00666FD0 PC1.1 0x00650750 PC1.0 0x006509E0 XB1.0 ?.

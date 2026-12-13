@@ -83,10 +83,11 @@ Leave it at 0 for normal play. Invalid values select 0.
 | 3 (D) | 60 Hz | Shared 60 Hz | Off |
 | 4 (E) | Per frame | Shared 60 Hz | On |
 | 5 (F) | Per-frame input, timed controller updates | Shared 60 Hz | On |
+| 6 (G) | Per frame | Active actors per frame, world at 60 Hz | On |
 
 The switches cover air steering, jump integration, slope settling and continuous trap timing.
 Other fixes, including contact checks, camera tuning and 64-bit fixes, stay enabled.
-Modes 2 through 5 override `iUpdateType`, `fMaxTime` and `bPhysicsInterpolation` for the world schedule.
+Modes 2 through 6 override `iUpdateType`, `fMaxTime` and `bPhysicsInterpolation` for the world schedule.
 Each frame can run up to six ticks, with one tick of debt retained after a stall.
 Scripts, calendar, menu input and drawing still run on the frame schedule.
 
@@ -109,6 +110,14 @@ Between updates the camera continues briefly at the last collision-resolved velo
 This estimate is used only while drawing. It can overshoot on sharp turns or near a
 wall. Scripts and collision queries use the last position resolved by the controller.
 Compare against 4 for responsiveness and 2 or 3 for fixed-step motion.
+
+Mode 6 updates the player and other active characters before each frame is drawn.
+At 120 FPS a nearby runner can move on both frames of each 60 Hz world step.
+On slower frames the scheduled steps share the elapsed time. Loose objects and
+ragdolls keep the 60 Hz world schedule. Character positions come from completed
+movement and collision checks, without predicting a future pose or waiting for
+another frame. Short taps and pushing past another character can still cover
+different distances from the original game. Test with a separate save.
 
 ### Switch settings
 

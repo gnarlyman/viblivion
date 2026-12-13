@@ -15203,6 +15203,14 @@ void Actor::PickAnimations(float afMoveScale, float afTurnScale)
                     eanimGroup = (ANIM_GROUP_ENUM)0x29;
                     break;
                 case 2:
+#ifdef VIBLIVION
+                    // A direct takeoff goes through JUMPING during Move and
+                    // is already in the air at the next animation selection.
+                    if (bhkWorld::iClockMode == bhkWorld::CLOCK_DIRECT
+                        && pcharController->GetFlag(bhkCharacterController::JUMPING) && !GetHorse())
+                        eanimGroup = ANIM_GROUP_JUMP_LOOP;
+                    else
+#endif
                     if (!(*fJumpAnimDelay.GetFloatPtr() > pcharController->fFallTime) && !GetHorse())
                         eanimGroup = (ANIM_GROUP_ENUM)0x29;
                     else if (pseqLowerBody && pseqLowerBody->GetAnimGroup()->GetType() == ANIM_GROUP_JUMP_LOOP)

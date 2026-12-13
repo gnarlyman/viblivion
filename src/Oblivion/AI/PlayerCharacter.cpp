@@ -4959,6 +4959,21 @@ Creature* PlayerCharacter::GetPlayerDrivenMount()
 // FUNCTION PC1.2.1 0x00671620 XB1.2.1 0x8240E290 PC1.2 0x006710E0 PC1.1 0x0065BC50 PC1.0 0x0065BEA0 XB1.0 ?.
 void PlayerCharacter::Update(float afDelta)
 {
+#ifdef VIBLIVION
+    UpdateFrame(afDelta, false);
+}
+
+void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation)
+{
+    // Only the normal player-controlled path selects a gait before moving.
+    // Keep the earlier sample for forced actions, AI control and riding.
+    if (sampleAnimation && (pForceActivateRef || GetUnderAIControl() || IsDead(false) || GetHorse()
+        || GetSitSleepState() != SIT_SLEEP_NORMAL || GetAnimAction() != ANIM_ACTION_NONE))
+    {
+        UpdateAnimation();
+        sampleAnimation = false;
+    }
+#endif
     Controls* pControls = appMain->GetControls();
     NiNode* pWorldRoot = Main::spWorldRoot;
     fDropAngleMod = 0.0f;
@@ -5171,7 +5186,7 @@ void PlayerCharacter::Update(float afDelta)
         float rad = (float)0.017453292519943295;
 #ifdef VIBLIVION
         // Mouse counts already measure displacement. Only the stick is a rate.
-        if (bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED)
+        if (bhkWorld::FrameCamera())
         {
             vanityModePos.z += (imouseX / 60.0f + fStickRateX * afDelta) * rad * fVanityModeXMult.uValue.f;
             vanityModePos.x += (imouseY / 60.0f + fStickRateY * afDelta) * rad * fVanityModeYMult.uValue.f;
@@ -5272,6 +5287,10 @@ void PlayerCharacter::Update(float afDelta)
 #endif
         if (static_cast<HighProcess*>(pCurrentProcess)->FadeUpdate(this))
         {
+#ifdef VIBLIVION
+            if (sampleAnimation)
+                UpdateAnimation();
+#endif
             if (spGrabSpring)
                 DestroyMouseSpring();
             ForceBowHold();
@@ -5296,6 +5315,10 @@ void PlayerCharacter::Update(float afDelta)
             pPlayer->pCurrentProcess->SetRunOncePackage(0);
         if (bReadyToLevelUp && bInstantLevelUp.uValue.b)
         {
+#ifdef VIBLIVION
+            if (sampleAnimation)
+                UpdateAnimation();
+#endif
             LevelUpMenu::Create();
             return;
         }
@@ -5670,6 +5693,19 @@ void PlayerCharacter::Update(float afDelta)
             b3rdPerson = true;
             PickAnimations(fPCMoveScale, fPCTurnScale);
             b3rdPerson = bsave3rdPerson;
+#ifdef VIBLIVION
+            // Consume this input's authored displacement in this controller move.
+            if (sampleAnimation)
+            {
+                Animation* body = TESObjectREFR::GetAnimation();
+                if (p1stPersonAnimation && body)
+                {
+                    p1stPersonAnimation->SetMoveSpeed(body->GetMoveSpeed());
+                    p1stPersonAnimation->SetAttackSpeed(body->GetAttackSpeed());
+                }
+                UpdateAnimation();
+            }
+#endif
             if (bIsSleeping)
                 PlayerSleep();
             if (!TES::QCollisionDisableFlag() && !bDisablePlayerCollision.uValue.b)
@@ -5718,7 +5754,7 @@ void PlayerCharacter::Update(float afDelta)
                     {
                         bVanityMode = 1;
 #ifdef VIBLIVION
-                        if (b3rdPerson && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !bSnapChaseCamera)
+                        if (b3rdPerson && bhkWorld::FrameCamera() && !bSnapChaseCamera)
                         {
                             const NiMatrix3& view = Main::spWorldRoot->GetCameraRoot()->GetRotate();
                             const float x = view.GetEntry(0, 1), y = view.GetEntry(1, 1);
@@ -5748,7 +5784,7 @@ void PlayerCharacter::Update(float afDelta)
                 else if (bVanityMode)
                 {
 #ifdef VIBLIVION
-                    if (b3rdPerson && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !bAutoVanityMode)
+                    if (b3rdPerson && bhkWorld::FrameCamera() && !bAutoVanityMode)
                     {
                         // Return around the player on the shorter arc. A straight
                         // line from the opposite side would pass through the player.
@@ -5871,7 +5907,7 @@ void PlayerCharacter::Update(float afDelta)
         Actor::Update(afDelta);
 #ifdef VIBLIVION
         s_chaseTarget.sampling = b3rdPerson && !bVanityMode && !bUFOMode
-            && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !Interface::GetMenuMode();
+            && bhkWorld::FrameCamera() && !Interface::GetMenuMode();
         if (!s_chaseTarget.sampling)
             s_chaseTarget.valid = false;
 #endif
@@ -5901,6 +5937,10 @@ void PlayerCharacter::Update(float afDelta)
         }
         return;
     }
+#ifdef VIBLIVION
+    if (sampleAnimation)
+        UpdateAnimation();
+#endif
     if (fAiControlTimer > 10.0f)
     {
         if (bAiControlledFromPos && pCurrentProcess->GetSitSleepState() == SIT_SLEEP_IS_SITTING)
@@ -11049,7 +11089,7 @@ void PlayerCharacter::UpdateCamera(bool abForce)
             targetPos += MobileObject::PlayerViewOffset();
 #endif
 #ifdef VIBLIVION
-        const bool orbit = b3rdPerson && !bAutoVanityMode && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED;
+        const bool orbit = b3rdPerson && !bAutoVanityMode && bhkWorld::FrameCamera();
         if (!orbit || bSnapChaseCamera)
             s_orbit = OrbitHandoff();
         const float blend = s_orbit.remaining > 0.0f ?
