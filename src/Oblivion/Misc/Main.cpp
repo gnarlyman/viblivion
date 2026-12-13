@@ -2493,7 +2493,9 @@ void Main::OnIdle()
 #endif
     {
 #ifdef VIBLIVION
+#ifndef VIBLIVION_SDL
         FpsUnlock::LimitFrame();
+#endif
         appTimer.UpdateHiRes();
         if (bhkWorld::SharedClock() && (Interface::GetMenuMode() || pSaveLoadGame->GetLoading()))
             bhkWorld::ResetClock();
@@ -4980,6 +4982,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     for (;;)
     {
 #ifdef VIBLIVION_SDL
+        // Wait before collecting input so events arriving during the cap
+        // are included in this frame's single SDL pump.
+        FpsUnlock::LimitFrame();
         port::PumpEvents();
         if (appMain->bQuitGame)
             break;
