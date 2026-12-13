@@ -155,6 +155,23 @@ UInt32 bhkWorld::iSteps;
 float bhkWorld::fTimeRemainder;
 #ifdef VIBLIVION
 bool bhkWorld::bFixedStepInterp;
+bool bhkWorld::bFrameCorrections = true;
+UInt32 bhkWorld::iClockMode;
+static double s_clockRemainder;
+
+void bhkWorld::SetClockStep(bool advance)
+{
+    iSteps = advance ? 1 : 0;
+    fStepTime = QFixedStep();
+    fBSDeltaTime = fDeltaTime = advance ? fStepTime : 0.0f;
+}
+
+void bhkWorld::ResetClock()
+{
+    s_clockRemainder = 0.0;
+    fTimeRemainder = fInterpAlpha = 0.0f;
+    SetClockStep(false);
+}
 float bhkWorld::fInterpAlpha;
 #endif
 
@@ -2434,6 +2451,30 @@ UInt32 bhkWorld::iUpdateType;
 void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
 {
     bhkWorld::fBSDeltaTime = afDeltaTime;
+#ifdef VIBLIVION
+    if (SharedClock())
+    {
+        // Carry signed phase error. A millisecond-quantized timer can report 16, 17, 17 ms
+        // for three equal frames. Allow a tick up to one timer unit early, paying that
+        // time back on the next frame. Never round each input interval independently.
+        const double step = 1.0 / 60.0;
+        const double elapsed = afDeltaTime > 0.0f ? afDeltaTime : 0.0;
+        s_clockRemainder += elapsed;
+        iSteps = 0;
+        while (s_clockRemainder + 0.001 >= step && iSteps < 6)
+        {
+            ++iSteps;
+            s_clockRemainder -= step;
+        }
+        // Keep at most one tick of debt after a stall.
+        if (s_clockRemainder > step)
+            s_clockRemainder = step;
+        fInterpAlpha = s_clockRemainder > 0.0 ? (float)(s_clockRemainder / step) : 0.0f;
+        fStepTime = QFixedStep();
+        fDeltaTime = iSteps * fStepTime;
+        return;
+    }
+#endif
     bhkWorld::fDeltaTime = afDeltaTime + bhkWorld::fTimeRemainder;
     if (bhkWorld::fDeltaTime > 166.66667f)
         bhkWorld::fDeltaTime = 166.66667f;

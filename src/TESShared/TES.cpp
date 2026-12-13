@@ -4236,6 +4236,18 @@ void TES::UpdateCellAnimations(float afTime)
     g_processManager.PostProcessProjectiles();
 }
 
+#ifdef VIBLIVION
+// A frame between ticks still needs the scene graph to sample swept transforms.
+// The world has zero scheduled steps here. Do not advance sky, effects or projectiles.
+void TES::RefreshPhysicsNodes()
+{
+    if (pInteriorCell)
+        pInteriorCell->UpdateManagedNodes(fCellAppTime);
+    else
+        pGridCellA->UpdateManagedNodes(fCellAppTime);
+}
+#endif
+
 // Shows or hides a scene layer in every loaded cell (the current interior, the interior buffer and the exterior
 // buffer, or the loaded grid when abGrid is set) and records it in the hidden-layer mask; layer 3 is the water.
 // Name & args & locals src: OR PDB.

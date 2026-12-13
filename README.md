@@ -68,6 +68,34 @@ Most settings change in-game, in the Video and Controls menus. Oblivion.ini keys
   full speed after 0.4 seconds; a time of 0 turns it off
 - [Controls] iConsoleKey=41: the console's key as a DirectInput code (41 is the key left of 1)
 - [HAVOK] bPhysicsInterpolation=1: fixed-step physics drawn with interpolation, when iUpdateType=0
+- [HAVOK] iPhysicsClockMode=0 selects the experimental movement schedule described below.
+
+### Experimental movement schedules
+
+Set `iPhysicsClockMode` in the existing `[HAVOK]` section of a test profile and restart the game.
+Leave it at 0 for normal play. Invalid values select 0.
+
+| Mode | Local player | Other active actors and world | Frame corrections |
+|---|---|---|---|
+| 0 (A) | Per frame | Original schedule | On |
+| 1 (B) | Per frame | Original schedule | Off |
+| 2 (C) | 60 Hz | Shared 60 Hz | On |
+| 3 (D) | 60 Hz | Shared 60 Hz | Off |
+| 4 (E) | Per frame | Shared 60 Hz | On |
+
+The switches cover air steering, jump integration, slope settling and continuous trap timing.
+Other fixes, including contact checks, camera tuning and 64-bit fixes, stay enabled.
+Modes 2 through 4 override `iUpdateType`, `fMaxTime` and `bPhysicsInterpolation` for the world schedule.
+Each frame can run up to six ticks, with one tick of debt retained after a stall.
+Scripts, calendar, menu input and drawing still run on the frame schedule.
+
+Modes 2 and 3 buffer button transitions and smooth the camera between completed positions.
+First-person mouse look previews pending motion between ticks. Movement can appear a tick
+later, and repeated presses of the same button within a tick can merge. Mode 4 runs the
+local player once per frame, so the player can move between world updates. These modes are
+experimental. Use separate test saves.
+
+### Switch settings
 
 On Switch, bNativeResolution is 0 and bAdaptiveResolution 1, plus:
 

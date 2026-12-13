@@ -38,4 +38,11 @@ inline DEVICE& operator--(DEVICE& aeDevice)
 
 extern const char* userActionKeys[0x1D];
 
+#ifdef VIBLIVION
+// Capture after Poll, then bracket each simulation tick that reads Controls.
+void CapturePhysicsInput(bool enabled);
+void BeginPhysicsInput(bool firstTick);
+void EndPhysicsInput();
+#endif
+
 #endif

@@ -460,10 +460,135 @@ extern UInt8 g_aucKeyMapItalian[0x100];
 // GLOBAL PC1.2.1 0x00B02A98 XB1.2.1 ? PC1.2 0x00B02A98 PC1.1 0x00AC4938 PC1.0 0x00AAF3B8 XB1.0 ?. Name src: inferred
 extern UInt8 g_aucKeyMapItalianShift[0x100];
 
+#ifdef VIBLIVION
+namespace
+{
+    struct PhysicsInputEdges
+    {
+        UInt8 keyboard[256];
+        UInt8 mouseButtons[10];
+        UInt8 joystickButtons[8][32];
+        UInt8 joystickHat[8][HAT_POSITION_COUNT - HAT_UP];
+        SInt32 mouseAxes[3];
+    };
+
+    PhysicsInputEdges s_physicsInputEdges;
+    bool s_physicsInputActive;
+    bool s_physicsInputFirst;
+    HAT_POSITION s_physicsInputPreviousHat[8];
+    bool s_physicsInputPreviousHatValid;
+
+    UInt8 InputEdges(bool pressed, bool released)
+    {
+        return (pressed ? 1 << TF_PRESSED : 0) | (released ? 1 << TF_RELEASED : 0);
+    }
+
+    bool PhysicsButtonEdge(UInt8 pending, SInt32 toggleFlags)
+    {
+        if (!s_physicsInputFirst)
+            return false;
+        if (toggleFlags == TF_CHANGED)
+            return (pending & ((1 << TF_PRESSED) | (1 << TF_RELEASED))) != 0;
+        return (pending & (1 << toggleFlags)) != 0;
+    }
+
+    // Auto-move and analog movement temporarily mark buttons held during a gameplay tick.
+    struct ForcedInput
+    {
+        UInt8* buttons[14];
+        UInt8 previousButtons[14];
+        SInt32 buttonCount;
+        UInt32* hat;
+        UInt32 previousHat;
+    };
+
+    ForcedInput s_forcedInput;
+
+    void RememberForcedButton(UInt8& button)
+    {
+        if (!s_physicsInputActive || (button & 0x80) || s_forcedInput.buttonCount == 14)
+            return;
+        const SInt32 index = s_forcedInput.buttonCount++;
+        s_forcedInput.buttons[index] = &button;
+        s_forcedInput.previousButtons[index] = button;
+    }
+}
+
+void CapturePhysicsInput(bool enabled)
+{
+    Controls* controls = appMain->GetControls();
+    if (!enabled || !controls)
+    {
+        s_physicsInputEdges = {};
+        s_physicsInputPreviousHatValid = false;
+        return;
+    }
+
+    // Keep presses and releases independently when several render frames precede the next tick.
+    for (SInt32 key = 0; key < 256; ++key)
+        s_physicsInputEdges.keyboard[key] |= InputEdges(controls->GetKeyboardButton(key, TF_PRESSED),
+            controls->GetKeyboardButton(key, TF_RELEASED));
+    for (SInt32 button = 0; button < 8; ++button)
+    {
+        s_physicsInputEdges.mouseButtons[button] |= InputEdges(controls->GetMouseButton(button, TF_PRESSED),
+            controls->GetMouseButton(button, TF_RELEASED));
+        if (controls->GetMouseButton(button, TF_DOUBLE_CLICKED))
+            s_physicsInputEdges.mouseButtons[button] |= 1 << TF_DOUBLE_CLICKED;
+    }
+    for (SInt32 wheel = 8; wheel < 10; ++wheel)
+        if (controls->GetMouseButton(wheel, TF_PRESSED))
+            s_physicsInputEdges.mouseButtons[wheel] = 1 << TF_PRESSED;
+    for (SInt32 axis = 0; axis < 3; ++axis)
+        s_physicsInputEdges.mouseAxes[axis] += controls->GetMouseAxis(axis + 1);
+    for (SInt32 joystick = 0; joystick < 8; ++joystick)
+    {
+        const bool connected = joystick < controls->GetJoystickCount();
+        const HAT_POSITION hat = connected ? controls->GetJoystickHat(joystick, 0) : HAT_NONE;
+        const HAT_POSITION previousHat = s_physicsInputPreviousHat[joystick];
+        s_physicsInputPreviousHat[joystick] = hat;
+        if (s_physicsInputPreviousHatValid && hat != previousHat)
+        {
+            if (hat >= HAT_UP && hat < HAT_POSITION_COUNT)
+                s_physicsInputEdges.joystickHat[joystick][hat - HAT_UP] |= 1 << TF_PRESSED;
+            if (previousHat >= HAT_UP && previousHat < HAT_POSITION_COUNT)
+                s_physicsInputEdges.joystickHat[joystick][previousHat - HAT_UP] |= 1 << TF_RELEASED;
+        }
+        if (connected)
+            for (SInt32 button = 0; button < 32; ++button)
+                s_physicsInputEdges.joystickButtons[joystick][button] |= InputEdges(
+                    controls->GetJoystickButton(joystick, button, TF_PRESSED), controls->GetJoystickButton(joystick, button, TF_RELEASED));
+    }
+    s_physicsInputPreviousHatValid = true;
+}
+
+void BeginPhysicsInput(bool firstTick)
+{
+    s_physicsInputActive = true;
+    s_physicsInputFirst = firstTick;
+}
+
+void EndPhysicsInput()
+{
+    for (SInt32 index = 0; index < s_forcedInput.buttonCount; ++index)
+        *s_forcedInput.buttons[index] = s_forcedInput.previousButtons[index];
+    if (s_forcedInput.hat)
+        *s_forcedInput.hat = s_forcedInput.previousHat;
+    s_forcedInput = {};
+    if (s_physicsInputFirst)
+        s_physicsInputEdges = {};
+    s_physicsInputFirst = false;
+    s_physicsInputActive = false;
+}
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00403190 XB1.2.1 ? PC1.2 0x004031A0 PC1.1 0x00403200 PC1.0 0x00403160 XB1.0 ?.
 SInt32 Controls::GetMouseAxis(SInt32 axisFlag)
 {
+#ifdef VIBLIVION
+    if (s_physicsInputActive && axisFlag >= 1 && axisFlag <= 3)
+        return s_physicsInputFirst ? s_physicsInputEdges.mouseAxes[axisFlag - 1] : 0;
+#endif
     switch (axisFlag)
     {
     case 1:
@@ -493,16 +618,29 @@ void Controls::ForceUserAction(USERACTIONS aeAction)
     switch (iDevice)
     {
     case 0:
-        keyboardState[0][cControlMap[iDevice][aeAction]] |= 0x80;
+#ifdef VIBLIVION
+        RememberForcedButton(reinterpret_cast<UInt8&>(keyboardState[0][*pBinding]));
+#endif
+        keyboardState[0][*pBinding] |= 0x80;
         break;
     case 1:
-        mouseState[0].rgbButtons[cControlMap[iDevice][aeAction]] |= 0x80;
+#ifdef VIBLIVION
+        if (s_physicsInputActive && *pBinding >= 8)
+            break;
+        RememberForcedButton(mouseState[0].rgbButtons[*pBinding]);
+#endif
+        mouseState[0].rgbButtons[*pBinding] |= 0x80;
         break;
     case 0xFF:
         break;
     default:
         if (*pBinding < 0x20)
-            joystickState[0][0].rgbButtons[cControlMap[iDevice][aeAction]] |= 0x80;
+        {
+#ifdef VIBLIVION
+            RememberForcedButton(joystickState[0][0].rgbButtons[*pBinding]);
+#endif
+            joystickState[0][0].rgbButtons[*pBinding] |= 0x80;
+        }
         else
         {
             SInt32 hatValue = (cControlMap[iDevice][aeAction] - 0x20) * 4500;
@@ -515,6 +653,13 @@ void Controls::ForceUserAction(USERACTIONS aeAction)
                 else if (iAbs == 27000)
                     hatValue = 31500;
             }
+#ifdef VIBLIVION
+            if (s_physicsInputActive && !s_forcedInput.hat)
+            {
+                s_forcedInput.hat = &joystickState[0][0].rgdwPOV[0];
+                s_forcedInput.previousHat = *s_forcedInput.hat;
+            }
+#endif
             joystickState[0][0].rgdwPOV[0] = hatValue;
         }
         break;
@@ -975,6 +1120,15 @@ SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 // FUNCTION PC1.2.1 0x004031E0 XB1.2.1 ? PC1.2 0x004031F0 PC1.1 0x00403240 PC1.0 0x004031A0 XB1.0 ?.
 SInt32 Controls::GetMouseButton(SInt32 buttonNumber, SInt32 toggleFlags)
 {
+#ifdef VIBLIVION
+    if (s_physicsInputActive && buttonNumber >= 0 && buttonNumber < 10)
+    {
+        if (buttonNumber >= 8)
+            return PhysicsButtonEdge(s_physicsInputEdges.mouseButtons[buttonNumber], TF_PRESSED);
+        if (toggleFlags >= TF_PRESSED && toggleFlags <= TF_DOUBLE_CLICKED)
+            return PhysicsButtonEdge(s_physicsInputEdges.mouseButtons[buttonNumber], toggleFlags);
+    }
+#endif
     SInt32 returnFlag = 0;
     if (buttonNumber != 8 && buttonNumber != 9)
     {
@@ -1052,6 +1206,11 @@ SInt32 Controls::GetMappedActionPerformed(DEVICE aeDevice, UInt8 key, TOGGLE_FLA
     UInt8 ucKey = (UInt8)key;
     if (ucKey < 0x20)
         return GetJoystickButton(iJoystick, ucKey, aeToggleFlags);
+#ifdef VIBLIVION
+    if (s_physicsInputActive && iJoystick >= 0 && iJoystick < 8 && ucKey >= HAT_UP && ucKey < HAT_POSITION_COUNT
+        && aeToggleFlags >= TF_PRESSED && aeToggleFlags <= TF_CHANGED)
+        return PhysicsButtonEdge(s_physicsInputEdges.joystickHat[iJoystick][ucKey - HAT_UP], aeToggleFlags);
+#endif
     return GetJoystickHat(iJoystick, 0) == ucKey;
 }
 
@@ -1059,6 +1218,10 @@ SInt32 Controls::GetMappedActionPerformed(DEVICE aeDevice, UInt8 key, TOGGLE_FLA
 // FUNCTION PC1.2.1 0x004032D0 XB1.2.1 ? PC1.2 0x004032E0 PC1.1 0x00403350 PC1.0 0x004032B0 XB1.0 ?.
 SInt32 Controls::GetKeyboardButton(SInt32 buttonNumber, SInt32 toggleFlags)
 {
+#ifdef VIBLIVION
+    if (s_physicsInputActive && buttonNumber >= 0 && buttonNumber < 256 && toggleFlags >= TF_PRESSED && toggleFlags <= TF_CHANGED)
+        return PhysicsButtonEdge(s_physicsInputEdges.keyboard[buttonNumber], toggleFlags);
+#endif
     SInt32 returnFlag = 0;
     switch (toggleFlags)
     {
@@ -1444,6 +1607,10 @@ SInt32 Controls::GetMouseButtonCount()
 // FUNCTION PC1.2.1 0x00403160 XB1.2.1 - PC1.2 0x00403170 PC1.1 0x00403080 PC1.0 0x00402FE0 XB1.0 -.
 void Controls::ClearKeystrokes()
 {
+#ifdef VIBLIVION
+    s_physicsInputEdges = {};
+    s_physicsInputPreviousHatValid = false;
+#endif
 #ifdef VIBLIVION_SDL
     port::InputClearKeys();
 #else
@@ -1860,6 +2027,11 @@ SInt32 Controls::GetJoystickAxis(SInt32 joystickNumber, SInt32 axisFlag)
 // FUNCTION PC1.2.1 0x00402FC0 XB1.2.1 ? PC1.2 0x00402FD0 PC1.1 0x00402F70 PC1.0 0x00402ED0 XB1.0 ?.
 SInt32 Controls::GetJoystickButton(SInt32 joystickNumber, SInt32 buttonNumber, SInt32 toggleFlags)
 {
+#ifdef VIBLIVION
+    if (s_physicsInputActive && joystickNumber >= 0 && joystickNumber < 8 && buttonNumber >= 0 && buttonNumber < 32
+        && toggleFlags >= TF_PRESSED && toggleFlags <= TF_CHANGED)
+        return PhysicsButtonEdge(s_physicsInputEdges.joystickButtons[joystickNumber][buttonNumber], toggleFlags);
+#endif
     BYTE* newState = joystickState[joystickNumber][0].rgbButtons;
     BYTE* oldState = joystickState[joystickNumber][1].rgbButtons;
     SInt32 returnFlag = 0;

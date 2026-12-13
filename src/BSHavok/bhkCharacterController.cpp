@@ -2881,7 +2881,8 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 float fPreAirVelZ = 0.0f;
                 float fPostAirRestoreZ = 0.0f;
                 const float fRefAirStep = 1.0f / 60.0f;
-                if (GetState() == HK_CHARACTER_IN_AIR && rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-6f)
+                if (bhkWorld::bFrameCorrections && GetState() == HK_CHARACTER_IN_AIR
+                    && rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-6f)
                 {
                     GethkWorld()->markForRead();
                     const float fGravZ = GethkWorld()->getGravity()(2);

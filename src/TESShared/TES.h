@@ -580,6 +580,9 @@ public:
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004424D0 XB1.2.1 0x8215D508 PC1.2 0x00442770 PC1.1 0x0043C370 PC1.0 0x0043C390 XB1.0 ?.
     void UpdateCellAnimations(float afValue);
+#ifdef VIBLIVION
+    void RefreshPhysicsNodes();
+#endif
     // Creates the interior water when it is missing.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.

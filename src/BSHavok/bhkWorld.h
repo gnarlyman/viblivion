@@ -519,8 +519,14 @@ public:
     // Fixed-step physics (iUpdateType 0 and bPhysicsInterpolation): SetDeltaTime takes whole fMaxStepTime steps
     // and keeps the rest; fInterpAlpha = rest / step places each body between its last two states.
     static bool bFixedStepInterp;
+    static bool bFrameCorrections;
+    enum ClockMode { CLOCK_LEGACY, CLOCK_RAW, CLOCK_UNIFIED, CLOCK_UNIFIED_RAW, CLOCK_HYBRID };
+    static UInt32 iClockMode;
+    static bool SharedClock() { return iClockMode >= CLOCK_UNIFIED; }
+    static void SetClockStep(bool advance);
+    static void ResetClock();
     static float fInterpAlpha;
-    static float QFixedStep() { return fMaxStepTime; }
+    static float QFixedStep() { return SharedClock() ? 1.0f / 60.0f : fMaxStepTime; }
     static UInt32 QUpdateType() { return iUpdateType; }
     static UInt32 QSteps() { return iSteps; }
 #endif

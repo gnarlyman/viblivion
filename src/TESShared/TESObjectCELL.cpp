@@ -524,6 +524,12 @@ void TESObjectCELL::RunAnimations()
         {
             TESObjectREFR* pobj = plist->m_item;
             plist = plist->m_pkNext;
+#ifdef VIBLIVION
+            // Hybrid updates the local player's animation alongside the frame-rate player pass.
+            if (pobj && pobj == pPlayer && bhkWorld::iClockMode == bhkWorld::CLOCK_HYBRID
+                && !pSaveLoadGame->GetLoading() && !Interface::GetMenuMode() && pPlayer->Get3D())
+                continue;
+#endif
             if (pobj)
             {
 #if OBLIVION_VERSION < OBLIVION_1_2_0214

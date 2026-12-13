@@ -60,6 +60,8 @@ namespace ScreenShot { void TakeScreenShot(const char* apFilename); }
 #include "Port/Platform.h"
 
 SettingT<INISettingCollection> bPhysicsInterpolation("bPhysicsInterpolation:HAVOK", true);
+// Experimental player/world schedules. 0 leaves the existing clock and corrections intact.
+SettingT<INISettingCollection> iPhysicsClockMode("iPhysicsClockMode:HAVOK", 0);
 SettingT<INISettingCollection> bFPSLog("bFPSLog:General", false);
 SettingT<INISettingCollection> iRefreshRateSetting("iRefreshRate:Display", 0);
 SettingT<INISettingCollection> sHarnessLoadSave("sHarnessLoadSave:General", "");
@@ -120,7 +122,12 @@ void FpsUnlock::Init()
 
 void FpsUnlock::ApplyPhysicsSettings()
 {
-    bhkWorld::bFixedStepInterp = bhkWorld::QUpdateType() == 0 && bPhysicsInterpolation.uValue.b;
+    const UInt32 mode = iPhysicsClockMode.uValue.u;
+    bhkWorld::iClockMode = mode <= bhkWorld::CLOCK_HYBRID ? mode : 0;
+    bhkWorld::bFrameCorrections = bhkWorld::iClockMode != bhkWorld::CLOCK_RAW
+        && bhkWorld::iClockMode != bhkWorld::CLOCK_UNIFIED_RAW;
+    bhkWorld::bFixedStepInterp = bhkWorld::SharedClock()
+        || (bhkWorld::QUpdateType() == 0 && bPhysicsInterpolation.uValue.b);
 }
 
 UInt32 FpsUnlock::QRefreshRate(UInt32 auiWidth, UInt32 auiHeight)
