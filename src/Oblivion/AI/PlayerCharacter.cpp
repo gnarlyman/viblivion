@@ -10912,6 +10912,12 @@ void PlayerCharacter::UpdateCamera(bool abForce)
     else
     {
         NiPoint3 targetPos = Character::Get3D()->GetWorldTranslate();
+#ifdef VIBLIVION
+        // Chase and aim at the same pose DrawWorld will show. Adding the
+        // offset after the chase makes the camera reverse on alternate frames.
+        if (bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !Interface::GetMenuMode())
+            targetPos += MobileObject::PlayerViewOffset();
+#endif
         if (bVanityMode)
         {
             float fPitch;

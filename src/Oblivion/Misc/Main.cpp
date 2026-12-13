@@ -2362,6 +2362,70 @@ namespace
     };
 
     ClockView s_clockView;
+
+    void WaitForSceneUpdate()
+    {
+        if (NiParallelUpdateTaskManager* manager = NiParallelUpdateTaskManager::Get())
+        {
+            if (manager->IsActive())
+                NiParallelUpdateTaskManager::EndUpdate_AddSignalRenderSemaTask();
+            NiParallelUpdateTaskManager::WaitRenderSema(3);
+        }
+    }
+
+    // Move only the cached pose used for drawing. A normal scene update also
+    // updates collision objects. Skinned geometry reads each bone in world
+    // space, so moving the root alone would leave the skin behind.
+    struct PlayerDrawPose
+    {
+        struct Saved
+        {
+            NiPointer<NiAVObject> object;
+            NiPoint3 position;
+            NiBound bound;
+        };
+        std::vector<Saved> saved;
+
+        void Translate(NiAVObject* object, const NiPoint3& delta)
+        {
+            const NiPoint3 position = object->GetWorldTranslate();
+            NiBound bound = object->GetWorldBound();
+            saved.push_back({object, position, bound});
+            object->SetWorldTranslate(position + delta);
+            bound.SetCenter(bound.GetCenter() + delta);
+            object->SetWorldBound(bound);
+            if (NiNode* node = NiDynamicCast(NiNode, object))
+            {
+                for (UInt32 i = 0; i < node->GetArrayCount(); ++i)
+                    if (NiAVObject* child = node->GetAt(i))
+                        Translate(child, delta);
+            }
+        }
+
+        void Present(NiAVObject* rig, const NiPoint3& delta)
+        {
+            Translate(rig, delta);
+            // Expand the containing bounds conservatively for culling.
+            const float margin = delta.Length();
+            for (NiNode* parent = rig->GetParent(); parent; parent = parent->GetParent())
+            {
+                NiBound bound = parent->GetWorldBound();
+                saved.push_back({parent, parent->GetWorldTranslate(), bound});
+                bound.SetRadius(bound.GetRadius() + margin);
+                parent->SetWorldBound(bound);
+            }
+        }
+
+        void Restore()
+        {
+            for (const Saved& entry : saved)
+            {
+                entry.object->SetWorldTranslate(entry.position);
+                entry.object->SetWorldBound(entry.bound);
+            }
+            saved.clear();
+        }
+    };
 }
 #endif
 
@@ -3200,6 +3264,23 @@ class ShadowSceneNode;
 // FUNCTION PC1.2.1 0x0040C830 XB1.2.1 0x821184B8 PC1.2 0x0040C800 PC1.1 0x004077A0 PC1.0 0x004078D0 XB1.0 ?.
 void Main::DrawWorld(BSRenderedTexture* apDestination)
 {
+#ifdef VIBLIVION
+    PlayerDrawPose* pose = nullptr;
+    if (!apDestination && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED
+        && (pPlayer->Is3rdPerson() || GetVanityMode()) && !Interface::GetMenuMode())
+    {
+        const NiPoint3 delta = MobileObject::PlayerViewOffset();
+        NiAVObject* rig = pPlayer->Get3D(false);
+        if (rig && delta.SqrLength() > 0.0f)
+        {
+            // Acquire the scene before the first pass that can draw the body.
+            WaitForSceneUpdate();
+            static PlayerDrawPose scratch;
+            pose = &scratch;
+            pose->Present(rig, delta);
+        }
+    }
+#endif
     // Refraction and reflection of the water the camera sees.
     TESObjectCELL* pInterior = tes->GetInterior();
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 addition
@@ -3223,12 +3304,17 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         pWaterSystem->UpdateWaterSystem(Main::WorldRootCamera(), pShadowScene);
         pShadowScene->bDisableLightUpdate = ucSaved;
     }
+#ifdef VIBLIVION
+    if (!pose)
+        WaitForSceneUpdate();
+#else
     if (NiParallelUpdateTaskManager::ms_pkManager)
     {
         if (NiParallelUpdateTaskManager::ms_pkManager->IsActive())
             NiParallelUpdateTaskManager::EndUpdate_AddSignalRenderSemaTask();
         NiParallelUpdateTaskManager::WaitRenderSema(3);
     }
+#endif
     if (rhi::g_pActiveDevice)
     {
         rhi::g_pActiveDevice->EndEvent();
@@ -3434,6 +3520,10 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         rhi::g_pActiveDevice->EndEvent();
     if (pTarget)
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pTarget);
+#ifdef VIBLIVION
+    if (pose)
+        pose->Restore();
+#endif
     if (NiParallelUpdateTaskManager::ms_pkManager)
         NiParallelUpdateTaskManager::ms_pkManager->m_kRenderSema.Signal();
 
@@ -3531,7 +3621,9 @@ void Main::Swap()
                 pGridCells->RecreateCanopyShadowMaskTexture();
         }
 #ifdef VIBLIVION
-        if ((s_clockView.valid || bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED) && !Interface::GetMenuMode())
+        const bool firstPerson = !pPlayer->Is3rdPerson() && !GetVanityMode();
+        if ((s_clockView.valid || (firstPerson && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED))
+            && !Interface::GetMenuMode())
         {
             NiNode* root = Main::spWorldRoot->GetCameraRoot();
             const NiTransform saved = root->m_kLocal;

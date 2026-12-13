@@ -923,7 +923,8 @@ void MobileObject::EndPlayerMotion()
 
 NiPoint3 MobileObject::PlayerViewOffset()
 {
-    if (!s_motion.owner)
+    // A camera refresh during the player update must not cancel an in-flight sample.
+    if (s_sampling || !s_motion.owner)
         return NiPoint3::ZERO;
     if (!pPlayer || pPlayer->GetCharController() != s_motion.owner
         || (pPlayer->GetData()->Location - s_motion.position).SqrLength() > 0.01f)
@@ -932,7 +933,7 @@ NiPoint3 MobileObject::PlayerViewOffset()
         return NiPoint3::ZERO;
     }
     // Extrapolate the last collision-resolved velocity for less than one tick.
-    // This translation is applied only to the camera during DrawWorld.
+    // The chase target and the displayed player must use the same offset.
     return s_motion.velocity * (s_motion.phase - s_motion.consumed);
 }
 #endif
