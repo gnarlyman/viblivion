@@ -3266,11 +3266,13 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
 {
 #ifdef VIBLIVION
     PlayerDrawPose* pose = nullptr;
-    if (!apDestination && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED
-        && (pPlayer->Is3rdPerson() || GetVanityMode()) && !Interface::GetMenuMode())
+    NiNode* firstPersonCamera = nullptr;
+    NiPoint3 savedCameraPosition;
+    if (!apDestination && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !Interface::GetMenuMode())
     {
+        const bool firstPerson = !pPlayer->Is3rdPerson() && !GetVanityMode();
         const NiPoint3 delta = MobileObject::PlayerViewOffset();
-        NiAVObject* rig = pPlayer->Get3D(false);
+        NiAVObject* rig = pPlayer->Get3D(firstPerson);
         if (rig && delta.SqrLength() > 0.0f)
         {
             // Acquire the scene before the first pass that can draw the body.
@@ -3278,6 +3280,15 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
             static PlayerDrawPose scratch;
             pose = &scratch;
             pose->Present(rig, delta);
+            // The hands are drawn separately from the camera. Move both by
+            // the same amount. The chase camera already follows the shifted target.
+            if (firstPerson)
+            {
+                firstPersonCamera = Main::spWorldRoot->GetCameraRoot();
+                savedCameraPosition = firstPersonCamera->GetTranslate();
+                firstPersonCamera->SetTranslate(savedCameraPosition + delta);
+                firstPersonCamera->Update(0.0f, false);
+            }
         }
     }
 #endif
@@ -3521,6 +3532,11 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
     if (pTarget)
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pTarget);
 #ifdef VIBLIVION
+    if (firstPersonCamera)
+    {
+        firstPersonCamera->SetTranslate(savedCameraPosition);
+        firstPersonCamera->Update(0.0f, false);
+    }
     if (pose)
         pose->Restore();
 #endif
@@ -3621,19 +3637,11 @@ void Main::Swap()
                 pGridCells->RecreateCanopyShadowMaskTexture();
         }
 #ifdef VIBLIVION
-        const bool firstPerson = !pPlayer->Is3rdPerson() && !GetVanityMode();
-        if ((s_clockView.valid || (firstPerson && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED))
-            && !Interface::GetMenuMode())
+        if (s_clockView.valid && !Interface::GetMenuMode())
         {
             NiNode* root = Main::spWorldRoot->GetCameraRoot();
             const NiTransform saved = root->m_kLocal;
-            if (s_clockView.valid)
-                s_clockView.Present(root);
-            else
-            {
-                root->SetTranslate(root->GetTranslate() + MobileObject::PlayerViewOffset());
-                root->Update(0.0f, false);
-            }
+            s_clockView.Present(root);
             DrawWorld(0);
             root->m_kLocal = saved;
             root->Update(0.0f, false);
