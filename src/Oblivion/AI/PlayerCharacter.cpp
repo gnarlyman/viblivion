@@ -2972,10 +2972,51 @@ bool PlayerCharacter::GetisInJail()
     return (SInt32)idaysinprison > 0 ? true : false;
 }
 
+#ifdef VIBLIVION
+// Only the ordinary player update advances the chase target. Menus, camera
+// switches and screenshots can refresh the camera without advancing time.
+struct ChaseTarget
+{
+    NiPoint3 previous;
+    UInt32 frame;
+    bool valid, sampling;
+
+    bool Advance(const NiPoint3& target, float dt, float rate, UInt32 currentFrame)
+    {
+        const double gain60 = rate / 60.0;
+        if (!sampling || !(dt > 0.0f && gain60 > 0.0 && gain60 < 1.0))
+        {
+            valid = false;
+            return false;
+        }
+        const bool continuous = valid && currentFrame - frame <= 1;
+        const NiPoint3 motion = continuous ? target - previous : NiPoint3::ZERO;
+        previous = target;
+        frame = currentFrame;
+        valid = true;
+        if (!continuous || dt == 1.0f / 60.0f)
+            return false;
+
+        // Integrate a linearly moving target over this interval. Holding the
+        // final target for the entire interval gives longer frames extra turn.
+        // At 60 Hz, gain = gain60 and the motion coefficient is zero. The
+        // steady tracking lag stays (1 - gain60) / rate seconds at any rate.
+        const double gain = -expm1(log1p(-gain60) * (60.0 * dt));
+        const double tracking = 1.0 - gain - gain * (1.0 - gain60) / (rate * double(dt));
+        chaseCameraPos += (target - chaseCameraPos) * float(gain) + motion * float(tracking);
+        return true;
+    }
+};
+static ChaseTarget s_chaseTarget;
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00665340 XB1.2.1 0x8241E350 PC1.2 0x00664DF0 PC1.1 0x00651B40 PC1.0 0x00651DD0 XB1.0 ?.
 void PlayerCharacter::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags)
 {
+#ifdef VIBLIVION
+    s_chaseTarget.valid = false;
+#endif
     {
         LOAD_BLOCK_BEGIN(OBLIVION_SRC_LINE(0x2525, 0x24D1, 0x24C3), ".\\AI\\PlayerCharacter.cpp");
         if (pSaveLoadGame->GetCurrentVersion() < 0x3B)
@@ -5828,8 +5869,17 @@ void PlayerCharacter::Update(float afDelta)
         Actor::Update(afDelta);
         b3rdPerson = !b3rdPerson;
         Actor::Update(afDelta);
+#ifdef VIBLIVION
+        s_chaseTarget.sampling = b3rdPerson && !bVanityMode && !bUFOMode
+            && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED && !Interface::GetMenuMode();
+        if (!s_chaseTarget.sampling)
+            s_chaseTarget.valid = false;
+#endif
         if (!this->bUFOMode)
             UpdateCamera(0);
+#ifdef VIBLIVION
+        s_chaseTarget.sampling = false;
+#endif
         if ((pCurrentProcess->GetKnockState() || IsParalyzed()) && !b3rdPerson)
             ForceTemp3rdPerson();
         if (!b3rdPerson && IsDead(false))
@@ -8768,6 +8818,10 @@ class bhkTransform;
 void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTargetPos, bool abSnapXY)
 {
     NiPoint3 cameraLocation = *apCameraPos;
+#ifdef VIBLIVION
+    if (abSnapXY || bSnapChaseCamera || !s_chaseTarget.sampling)
+        s_chaseTarget.valid = false;
+#endif
     if (!abSnapXY)
     {
         if (bSnapChaseCamera)
@@ -8775,6 +8829,10 @@ void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTarge
             chaseCameraPos = cameraLocation;
             bSnapChaseCamera = false;
         }
+#ifdef VIBLIVION
+        else if (s_chaseTarget.Advance(cameraLocation, appTimer.GetSeconds(), fChase3rdPersonXYMult.uValue.f, Main::iFrameCounter))
+            cameraLocation = chaseCameraPos;
+#endif
         else
         {
             NiPoint3 chaseDelta = cameraLocation - chaseCameraPos;
@@ -10703,6 +10761,7 @@ void PlayerCharacter::PositionPlayer(NiPoint3 aPos, NiPoint3 aAngle, TESObjectCE
 {
 #ifdef VIBLIVION
     ResetPlayerMotion();
+    s_chaseTarget.valid = false;
 #endif
     TESWorldSpace* pcurrworld = GetWorldSpace();
     TESWorldSpace* ptargetworld = apCell->GetWorldSpace();
