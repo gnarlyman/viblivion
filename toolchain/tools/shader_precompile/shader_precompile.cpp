@@ -83,8 +83,23 @@ int main(int argc, char** argv)
                 DxsoShaderInfo info;
                 std::vector<uint32_t> spirv;
                 size_t len = DxsoLength(j.code.data(), j.code.size());
-                if (len && TranslateDxso(j.code.data(), len, opt, glsl, info, terr) &&
-                    compiler.Compile(glsl, type == 0xFFFF, j.name.c_str(), spirv, log))
+                bool jobOk = len && TranslateDxso(j.code.data(), len, opt, glsl, info, terr) &&
+                             compiler.Compile(glsl, type == 0xFFFF, j.name.c_str(), spirv, log);
+                if (jobOk && type == 0xFFFF)
+                {
+                    const DxsoShadowRole role = ClassifyVanillaShadowPso(j.name.c_str(), j.code.data(), len);
+                    if (role != DxsoShadowRole::None)
+                    {
+                        std::vector<uint32_t> tagged;
+                        std::string enhGlsl, enhErr, enhLog;
+                        DxsoShaderInfo enhInfo;
+                        std::vector<uint32_t> enhSpirv;
+                        jobOk = AppendDxsoShadowRoleTag(j.code.data(), len, role, tagged) &&
+                                TranslateDxso(tagged.data(), tagged.size(), opt, enhGlsl, enhInfo, enhErr) &&
+                                compiler.Compile(enhGlsl, true, j.name.c_str(), enhSpirv, enhLog);
+                    }
+                }
+                if (jobOk)
                     ok++;
                 else
                 {

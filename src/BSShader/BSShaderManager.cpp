@@ -1346,6 +1346,9 @@ float BSShaderManager::fSpecularLODEnd;
 
 // GLOBAL PC1.2.1 0x00B2C67C XB1.2.1 ? PC1.2 0x00B2750C PC1.1 0x00AE759C PC1.0 0x00AD1F84 XB1.0 ?. Name src: FNV PDB
 UInt16 BSShaderManager::usShadowMapResolution = 1024;
+#ifdef VIBLIVION
+bool BSShaderManager::bVanillaSimpleShadowShaders = true;
+#endif
 
 // GLOBAL PC1.2.1 0x00B2C680 XB1.2.1 ? PC1.2 0x00B27510 PC1.1 0x00AE75A0 PC1.0 0x00AD1F88 XB1.0 ?. Name src: FNV PDB
 float BSShaderManager::fShadowFadeTime = 1.0f;

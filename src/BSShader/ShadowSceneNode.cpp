@@ -20,6 +20,9 @@
 #include "BSShader/TallGrassTriShape.h"
 #include "BSShader/TallGrassTriStrips.h"
 #include "BSShared/BSArchive.h"
+#ifdef VIBLIVION
+#include "BSShared/BSBound.h"
+#endif
 #include "BSShared/BSCullingProcess.h"
 #include "BSShared/BSStream.h"
 #include "RHI/D3DXMath.h"
@@ -434,6 +437,81 @@ void ShadowSceneNode::UpdateDynamicShadows(NiCullingProcess& arCuller)
     (*pspCamera)->eCubeMapType = 0;
     UInt16 usOldMode = (UInt16)BSShaderManager::usRenderMode;
     BSShaderManager::SetRenderMode(5);
+#ifdef VIBLIVION
+    if (BSShaderManager::pTextureManager)
+    {
+        const UInt32 uiBaseRes = (UInt32)BSShaderManager::usShadowMapResolution;
+        const UInt32 uiCloseRes = BSTextureManager::GetCloseActorShadowResolution();
+        const bool bAllowClose = BSShaderManager::GetShadows() && (uiCloseRes > uiBaseRes);
+        const NiCamera* pCam = arCuller.GetCamera() ? arCuller.GetCamera() : (const NiCamera*)(NiCamera*)g_spShadowSceneCamera;
+        ShadowSceneLight* apCloseWinners[2] = {0, 0};
+        float afCloseScore[2] = {1e30f, 1e30f};
+        if (bAllowClose && pCam && lShadowLightList.m_uiCount)
+        {
+            const NiPoint3 kEyePos = pCam->GetWorldTranslate();
+            NiTListIterator kScan = lShadowLightList.GetHeadPos();
+            while (kScan)
+            {
+                ShadowSceneLight* pCand = lShadowLightList.GetNext(kScan);
+                if (!pCand || !pCand->GetLight() || (pCand->GetLight()->m_uFlags & 1) || pCand->usFrustumCull == 0xFF)
+                    continue;
+                if (!pCand->bCastShadow || pCand->bCubeShadowMap || pCand->bShadowSpotlight
+                    || pCand->fShadowLODDimmerTarget <= 0.05f || !pCand->spShadowScene)
+                    continue;
+                NiAVObject* pRoot = (NiAVObject*)(NiRefObject*)pCand->spShadowScene;
+                BSBound* pBound = (BSBound*)pRoot->GetExtraData(BSBound::pTag);
+                NiPoint3 kCenter = pBound ? (pRoot->GetWorldTranslate() + pBound->GetCenter()) : pRoot->GetWorldBound().m_kCenter;
+                const float fDist = (kCenter - kEyePos).Length();
+                const float fMaxDist = pCand->bUseCloseShadowMap ? 610.0f : 550.0f;
+                if (fDist <= fMaxDist)
+                {
+                    const float fScore = pCand->bUseCloseShadowMap ? (fDist - 35.0f) : fDist;
+                    if (fScore < afCloseScore[0])
+                    {
+                        apCloseWinners[1] = apCloseWinners[0];
+                        afCloseScore[1] = afCloseScore[0];
+                        apCloseWinners[0] = pCand;
+                        afCloseScore[0] = fScore;
+                    }
+                    else if (fScore < afCloseScore[1])
+                    {
+                        apCloseWinners[1] = pCand;
+                        afCloseScore[1] = fScore;
+                    }
+                }
+            }
+        }
+        const UInt32 uiCloseCount = (apCloseWinners[0] ? 1u : 0u) + (apCloseWinners[1] ? 1u : 0u);
+        if (lShadowLightList.m_uiCount)
+        {
+            NiTListIterator kPrep = lShadowLightList.GetHeadPos();
+            while (kPrep)
+            {
+                ShadowSceneLight* pLight = lShadowLightList.GetNext(kPrep);
+                if (!pLight)
+                    continue;
+                const bool bActive = pLight->GetLight() && !(pLight->GetLight()->m_uFlags & 1)
+                    && pLight->usFrustumCull != 0xFF
+                    && ((pLight->GetCastShadow() && BSShaderManager::GetShadows()) || pLight->bShadowSpotlight)
+                    && pLight->fShadowLODDimmerTarget > 0.05f;
+                const bool bWantClose = bActive && (pLight == apCloseWinners[0] || pLight == apCloseWinners[1]);
+                pLight->bWantCloseShadowMap = bWantClose;
+                if (!pLight->bCubeShadowMap && pLight->spDynamicShadowMap)
+                {
+                    const UInt32 uiWantW = bWantClose ? uiCloseRes : uiBaseRes;
+                    if (!bActive || pLight->spDynamicShadowMap->GetWidth() != uiWantW || pLight->bUseCloseShadowMap != bWantClose)
+                    {
+                        BSShaderManager::pTextureManager->ReturnFrustumShadowTexture(pLight->spDynamicShadowMap);
+                        pLight->spDynamicShadowMap = 0;
+                        pLight->bUseCloseShadowMap = false;
+                    }
+                }
+            }
+        }
+        BSShaderManager::pTextureManager->SetCloseFrustumShadowTextureCount(
+            BSShaderManager::pRenderer, uiCloseCount, uiCloseCount ? uiCloseRes : 0);
+    }
+#endif
     if (lShadowLightList.m_uiCount)
     {
         NiTListIterator kPos = lShadowLightList.GetHeadPos();
@@ -1196,6 +1274,10 @@ void ShadowSceneNode::ReleaseAllShadowMaps()
         {
             BSShaderManager::pTextureManager->ReturnFrustumShadowTexture(pscenelight->spDynamicShadowMap);
             pscenelight->spDynamicShadowMap = 0;
+#ifdef VIBLIVION
+            pscenelight->bWantCloseShadowMap = false;
+            pscenelight->bUseCloseShadowMap = false;
+#endif
         }
     }
     BSShaderManager::pTextureManager->ClearShadowDepthBuffer();

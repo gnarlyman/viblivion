@@ -459,6 +459,9 @@ protected:
 public:
     // GLOBAL PC1.2.1 0x00B06F0C XB1.2.1 ? PC1.2 0x00B06F0C PC1.1 0x00AF0580 PC1.0 0x00AD94D4 XB1.0 ?. Name src: OR PDB
     static SettingT<INISettingCollection> bActorSelfShadowing;
+#ifdef VIBLIVION
+    static SettingT<INISettingCollection> bEnhancedActorShadows;
+#endif
     // Enum src: OR PDB.
     // Type location src: OR PDB.
     enum SUSPEND_FLAG_ENUM

@@ -3824,6 +3824,9 @@ void __fastcall Main::DrawWorld_UpdateOffscreenBuffers(void* pass)
         g_bShadowPassDisabled = bShadows;
         BSShaderManager::GetShadowSceneNode(0)->ReleaseAllShadowMaps();
         BSShaderManager::pTextureManager->SetFrustumShadowTextureCount(NiRenderer::GetRenderer(), 0);
+#ifdef VIBLIVION
+        BSShaderManager::pTextureManager->SetCloseFrustumShadowTextureCount(NiRenderer::GetRenderer(), 0, 0);
+#endif
     }
     else if (g_bShadowPassDisabled && !bMenu)
     {
@@ -3844,6 +3847,9 @@ void __fastcall Main::DrawWorld_UpdateOffscreenBuffers(void* pass)
         if (!iMax)
         {
             pScene->RemoveAllShadowLights();
+#ifdef VIBLIVION
+            BSShaderManager::pTextureManager->SetCloseFrustumShadowTextureCount(NiRenderer::GetRenderer(), 0, 0);
+#endif
         }
         else
         {
@@ -6089,6 +6095,8 @@ static UInt32 s_uiSnapGridDistant;
 static SInt32 s_iSnapMinGrass;
 static float s_fSnapFOV;
 static bool s_bSnapHDRSetting;
+static bool s_bSnapActorSelfShadow;
+static bool s_bSnapDoActorShadows;
 static uint64_t s_uiSavedIniHash;
 
 // The ini settings' values, to tell whether there is anything to save.
@@ -6121,6 +6129,8 @@ void Main::SnapshotVideoSettings()
     s_iSnapMinGrass = iMinGrassSize.uValue.i;
     s_fSnapFOV = SceneGraph::fDefaultFOV.uValue.f;
     s_bSnapHDRSetting = Renderer::GetHighDynamicRange();
+    s_bSnapActorSelfShadow = Renderer::bActorSelfShadowing.uValue.b;
+    s_bSnapDoActorShadows = Renderer::QDoActorShadows();
     s_uiSavedIniHash = IniSettingsHash();
 }
 
@@ -6169,6 +6179,7 @@ void Main::ApplyImageSpaceParams()
 static void ReloadShadersForHDR(bool abHDR)
 {
     BSShaderManager::bHDR = abHDR;
+    BSShaderManager::bVanillaSimpleShadowShaders = true;
     g_pkInitTable = new ShaderBuffer(ShaderBuffer::GetShaderBufferLevel());
     g_pkInitTable->Load(g_pkInitTable->pcFileName);
     if (!g_pkInitTable->pData)
@@ -6326,14 +6337,37 @@ void Main::ApplyVideoSettings(bool abFromIni)
         ReloadFileTextures();
     }
     UInt16 usShadow = (UInt16)Renderer::iShadowMapResolution.uValue.u;
-    if (usShadow >= 128 && usShadow <= 4096 && usShadow != BSShaderManager::usShadowMapResolution && BSShaderManager::pTextureManager)
+    const bool bSelfShadowChanged = (Renderer::bActorSelfShadowing.uValue.b != s_bSnapActorSelfShadow);
+    const bool bActorShadowChanged = (Renderer::QDoActorShadows() != s_bSnapDoActorShadows);
+    s_bSnapActorSelfShadow = Renderer::bActorSelfShadowing.uValue.b;
+    s_bSnapDoActorShadows = Renderer::QDoActorShadows();
+    if (BSShaderManager::pTextureManager)
     {
-        // Main::OnIdle refills the frustum shadow pool at the new size next frame.
-        UInt16 usOld = BSShaderManager::usShadowMapResolution;
-        BSShaderManager::pTextureManager->SetFrustumShadowTextureCount(NiRenderer::GetRenderer(), 0);
-        BSShaderManager::usShadowMapResolution = usShadow;
-        BSShaderManager::pTextureManager->ClearShadowDepthBuffer();
-        BSShaderManager::pTextureManager->FreeUnusedSized(usOld, usOld);
+        const bool bValidShadowRes = (usShadow >= 128 && usShadow <= 4096);
+        const bool bBaseResChanged = bValidShadowRes && (usShadow != BSShaderManager::usShadowMapResolution);
+        if (bBaseResChanged || bSelfShadowChanged || bActorShadowChanged)
+        {
+            if (ShadowSceneNode* pScene = BSShaderManager::GetShadowSceneNode(0))
+                pScene->ReleaseAllShadowMaps();
+            BSShaderManager::pTextureManager->SetCloseFrustumShadowTextureCount(NiRenderer::GetRenderer(), 0, 0);
+            if (bBaseResChanged)
+            {
+                // Main::OnIdle refills the frustum shadow pool at the new size next frame.
+                UInt16 usOld = BSShaderManager::usShadowMapResolution;
+                BSShaderManager::pTextureManager->SetFrustumShadowTextureCount(NiRenderer::GetRenderer(), 0);
+                BSShaderManager::usShadowMapResolution = usShadow;
+                BSShaderManager::pTextureManager->ClearShadowDepthBuffer();
+                BSShaderManager::pTextureManager->FreeUnusedSized(usOld, usOld, 114);
+            }
+            else if (!Renderer::QDoActorShadows())
+            {
+                UInt16 usCur = BSShaderManager::usShadowMapResolution;
+                BSShaderManager::pTextureManager->SetFrustumShadowTextureCount(NiRenderer::GetRenderer(), 0);
+                BSShaderManager::pTextureManager->ClearShadowDepthBuffer();
+                if (usCur > 1024)
+                    BSShaderManager::pTextureManager->FreeUnusedSized(usCur, usCur, 114);
+            }
+        }
     }
     if (iMinGrassSize.uValue.i != s_iSnapMinGrass || abFromIni)
         ApplyGrassDensity();

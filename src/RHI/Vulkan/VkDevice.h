@@ -308,6 +308,7 @@ struct ShaderModule
     VkShaderModule module = VK_NULL_HANDLE;
     DxsoShaderInfo info;
     uint64_t hash = 0;
+    uint64_t altHash = 0;  // unpatched vanilla GLSL hash when a shadow shader was upgraded
     // Engine shaders build on the shader workers: kQueued -> kBuilding -> kReady (module null if it failed).
     enum { kReady, kQueued, kBuilding };
     std::atomic<int> state{kReady};
