@@ -132,6 +132,9 @@
 #include <mbstring.h>
 #include <new>
 #include "Oblivion/AI/Actor.h"
+#ifdef VIBLIVION
+#include "Oblivion/AI/Creature.h"
+#endif
 #include "Oblivion/AI/ArrowProjectile.h"
 #include "Oblivion/AI/BaseProcess.h"
 #include "Oblivion/AI/Character.h"
@@ -520,14 +523,17 @@ void TESObjectCELL::RunAnimations()
     TESObjectCELL::CellRefObjectThreadLock.LockEnter(this);
     if (cCellState == 6)
     {
+#ifdef VIBLIVION
+        const bool playerPass = bhkWorld::PerFramePlayer() && pPlayer && !pSaveLoadGame->GetLoading()
+            && !Interface::GetMenuMode() && pPlayer->Get3D();
+        Creature* mount = playerPass ? pPlayer->GetPlayerDrivenMount() : 0;
+#endif
         for (BSSimpleList<TESObjectREFR*>* plist = &listReferences; plist; )
         {
             TESObjectREFR* pobj = plist->m_item;
             plist = plist->m_pkNext;
 #ifdef VIBLIVION
-            // Hybrid updates the local player's animation alongside the frame-rate player pass.
-            if (pobj && pobj == pPlayer && bhkWorld::PerFramePlayer()
-                && !pSaveLoadGame->GetLoading() && !Interface::GetMenuMode() && pPlayer->Get3D())
+            if (playerPass && (pobj == pPlayer || pobj == mount))
                 continue;
 #endif
             if (pobj)

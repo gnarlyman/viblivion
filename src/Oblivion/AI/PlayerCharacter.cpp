@@ -4873,6 +4873,18 @@ static void AdvanceSecondSkillTimer(PlayerCharacter* apPlayer, float& afTimer, f
 }
 #endif
 
+#ifdef VIBLIVION
+// Only this mount consumes animation displacement in PlayerCharacter::Update.
+// AI-driven mounts continue to use the ordinary cell animation pass.
+Creature* PlayerCharacter::GetPlayerDrivenMount()
+{
+    if (GetSitSleepState() != SIT_SLEEP_IS_SITTING || GetUnderAIControl() || IsDead(false))
+        return 0;
+    Creature* mount = GetHorse();
+    return mount && mount->GetRider() == this && mount->bProcessMe ? mount : 0;
+}
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00671620 XB1.2.1 0x8240E290 PC1.2 0x006710E0 PC1.1 0x0065BC50 PC1.0 0x0065BEA0 XB1.0 ?.
 void PlayerCharacter::Update(float afDelta)

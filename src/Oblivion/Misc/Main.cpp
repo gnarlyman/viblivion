@@ -2748,7 +2748,13 @@ void Main::OnIdle()
                         appTimer.fDelta = interval;
                 }
                 if (pPlayer->Get3D() && !Interface::GetMenuMode())
+                {
+                    // The rider consumes one mount displacement per player pass.
+                    // Sample both animations with that pass's time interval.
+                    if (Creature* mount = pPlayer->GetPlayerDrivenMount())
+                        mount->UpdateAnimation();
                     pPlayer->UpdateAnimation();
+                }
             }
 #endif
 

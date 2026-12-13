@@ -1310,6 +1310,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0065D140 XB1.2.1 ? PC1.2 0x0065CBF0 PC1.1 0x006487A0 PC1.0 0x00648A30 XB1.0 ?.
     UInt32 GetUnderAIControl();
+#ifdef VIBLIVION
+    Creature* GetPlayerDrivenMount();
+#endif
     // Inlined; no PC body.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
