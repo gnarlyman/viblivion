@@ -82,10 +82,11 @@ Leave it at 0 for normal play. Invalid values select 0.
 | 2 (C) | 60 Hz | Shared 60 Hz | On |
 | 3 (D) | 60 Hz | Shared 60 Hz | Off |
 | 4 (E) | Per frame | Shared 60 Hz | On |
+| 5 (F) | Per-frame input, timed controller updates | Shared 60 Hz | On |
 
 The switches cover air steering, jump integration, slope settling and continuous trap timing.
 Other fixes, including contact checks, camera tuning and 64-bit fixes, stay enabled.
-Modes 2 through 4 override `iUpdateType`, `fMaxTime` and `bPhysicsInterpolation` for the world schedule.
+Modes 2 through 5 override `iUpdateType`, `fMaxTime` and `bPhysicsInterpolation` for the world schedule.
 Each frame can run up to six ticks, with one tick of debt retained after a stall.
 Scripts, calendar, menu input and drawing still run on the frame schedule.
 
@@ -94,6 +95,20 @@ First-person mouse look previews pending motion between ticks. Movement can appe
 later, and repeated presses of the same button within a tick can merge. Mode 4 runs the
 local player once per frame, so the player can move between world updates. These modes are
 experimental. Use separate test saves.
+
+Mode 5 keeps sampling player input and animation every frame. It combines animation
+movement in world space and normally resolves it at the next 60 Hz boundary. When
+movement starts, stops, changes direction or the controller changes state, it can
+resolve the elapsed part immediately. The next tick consumes only the time left.
+Slow frames are split across the scheduled ticks, up to the same catch-up limit.
+If a full tick of animation movement would cover more than half the controller's
+radius, the player also checks collisions on each available movement sample.
+This is an experimental sampling rule. It does not add extra world steps.
+
+Between updates the camera continues briefly at the last collision-resolved velocity.
+This estimate is used only while drawing. It can overshoot on sharp turns or near a
+wall. Scripts and collision queries use the last position resolved by the controller.
+Compare against 4 for responsiveness and 2 or 3 for fixed-step motion.
 
 ### Switch settings
 

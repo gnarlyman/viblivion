@@ -2614,12 +2614,16 @@ void Main::OnIdle()
     const float frameSeconds = appTimer.fDelta;
     const bool shared = bhkWorld::SharedClock() && !Interface::GetMenuMode()
         && !pSaveLoadGame->GetLoading() && pPlayer->Get3D();
-    const bool hybrid = shared && bhkWorld::iClockMode == bhkWorld::CLOCK_HYBRID;
-    const bool fixedPlayer = shared && !hybrid;
+    const bool resampled = shared && bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED;
+    const bool hybrid = shared && bhkWorld::PerFramePlayer();
     const UInt32 ticks = shared ? bhkWorld::QSteps() : 1;
+    const bool splitPlayer = resampled && ticks > 1;
+    const bool fixedPlayer = shared && !hybrid;
     if (bhkWorld::SharedClock())
     {
-        CapturePhysicsInput(fixedPlayer);
+        if (!resampled)
+            MobileObject::ResetPlayerMotion();
+        CapturePhysicsInput(fixedPlayer || splitPlayer);
         if (!shared)
             bhkWorld::ResetClock();
         if (!fixedPlayer)
@@ -2641,7 +2645,7 @@ void Main::OnIdle()
         {
             bhkWorld::SetClockStep(ticks != 0);
             appTimer.fDelta = bhkWorld::QFixedStep();
-            if (fixedPlayer)
+            if (fixedPlayer || splitPlayer)
                 BeginPhysicsInput(pass == 0);
             if (ticks)
                 tes->RunAnimations();
@@ -2666,13 +2670,19 @@ void Main::OnIdle()
 #ifdef VIBLIVION
             FpsUnlock::AiMark(4);
         }
-        // In the hybrid only the local player (including animation displacement and camera)
-        // consumes the render delta, once, before the final world step.
-        if (!hybrid || pass + 1 >= ticks)
+        // E consumes the frame once. F also samples every frame, subdividing
+        // slow frames so player motion and the world advance together.
+        if (!hybrid || splitPlayer || pass + 1 >= ticks)
         {
             if (hybrid)
             {
                 appTimer.fDelta = frameSeconds;
+                if (resampled)
+                {
+                    const float interval = MobileObject::BeginPlayerMotion(pass + 1 >= ticks);
+                    if (splitPlayer)
+                        appTimer.fDelta = interval;
+                }
                 if (pPlayer->Get3D() && !Interface::GetMenuMode())
                     pPlayer->UpdateAnimation();
             }
@@ -2702,6 +2712,8 @@ void Main::OnIdle()
             }
 #ifdef VIBLIVION
         }
+        if (resampled)
+            MobileObject::EndPlayerMotion();
         if (shared)
             appTimer.fDelta = bhkWorld::QFixedStep();
         if (fixedPlayer && !Interface::GetMenuMode() && pPlayer->Get3D())
@@ -2741,11 +2753,12 @@ void Main::OnIdle()
                 Main::pMagicProjectile->Update(appTimer.fDelta, true);
 #ifdef VIBLIVION
         }
-        if (fixedPlayer)
+        if (fixedPlayer || splitPlayer)
             EndPhysicsInput();
         if (shared && (Interface::GetMenuMode() || pSaveLoadGame->GetLoading() || !pPlayer->Get3D()))
         {
             bhkWorld::ResetClock();
+            MobileObject::ResetPlayerMotion();
             s_clockView.valid = false;
             break;
         }
@@ -3518,11 +3531,17 @@ void Main::Swap()
                 pGridCells->RecreateCanopyShadowMaskTexture();
         }
 #ifdef VIBLIVION
-        if (s_clockView.valid && !Interface::GetMenuMode())
+        if ((s_clockView.valid || bhkWorld::iClockMode == bhkWorld::CLOCK_RESAMPLED) && !Interface::GetMenuMode())
         {
             NiNode* root = Main::spWorldRoot->GetCameraRoot();
             const NiTransform saved = root->m_kLocal;
-            s_clockView.Present(root);
+            if (s_clockView.valid)
+                s_clockView.Present(root);
+            else
+            {
+                root->SetTranslate(root->GetTranslate() + MobileObject::PlayerViewOffset());
+                root->Update(0.0f, false);
+            }
             DrawWorld(0);
             root->m_kLocal = saved;
             root->Update(0.0f, false);

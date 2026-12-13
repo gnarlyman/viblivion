@@ -10630,6 +10630,9 @@ void PlayerCharacter::UpdateMouseSpring(float afTimeDelta)
 // FUNCTION PC1.2.1 0x0066EAF0 XB1.2.1 0x8240C600 PC1.2 0x0066E5B0 PC1.1 0x00657E20 PC1.0 0x00658080 XB1.0 ?.
 void PlayerCharacter::PositionPlayer(NiPoint3 aPos, NiPoint3 aAngle, TESObjectCELL* apCell, bool abResetWeather)
 {
+#ifdef VIBLIVION
+    ResetPlayerMotion();
+#endif
     TESWorldSpace* pcurrworld = GetWorldSpace();
     TESWorldSpace* ptargetworld = apCell->GetWorldSpace();
     GridDistantArray::UpdateCityFlag(pcurrworld, ptargetworld);

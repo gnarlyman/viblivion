@@ -123,7 +123,7 @@ void FpsUnlock::Init()
 void FpsUnlock::ApplyPhysicsSettings()
 {
     const UInt32 mode = iPhysicsClockMode.uValue.u;
-    bhkWorld::iClockMode = mode <= bhkWorld::CLOCK_HYBRID ? mode : 0;
+    bhkWorld::iClockMode = mode <= bhkWorld::CLOCK_RESAMPLED ? mode : 0;
     bhkWorld::bFrameCorrections = bhkWorld::iClockMode != bhkWorld::CLOCK_RAW
         && bhkWorld::iClockMode != bhkWorld::CLOCK_UNIFIED_RAW;
     bhkWorld::bFixedStepInterp = bhkWorld::SharedClock()

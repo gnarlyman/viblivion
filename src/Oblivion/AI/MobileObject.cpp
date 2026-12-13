@@ -815,6 +815,123 @@ UInt32 iLastFrameCounter;
 // GLOBAL PC1.2.1 0x00B3BAA8 XB1.2.1 ? PC1.2 0x00B3BAA8 PC1.1 0x00AFDD88 PC1.0 0x00AE4688 XB1.0 ?. Name src: OR PDB
 bool bSkipHavokThisFrame;
 
+#ifdef VIBLIVION
+namespace
+{
+    // One local player. Keep the controller pointer for identity only. The data
+    // is discarded when the player stops supplying a sample or changes position.
+    struct PlayerMotion
+    {
+        bhkCharacterController* owner;
+        NiPoint3 pending, position, velocity;
+        float consumed, phase;
+        bool moving;
+        UInt32 direction;
+        UInt32 state;
+
+        void Move(bhkCharacterController* controller, MoveData& md, float now)
+        {
+            NiPoint3 start;
+            controller->GetPosition(start);
+            if (owner != controller || (start - position).SqrLength() > 0.01f)
+            {
+                owner = controller;
+                position = start;
+                pending = velocity = NiPoint3::ZERO;
+                consumed = phase = 0.0f;
+                moving = false;
+                direction = 0;
+                state = controller->GetState();
+            }
+
+            // The animation supplies displacement, not velocity. Accumulate in
+            // world space so turning never rotates an earlier frame's movement.
+            NiMatrix3 heading;
+            heading.MakeZRotation(md.Angle.z);
+            const NiPoint3 input = heading * md.Displacement;
+            const bool active = input.SqrLength() > 0.0001f;
+            const bool transition = active != moving || (active && md.iMoveDirection != direction)
+                || state != controller->GetState() || controller->QWantState() != HK_CHARACTER_MAX_STATE_ID;
+            moving = active;
+            direction = md.iMoveDirection;
+
+            // A change of intent can consume part of the current tick early.
+            // At the boundary advance only what remains. Apportion a straddling
+            // render frame by time and retain the rest for the next tick.
+            const bool tick = bhkWorld::QSteps() != 0;
+            const float step = bhkWorld::QFixedStep();
+            const float duration = (tick ? step : now) - consumed;
+            const float span = (tick ? step : 0.0f) + now - phase;
+            phase = now;
+            // When a full tick would cover more than half the controller radius,
+            // use each available animation sample for collision detection. This
+            // also limits the distance the view must extrapolate during fast motion.
+            const float radius = HK2NI(controller->GetRadius());
+            const float limit = 0.5f * radius * md.fTime;
+            const bool fast = radius > 0.0f && input.SqrLength() * step * step > limit * limit;
+            if ((!tick && !transition && !fast) || duration <= 0.0f)
+            {
+                pending += input;
+                return;
+            }
+            const float carry = tick && span > now ? now / span : 0.0f;
+            pending += input * (1.0f - carry);
+            md.fTime = duration;
+            md.Displacement = heading.Inverse() * pending;
+            state = controller->GetState();
+            controller->Move(md);
+            controller->GetPosition(position);
+            velocity = (position - start) * (1.0f / duration);
+            pending = input * carry;
+            consumed = tick ? 0.0f : now;
+        }
+    };
+
+    PlayerMotion s_motion;
+    float s_samplePhase;
+    bool s_sampling;
+}
+
+void MobileObject::ResetPlayerMotion()
+{
+    s_motion.owner = 0;
+    s_sampling = false;
+}
+
+float MobileObject::BeginPlayerMotion(bool lastPass)
+{
+    const float step = bhkWorld::QFixedStep();
+    s_samplePhase = lastPass && bhkWorld::fInterpAlpha < 1.0f ? bhkWorld::fInterpAlpha * step : 0.0f;
+    s_sampling = true;
+    // When catching up, sample up to each boundary. The final sample also
+    // includes this frame's remainder, which Move retains for the next tick.
+    const float previous = s_motion.owner ? s_motion.phase : 0.0f;
+    return (bhkWorld::QSteps() ? step : 0.0f) + s_samplePhase - previous;
+}
+
+void MobileObject::EndPlayerMotion()
+{
+    // No ordinary Move call this pass (riding, ragdoll or a controller change).
+    if (s_sampling)
+        ResetPlayerMotion();
+}
+
+NiPoint3 MobileObject::PlayerViewOffset()
+{
+    if (!s_motion.owner)
+        return NiPoint3::ZERO;
+    if (!pPlayer || pPlayer->GetCharController() != s_motion.owner
+        || (pPlayer->GetData()->Location - s_motion.position).SqrLength() > 0.01f)
+    {
+        ResetPlayerMotion();
+        return NiPoint3::ZERO;
+    }
+    // Extrapolate the last collision-resolved velocity for less than one tick.
+    // This translation is applied only to the camera during DrawWorld.
+    return s_motion.velocity * (s_motion.phase - s_motion.consumed);
+}
+#endif
+
 // Name src: EXE. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x0065AF30 XB1.2.1 0x824059E0 PC1.2 0x0065AA60 PC1.1 0x006465A0 PC1.0 0x006467B0 XB1.0 ?.
 bhkCharacterController* MobileObject::Move(float afDeltaTime, NiPoint3& arDeltaMove, UInt32 aiMoveDir)
@@ -932,7 +1049,15 @@ bhkCharacterController* MobileObject::Move(float afDeltaTime, NiPoint3& arDeltaM
             pcon->fPitchMult = fQuadrupedPitchMult.uValue.f * appTimer.GetSeconds();
 #endif
         }
-        pcon->Move(md);
+#ifdef VIBLIVION
+        if (this == pPlayer && s_sampling && !pcon->QChaseBip() && !bisProjectile)
+        {
+            s_sampling = false;
+            s_motion.Move(pcon, md, s_samplePhase);
+        }
+        else
+#endif
+            pcon->Move(md);
         if (pcon->QStuckQuadriped())
         {
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214

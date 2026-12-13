@@ -526,7 +526,7 @@ void TESObjectCELL::RunAnimations()
             plist = plist->m_pkNext;
 #ifdef VIBLIVION
             // Hybrid updates the local player's animation alongside the frame-rate player pass.
-            if (pobj && pobj == pPlayer && bhkWorld::iClockMode == bhkWorld::CLOCK_HYBRID
+            if (pobj && pobj == pPlayer && bhkWorld::PerFramePlayer()
                 && !pSaveLoadGame->GetLoading() && !Interface::GetMenuMode() && pPlayer->Get3D())
                 continue;
 #endif

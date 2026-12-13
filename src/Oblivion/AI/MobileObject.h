@@ -29,6 +29,12 @@ class MobileObject : public TESObjectREFR
     friend class TESObjectDOOR;
     friend class TESObjectREFR;
 public:
+#ifdef VIBLIVION
+    static void ResetPlayerMotion();
+    static float BeginPlayerMotion(bool lastPass);
+    static void EndPlayerMotion();
+    static NiPoint3 PlayerViewOffset();
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     void SetRotation(const NiPoint3& aRotation) { SetAngleOnReference(aRotation); }
