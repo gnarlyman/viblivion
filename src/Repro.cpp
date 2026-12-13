@@ -51,7 +51,6 @@ void TakeScreenShot(const char* apFilename);
 
 namespace
 {
-const char* const kRestoreSave = "ReproRestore";   // the save the world is put back from
 const UInt32 kLoadTimeoutMs = 60000;                // a load that never finishes ends the script
 const SInt32 kMaxLinesPerFrame = 64;                // console lines run back to back before a frame passes
 
@@ -200,6 +199,11 @@ struct Run
     float fOldClamp;
     bool bViewSet;
     bool bOldThirdPerson;
+    std::string kSaveName;
+    std::string kSavePath;         // captured before the script can change the save directory
+    WIN32_FILE_ATTRIBUTE_DATA kSaveInfo;
+    WIN32_FILE_ATTRIBUTE_DATA kCoSaveInfo;
+    bool bCoSave;
     bool bSaved;
     bool bRestored;                // the world came back from the restore save
     UInt32 uiSelectedFormID;       // prid selection, kept across console pauses
@@ -233,7 +237,9 @@ struct ReproCompiler : public ScriptCompiler
 
 Phase s_ePhase = PHASE_IDLE;
 Run s_kRun;
-bool s_bOwnCommand;   // a script line is running: a load it starts is the script's own
+const Script* s_pCommand;
+bool s_bCommandFailed;
+bool s_bSaving;
 bool s_bRestoring;    // Teardown is loading the restore save
 ReproCompiler* s_pCompiler;
 
@@ -487,6 +493,7 @@ void WriteLog()
         fprintf(pFile, "   %s\n", s_kRun.kLog[i].c_str());
     fprintf(pFile, "\n");
     fclose(pFile);
+    s_kRun.kLog.clear();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -693,24 +700,18 @@ std::string QuoteCommandFormRefs(const std::string& akLine)
     return kOut;
 }
 
-// Runs a console line as the console does, on the selected reference. Lines compile when they run, not when the
-// script is read, because a reference such as a door may only exist once an earlier line has loaded its cell. False
-// when the line does not compile (the compiler prints why).
+// Keep the identity of the line being executed. A command can run unrelated scripts, including during a load.
 bool RunCommand(const std::string& akLine, TESObjectREFR* apOwner)
 {
     std::string kLine = QuoteCommandFormRefs(akLine);
     Script kScript;
     kScript.SetTemporary();
     kScript.SetText(kLine.c_str());
-    if (!MenuConsole::Instance(true)->QConsoleCompiler()->CompilePartialScript(&kScript, apOwner,
-                                                                               SYSTEM_WINDOW_COMPILER) ||
-        !kScript.GetHeader()->dataSize)
-        return false;
-    Script kRun;
-    kRun.SetTemporary();
-    kRun.SetText(kLine.c_str());
-    kRun.CompileAndRun(MenuConsole::Instance(true)->QConsoleCompiler(), SYSTEM_WINDOW_COMPILER, apOwner);
-    return true;
+    s_pCommand = &kScript;
+    s_bCommandFailed = false;
+    bool bCompiled = kScript.CompileAndRun(MenuConsole::Instance(true)->QConsoleCompiler(), SYSTEM_WINDOW_COMPILER, apOwner);
+    s_pCommand = 0;
+    return bCompiled && !s_bCommandFailed;
 }
 
 // Replaces each "<formID>.<func>" outside quotes with a local ref variable ("rReproRef0.<func>"), because the script
@@ -841,11 +842,11 @@ bool Evaluate(const std::string& akExpression, double& adValue, UInt32* apRefID 
 // The OBSE key code an input presses now: a control through its current key or mouse binding.
 SInt32 InputKey(SInt32 aiInput)
 {
-    if (aiInput >= kInputKeyBase)
-        return aiInput - kInputKeyBase;
 #ifdef VIBLIVION_OBSE
     if (g_inputGlobal)
     {
+        if (aiInput >= kInputKeyBase)
+            return aiInput - kInputKeyBase;
         UInt8 ucKey = g_inputGlobal->KeyboardInputControls[aiInput];
         if (ucKey != 0xFF)
             return ucKey;
@@ -861,10 +862,7 @@ void SetKey(SInt32 aiKey, bool abDown)
 #ifdef VIBLIVION_OBSE
     if (aiKey < 0 || !g_inputGlobal)
         return;
-    if (abDown)
-        g_inputGlobal->SetHold((UInt16)aiKey);
-    else
-        g_inputGlobal->SetUnHold((UInt16)aiKey);
+    g_inputGlobal->SetReproHold((UInt16)aiKey, abDown);
 #endif
 }
 
@@ -1009,22 +1007,85 @@ void JournalSettingPtr(Setting* apSetting)
     s_kRun.kSettings.push_back(kUndo);
 }
 
-// The restore save's path without its extension.
-std::string RestoreSavePath()
+// A player can overwrite a slot from the save menu while the script is paused. Never load or delete a
+// replacement, or a co-save that appeared after the initial save.
+bool UnchangedFile(const std::string& akPath, const WIN32_FILE_ATTRIBUTE_DATA& arOriginal)
 {
-    std::string kPath = BSUtilities::pPersonalPath;
-    kPath += sLocalSavePath.uValue.str ? sLocalSavePath.uValue.str : "";
-    kPath += kRestoreSave;
-    return kPath;
+    WIN32_FILE_ATTRIBUTE_DATA kNow;
+    return GetFileAttributesExA(akPath.c_str(), GetFileExInfoStandard, &kNow)
+        && kNow.nFileSizeHigh == arOriginal.nFileSizeHigh && kNow.nFileSizeLow == arOriginal.nFileSizeLow
+        && !CompareFileTime(&kNow.ftLastWriteTime, &arOriginal.ftLastWriteTime)
+        && !CompareFileTime(&kNow.ftCreationTime, &arOriginal.ftCreationTime);
 }
 
-// Deletes the restore save and its OBSE co-save through DeleteFileA (which resolves backslashes and updates the
-// directory cache on POSIX builds, unlike libc remove).
+bool MissingFile(const std::string& akPath)
+{
+    return GetFileAttributesA(akPath.c_str()) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
+}
+
+bool RecoveryIntact()
+{
+    return UnchangedFile(s_kRun.kSavePath + ".ess", s_kRun.kSaveInfo)
+        && (s_kRun.bCoSave ? UnchangedFile(s_kRun.kSavePath + ".obse", s_kRun.kCoSaveInfo)
+                           : MissingFile(s_kRun.kSavePath + ".obse"));
+}
+
+bool SaveForRestore()
+{
+    if (!sLocalSavePath.uValue.str)
+        return false;
+    std::string kDirectory = BSUtilities::pPersonalPath;
+    kDirectory += sLocalSavePath.uValue.str;
+    CreateDirectoryA(kDirectory.c_str(), 0);
+    // Reserve the actual slot atomically, including across processes and restarts with a repeated clock.
+    static UInt32 uiSequence;
+    for (int i = 0; i < 100; ++i)
+    {
+        char acName[48];
+        sprintf(acName, "ReproRestore_%08X_%08X", (UInt32)GetCurrentProcessId(), (UInt32)GetTickCount() + ++uiSequence);
+        s_kRun.kSaveName = acName;
+        s_kRun.kSavePath = kDirectory + acName;
+        if (s_kRun.kSavePath.size() + 5 >= MAX_PATH)
+            return false;
+        std::string kSave = s_kRun.kSavePath + ".ess";
+        std::string kCoSave = s_kRun.kSavePath + ".obse";
+        if (!MissingFile(kCoSave))
+            continue;
+        HANDLE hFile = CreateFileA(kSave.c_str(), GENERIC_WRITE, 0, 0, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+        if (hFile == INVALID_HANDLE_VALUE)
+        {
+            DWORD uiError = GetLastError();
+            if (uiError == ERROR_FILE_EXISTS || uiError == ERROR_ALREADY_EXISTS)
+                continue;
+            return false;
+        }
+        CloseHandle(hFile);
+        s_bSaving = true;
+        bool bSaved = pSaveLoadGame->SaveGame(0, acName, false);
+        s_bSaving = false;
+        if (!GetFileAttributesExA(kSave.c_str(), GetFileExInfoStandard, &s_kRun.kSaveInfo))
+            return false;
+        if (!s_kRun.kSaveInfo.nFileSizeLow && !s_kRun.kSaveInfo.nFileSizeHigh)
+        {
+            DeleteFileA(kSave.c_str());  // only our empty reservation
+            return false;
+        }
+        Report("Recovery save: %s", kSave.c_str());
+        WriteLog();  // close the log before running any commands, even if the game later crashes
+        s_kRun.bCoSave = GetFileAttributesExA(kCoSave.c_str(), GetFileExInfoStandard, &s_kRun.kCoSaveInfo) != 0;
+        return bSaved && (s_kRun.bCoSave || GetLastError() == ERROR_FILE_NOT_FOUND);
+    }
+    return false;
+}
+
 void DeleteRestoreSave()
 {
-    std::string kBase = RestoreSavePath();
-    DeleteFileA((kBase + ".ess").c_str());
-    DeleteFileA((kBase + ".obse").c_str());
+    if (!RecoveryIntact() || !DeleteFileA((s_kRun.kSavePath + ".ess").c_str())
+        || (s_kRun.bCoSave && !DeleteFileA((s_kRun.kSavePath + ".obse").c_str())))
+    {
+        Report("ERROR  could not safely remove recovery files for %s", s_kRun.kSavePath.c_str());
+        s_kRun.iErrors++;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1346,7 +1407,8 @@ void Release(SInt32 aiInput)
     {
         if (aiInput < 0 || s_kRun.kHeld[i].first == aiInput)
         {
-            SetKey(s_kRun.kHeld[i].second, false);
+            if (!s_kRun.bMenuPaused)
+                SetKey(s_kRun.kHeld[i].second, false);
             s_kRun.kHeld.erase(s_kRun.kHeld.begin() + i);
             i--;
         }
@@ -1489,9 +1551,7 @@ bool RunSteps()
                 Interface::PrintLine("> %s", kLine.c_str());
                 JournalSetting(kLine);
                 TESObjectREFR* pSelected = ActiveSelectedRef();
-                s_bOwnCommand = true;
                 bool bRan = RunCommand(kLine, pSelected);
-                s_bOwnCommand = false;
                 std::string kCmd = CommandName(rStep.kText);
                 if (!_stricmp(kCmd.c_str(), "load") || !_stricmp(kCmd.c_str(), "LoadGame"))
                 {
@@ -1506,7 +1566,7 @@ bool RunSteps()
                 if (!bRan)
                 {
                     // Later lines depend on this one, so stop rather than run them against the wrong state.
-                    Report("line %d: ERROR  not a console command here: %s", rStep.iLine, kLine.c_str());
+                    Report("line %d: ERROR  console command failed: %s", rStep.iLine, kLine.c_str());
                     s_kRun.iErrors++;
                     s_kRun.uiNext = s_kRun.kSteps.size();
                     return false;
@@ -1663,8 +1723,11 @@ void RestoreToggles()
     {
         if (kToggles[i].bNeedsWorld && !bInWorld)
             continue;
-        if (kToggles[i].pfnGet() != s_kRun.abToggles[i])
-            RunCommand(kToggles[i].pCommand, 0);
+        if (kToggles[i].pfnGet() != s_kRun.abToggles[i] && !RunCommand(kToggles[i].pCommand, 0))
+        {
+            Report("ERROR  could not restore %s", kToggles[i].pCommand);
+            s_kRun.iErrors++;
+        }
     }
 }
 
@@ -1681,7 +1744,9 @@ void Teardown()
     if (s_kRun.bSaved && !s_kRun.bWorldLost)
     {
         s_bRestoring = true;
-        bool bLoaded = pSaveLoadGame->LoadGame(0, kRestoreSave, false);
+        bool bLoaded = sLocalSavePath.uValue.str && s_kRun.kSavePath ==
+                           std::string(BSUtilities::pPersonalPath) + sLocalSavePath.uValue.str + s_kRun.kSaveName
+            && RecoveryIntact() && pSaveLoadGame->LoadGame(0, s_kRun.kSaveName.c_str(), false);
         s_bRestoring = false;
         if (bLoaded)
         {
@@ -1693,7 +1758,8 @@ void Teardown()
         {
             if (s_kRun.bViewSet && pPlayer && pPlayer->Is3rdPerson() != s_kRun.bOldThirdPerson)
                 pPlayer->SetFirstPerson(!s_kRun.bOldThirdPerson);
-            Report("could not load the restore save %s", kRestoreSave);
+            Report("ERROR  recovery save missing, changed or unreadable: %s", s_kRun.kSaveName.c_str());
+            s_kRun.iErrors++;
         }
     }
     RestoreToggles();
@@ -1701,15 +1767,15 @@ void Teardown()
 
 void Finish()
 {
-    if (s_kRun.bSaved && (s_kRun.bRestored || s_kRun.bWorldLost))
+    if (s_kRun.bSaved && (s_kRun.bRestored || (s_kRun.bWorldLost && !s_kRun.bClosing)))
     {
         DeleteRestoreSave();
     }
     else if (s_kRun.bSaved)
-        Report("the world was not restored; load the save %s to get it back", kRestoreSave);
+        Report("world not restored; check the recovery save at %s.ess", s_kRun.kSavePath.c_str());
     char acSummary[256];
     const char* pVerdict = s_kRun.iFailed || s_kRun.iErrors ? "FAIL" : s_kRun.iPassed ? "PASS" : "DONE";
-    if (!s_kRun.kStopReason.empty())
+    if (!s_kRun.kStopReason.empty() && !s_kRun.iErrors)
         pVerdict = "STOPPED";
     _snprintf(acSummary, sizeof(acSummary) - 1, "%s: %s (%d passed, %d failed, %d errors)", s_kRun.kTitle.c_str(),
               pVerdict, s_kRun.iPassed, s_kRun.iFailed, s_kRun.iErrors);
@@ -1776,7 +1842,7 @@ bool IsScriptText(const char* apText)
 
 bool Start(const char* apText, const char* apSource)
 {
-    if (s_ePhase != PHASE_IDLE)
+    if (bActive)
     {
         Interface::PrintLine("repro: a script is already running (\"repro stop\" ends it)");
         return false;
@@ -1823,9 +1889,22 @@ void Stop(const char* apReason)
     }
 }
 
+void OnCommandFailure(const Script* apScript)
+{
+    if (s_pCommand && apScript == s_pCommand)
+        s_bCommandFailed = true;
+}
+
+bool IsRecoverySave(const char* apName)
+{
+    if (!(s_bSaving || s_bRestoring) || !apName)
+        return false;
+    return !_stricmp(apName, s_kRun.kSaveName.c_str()) || !_stricmp(apName, (s_kRun.kSavePath + ".ess").c_str());
+}
+
 void OnWorldReplaced()
 {
-    if (s_bOwnCommand || s_bRestoring)
+    if (s_pCommand || s_bRestoring)
         return;
     if (s_ePhase == PHASE_START || s_ePhase == PHASE_RUN)
     {
@@ -1835,6 +1914,7 @@ void OnWorldReplaced()
     else if (s_ePhase == PHASE_RESTORE)
     {
         s_kRun.bWorldLost = true;
+        s_kRun.kStopReason = "the restore was interrupted by another load or a return to the main menu";
     }
 }
 
@@ -1846,7 +1926,7 @@ void Shutdown()
     // Only what outlives the session: settings go to the INI. The world and the toggles end with the game.
     s_kRun.bClosing = true;
     s_kRun.bWorldLost = true;
-    if (s_kRun.kStopReason.empty() && s_ePhase != PHASE_RESTORE)
+    if (s_kRun.kStopReason.empty())
         s_kRun.kStopReason = "the game was closed";
     RestoreSettings();
     Finish();
@@ -1873,10 +1953,10 @@ void Tick()
             }
             if (!s_kRun.bKeep)
             {
-                DeleteRestoreSave();
-                s_kRun.bSaved = pSaveLoadGame->SaveGame(0, kRestoreSave, false);
+                s_kRun.bSaved = SaveForRestore();
                 if (!s_kRun.bSaved)
                 {
+                    s_kRun.iErrors++;
                     s_kRun.kStopReason = "could not save the game to restore it afterwards (add @keep to run without)";
                     EndRun();
                     return;
@@ -1891,7 +1971,8 @@ void Tick()
             {
                 if (!LoadTimedOut())
                     return;
-                Report("the restore load did not finish");
+                Report("ERROR  the restore load did not finish");
+                s_kRun.iErrors++;
             }
             else if (!s_kRun.bWorldLost)
                 s_kRun.bRestored = true;
@@ -1913,6 +1994,15 @@ void Tick()
         return;
     }
 
+    bool bPaused = Interface::GetMenuMode() != 0;
+    if (bPaused != s_kRun.bMenuPaused)
+    {
+        s_kRun.bMenuPaused = bPaused;
+        for (size_t i = 0; i < s_kRun.kHeld.size(); i++)
+            SetKey(s_kRun.kHeld[i].second, !bPaused);
+        if (!bPaused)
+            AlignPhysicsStep();
+    }
     if (s_kRun.bWaitLoad)
     {
         if (!WorldReady())
@@ -1934,23 +2024,8 @@ void Tick()
         }
         s_kRun.bWaitLoad = false;
     }
-    if (Interface::GetMenuMode())
-    {
-        if (!s_kRun.bMenuPaused)
-        {
-            s_kRun.bMenuPaused = true;
-            for (size_t i = 0; i < s_kRun.kHeld.size(); i++)
-                SetKey(s_kRun.kHeld[i].second, false);
-        }
-        return;  // a menu (or the console) pauses the script with the game
-    }
     if (s_kRun.bMenuPaused)
-    {
-        s_kRun.bMenuPaused = false;
-        for (size_t i = 0; i < s_kRun.kHeld.size(); i++)
-            SetKey(s_kRun.kHeld[i].second, true);
-        AlignPhysicsStep();
-    }
+        return;
     if (s_kRun.iWaitFrames > 0)
     {
         if (--s_kRun.iWaitFrames > 0)

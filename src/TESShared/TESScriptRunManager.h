@@ -71,7 +71,8 @@ protected:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x005169A0 XB1.2.1 0x822644D0 PC1.2 0x00516C00 PC1.1 0x0050BDE0 PC1.0 0x0050C260 XB1.0 ?.
     bool EvaluateLine(Script* apScript, SCRIPT_OUTPUT aeExp, TESObjectREFR* apFunctionOwner, SInt32& aiLineSize, UInt32 auiDataOffset,
-                      UInt32& aiSkipLines, UInt32 auiCurrentLine, bool abEndian, bool abActionInit);
+                      UInt32& aiSkipLines, UInt32 auiCurrentLine, bool abEndian, bool abActionInit,
+                      bool* apStoppedAfterSuccess = 0);
 public:
     // Name src: EXE. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x00517330 XB1.2.1 0x82263E78 PC1.2 0x00517590 PC1.1 0x0050C770 PC1.0 0x0050CC10 XB1.0 ?.

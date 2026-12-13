@@ -31,9 +31,13 @@
 // When the script ends (or stops early) everything is put back in reverse: held inputs, @fps, @view, game and INI
 // settings changed with SetGS/SetINI (and the time multiplier), the debug toggles (tgm, tai, tcl, ...), then the world
 // from a save made at the start. Loading another game or quitting mid-run puts the settings back and leaves the world.
+// Each run owns a unique recovery save. Repro.log records its path before the first step so it can be loaded
+// after an interruption. A failed restore leaves that save in place and fails the run.
 // Results go to the console and to Repro.log next to the game.
 #ifndef REPRO_H
 #define REPRO_H
+
+class Script;
 
 namespace Repro
 {
@@ -59,7 +63,11 @@ bool ConsoleCommand(const char* apLine);
 void Stop(const char* apReason);
 // The game is closing: puts back settings before they are written to the INI. Nothing when no script runs.
 void Shutdown();
-// A save is about to load or the game is going back to the main menu. Unless the script itself asked for it, the
+// Called only for actual failures. Ignore unrelated scripts running inside a console command.
+void OnCommandFailure(const Script* apScript);
+// The temporary save must not rotate backups or become the player's most recent save.
+bool IsRecoverySave(const char* apName);
+// A save has loaded or the game is going back to the main menu. Unless the script itself asked for it, the
 // script stops and its world is not restored, since the player chose another one.
 void OnWorldReplaced();
 }  // namespace Repro
