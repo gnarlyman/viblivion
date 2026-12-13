@@ -150,11 +150,9 @@ bool ScriptRunner::Run(Script* apScript, TESObjectREFR* apOwnerObject, ScriptLoc
                 break;
             if (!pRefObject)
                 pRefObject = apOwnerObject;
-            bool bStoppedAfterSuccess = false;
-            if (!EvaluateLine(apScript, eNextExp, pRefObject, iLineSize, uiDataOffset, iSkipLines, iCurrentLine, 0, 0,
-                              &bStoppedAfterSuccess))
+            if (!EvaluateLine(apScript, eNextExp, pRefObject, iLineSize, uiDataOffset, iSkipLines, iCurrentLine, 0, 0))
             {
-                if (abIsPartialScript && !bStoppedAfterSuccess)
+                if (abIsPartialScript)
                     Repro::OnCommandFailure(apScript);
                 bbadscript = true;
                 break;
@@ -318,12 +316,11 @@ bool ScriptRunner::EndianGetNextLine(Script* apScript, SCRIPT_OUTPUT& aeNextExp,
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x005169A0 XB1.2.1 0x822644D0 PC1.2 0x00516C00 PC1.1 0x0050BDE0 PC1.0 0x0050C260 XB1.0 ?.
 bool ScriptRunner::EvaluateLine(Script* apScript, SCRIPT_OUTPUT aeExp, TESObjectREFR* apFunctionOwner, SInt32& aiLineSize,
-    UInt32 auiDataOffset, UInt32& aiSkipLines, UInt32 auiCurrentLine, bool abEndian, bool abActionInit,
-    bool* apStoppedAfterSuccess)
+    UInt32 auiDataOffset, UInt32& aiSkipLines, UInt32 auiCurrentLine, bool abEndian, bool abActionInit)
 {
     char* pCompiledData = (char*)apScript->GetCompiledData();
     UInt32 uiCurrentOffset = auiDataOffset;
-    double fVal = 0.0;
+    double fVal;
     if (aeExp == FLOW_BEGIN)
     {
         SInt32 cType = *(SInt16*)(pCompiledData + uiCurrentOffset);
@@ -581,12 +578,7 @@ bool ScriptRunner::EvaluateLine(Script* apScript, SCRIPT_OUTPUT aeExp, TESObject
     if (!pExecute)
         return false;
     if (!pExecute(pParameterDef, pCompiledData, apFunctionOwner, (TESObjectREFR*)this->m_currentContainer, apScript, m_currentVars, fVal, uiCurrentOffset))
-    {
-        // Moving the player ends script execution after changing cells.
-        if (apStoppedAfterSuccess && aeExp == FUNCTION_MOVE_TO_MARKER && fVal == 1.0)
-            *apStoppedAfterSuccess = true;
         return false;
-    }
     return true;
 }
 

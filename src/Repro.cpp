@@ -205,6 +205,7 @@ struct Run
     WIN32_FILE_ATTRIBUTE_DATA kSaveInfo;
     WIN32_FILE_ATTRIBUTE_DATA kCoSaveInfo;
     bool bCoSave;
+    bool bLogStarted;
     bool bSaved;
     bool bRestored;                // the world came back from the restore save
     UInt32 uiSelectedFormID;       // prid selection, kept across console pauses
@@ -240,6 +241,7 @@ Phase s_ePhase = PHASE_IDLE;
 Run s_kRun;
 const Script* s_pCommand;
 bool s_bCommandFailed;
+bool s_bPlayerMoved;
 bool s_bSaving;
 bool s_bRestoring;    // Teardown is loading the restore save
 ReproCompiler* s_pCompiler;
@@ -489,13 +491,14 @@ void WriteLog(bool abFinish = true)
     struct tm* pTm = localtime(&kNow);
     if (pTm)
         strftime(acTime, sizeof(acTime), "%Y-%m-%d %H:%M:%S", pTm);
-    if (!s_kRun.bSaved)
+    if (!s_kRun.bLogStarted)
         fprintf(pFile, "== %s  %s  (%s)\n", acTime, s_kRun.kTitle.c_str(), s_kRun.kSource.c_str());
     for (size_t i = 0; i < s_kRun.kLog.size(); i++)
         fprintf(pFile, "   %s\n", s_kRun.kLog[i].c_str());
     if (abFinish)
         fprintf(pFile, "\n");
     fclose(pFile);
+    s_kRun.bLogStarted = true;
     s_kRun.kLog.clear();
 }
 
@@ -712,7 +715,9 @@ bool RunCommand(const std::string& akLine, TESObjectREFR* apOwner)
     kScript.SetText(kLine.c_str());
     s_pCommand = &kScript;
     s_bCommandFailed = false;
-    bool bCompiled = kScript.CompileAndRun(MenuConsole::Instance(true)->QConsoleCompiler(), SYSTEM_WINDOW_COMPILER, apOwner);
+    s_bPlayerMoved = false;
+    bool bCompiled =
+        kScript.CompileAndRun(MenuConsole::Instance(true)->QConsoleCompiler(), SYSTEM_WINDOW_COMPILER, apOwner);
     s_pCommand = 0;
     return bCompiled && !s_bCommandFailed;
 }
@@ -1014,10 +1019,10 @@ void JournalSettingPtr(Setting* apSetting)
 bool UnchangedFile(const std::string& akPath, const WIN32_FILE_ATTRIBUTE_DATA& arOriginal)
 {
     WIN32_FILE_ATTRIBUTE_DATA kNow;
-    return GetFileAttributesExA(akPath.c_str(), GetFileExInfoStandard, &kNow)
-        && kNow.nFileSizeHigh == arOriginal.nFileSizeHigh && kNow.nFileSizeLow == arOriginal.nFileSizeLow
-        && !CompareFileTime(&kNow.ftLastWriteTime, &arOriginal.ftLastWriteTime)
-        && !CompareFileTime(&kNow.ftCreationTime, &arOriginal.ftCreationTime);
+    return GetFileAttributesExA(akPath.c_str(), GetFileExInfoStandard, &kNow) &&
+           kNow.nFileSizeHigh == arOriginal.nFileSizeHigh && kNow.nFileSizeLow == arOriginal.nFileSizeLow &&
+           !CompareFileTime(&kNow.ftLastWriteTime, &arOriginal.ftLastWriteTime) &&
+           !CompareFileTime(&kNow.ftCreationTime, &arOriginal.ftCreationTime);
 }
 
 bool MissingFile(const std::string& akPath)
@@ -1027,8 +1032,8 @@ bool MissingFile(const std::string& akPath)
 
 bool RecoveryIntact()
 {
-    return UnchangedFile(s_kRun.kSavePath + ".ess", s_kRun.kSaveInfo)
-        && (s_kRun.bCoSave ? UnchangedFile(s_kRun.kSavePath + ".obse", s_kRun.kCoSaveInfo)
+    return UnchangedFile(s_kRun.kSavePath + ".ess", s_kRun.kSaveInfo) &&
+           (s_kRun.bCoSave ? UnchangedFile(s_kRun.kSavePath + ".obse", s_kRun.kCoSaveInfo)
                            : MissingFile(s_kRun.kSavePath + ".obse"));
 }
 
@@ -1089,9 +1094,9 @@ bool SaveForRestore()
 
 void DeleteRestoreSave()
 {
-    if (!RecoveryIntact() || !DeleteFileA((s_kRun.kSavePath + ".ess").c_str())
-        || (s_kRun.bCoSave && !DeleteFileA((s_kRun.kSavePath + ".obse").c_str()))
-        || !RemoveDirectoryA(s_kRun.kSaveDirectory.c_str()))
+    if (!RecoveryIntact() || !DeleteFileA((s_kRun.kSavePath + ".ess").c_str()) ||
+        (s_kRun.bCoSave && !DeleteFileA((s_kRun.kSavePath + ".obse").c_str())) ||
+        !RemoveDirectoryA(s_kRun.kSaveDirectory.c_str()))
     {
         Report("ERROR  could not safely remove recovery files for %s", s_kRun.kSavePath.c_str());
         s_kRun.iErrors++;
@@ -1754,7 +1759,8 @@ void Teardown()
     if (s_kRun.bSaved && !s_kRun.bWorldLost)
     {
         s_bRestoring = true;
-        bool bSamePath = sLocalSavePath.uValue.str &&
+        bool bSamePath =
+            sLocalSavePath.uValue.str &&
             s_kRun.kSavePath == std::string(BSUtilities::pPersonalPath) + sLocalSavePath.uValue.str + s_kRun.kSaveName;
         bool bLoaded = bSamePath && RecoveryIntact() && pSaveLoadGame->LoadGame(0, s_kRun.kSaveName.c_str(), false);
         s_bRestoring = false;
@@ -1899,9 +1905,15 @@ void Stop(const char* apReason)
     }
 }
 
-void OnCommandFailure(const Script* apScript)
+void OnPlayerMoved(const Script* apScript)
 {
     if (s_pCommand && apScript == s_pCommand)
+        s_bPlayerMoved = true;
+}
+
+void OnCommandFailure(const Script* apScript)
+{
+    if (s_pCommand && apScript == s_pCommand && !s_bPlayerMoved)
         s_bCommandFailed = true;
 }
 

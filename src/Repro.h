@@ -63,7 +63,8 @@ bool ConsoleCommand(const char* apLine);
 void Stop(const char* apReason);
 // The game is closing: puts back settings before they are written to the INI. Nothing when no script runs.
 void Shutdown();
-// Called only for actual failures. Ignore unrelated scripts running inside a console command.
+// A successful player MoveTo deliberately stops the interpreter. Distinguish it from failed dispatch.
+void OnPlayerMoved(const Script* apScript);
 void OnCommandFailure(const Script* apScript);
 // The temporary save must not rotate backups or become the player's most recent save.
 bool IsRecoverySave(const char* apName);

@@ -2156,10 +2156,12 @@ bool Script::MoveToFunction(SCRIPT_FUNCTION_ARGS)
         Script::MoveToFunctionBase(apRefObject, pTargRef, fX, fY, fZ);
         if (apRefObject == pPlayer)
         {
-            afReturnValue = 1.0;
+            Repro::OnPlayerMoved(apScript);
             return false;
         }
     }
+    else
+        Repro::OnCommandFailure(apScript);
     return true;
 }
 
