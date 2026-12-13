@@ -1384,7 +1384,9 @@ HRESULT VulkanDevice::W_Clear(DWORD Count, const D3DRECT* pRects, DWORD Flags, D
                 a.clearValue.color.float32[0] = ((Color >> 16) & 0xFF) / 255.0f;
                 a.clearValue.color.float32[1] = ((Color >> 8) & 0xFF) / 255.0f;
                 a.clearValue.color.float32[2] = (Color & 0xFF) / 255.0f;
-                a.clearValue.color.float32[3] = ((Color >> 24) & 0xFF) / 255.0f;
+                const bool bOpaqueAlpha =
+                    m_apRT[i]->m_pStorage->fmt && m_apRT[i]->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_ONE;
+                a.clearValue.color.float32[3] = bOpaqueAlpha ? 1.0f : ((Color >> 24) & 0xFF) / 255.0f;
             }
     }
     if ((Flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && m_pDS && m_pDS->m_pStorage->hasImage)

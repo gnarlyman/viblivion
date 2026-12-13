@@ -1351,6 +1351,10 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
         return D3DERR_INVALIDCALL;  // D3D9 only resolves into single-sample surfaces
     if ((si.aspect | di.aspect) & VK_IMAGE_ASPECT_DEPTH_BIT)
         return StretchDepth(s, d, sr, dr);
+    // D3D9 X8 formats carry opaque 1.0 alpha when resolved or copied into an alpha-carrying target (e.g. A8R8G8B8).
+    const bool bForceAlphaOne = s->m_pStorage->fmt && d->m_pStorage->fmt &&
+                                s->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_ONE &&
+                                d->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_IDENTITY;
     bool bSameSize = (sr.right - sr.left) == (dr.right - dr.left) && (sr.bottom - sr.top) == (dr.bottom - dr.top);
     if (si.samples > 1 && bSameSize && si.format == di.format)
     {
@@ -1365,6 +1369,8 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
         r.extent = {(uint32_t)(sr.right - sr.left), (uint32_t)(sr.bottom - sr.top), 1};
         vkCmdResolveImage(hCmd, si.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di.image,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        if (bForceAlphaOne)
+            FillRectAlphaOne(hCmd, d, dr);
         bool bWhole = r.extent.width == s->Width() && r.extent.height == s->Height() && d->Width() == s->Width() &&
                       d->Height() == s->Height();
         // A scaled scene: the back buffer's top-left corner resolved into the whole of a smaller target.
@@ -1439,6 +1445,8 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
             vkCmdBlitImage(hCmd, kSrcImg.image, eSrcL, di.image, eDstL, 1, &b, bLinear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
         }
     }
+    if (!bSameImage && bForceAlphaOne)
+        FillRectAlphaOne(hCmd, d, dr);
     if (bSameImage)
         Transition(hCmd, si, SampledLayout(si));
     else

@@ -1542,7 +1542,14 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
         Renderer::SetDoCanopyShadowPass(on);
         break;
     case 38:
-#ifndef VIBLIVION // HDR, bloom and anti-aliasing combine freely
+#ifdef VIBLIVION // HDR and anti-aliasing combine freely; Bloom stays mutually exclusive unless bBlurWithHDR=1
+        if (this->bValidate && !Renderer::GetHighDynamicRange() && !Renderer::GetBlurWithHDR() && Renderer::GetUseBlurShader())
+        {
+            this->bValidate = 0;
+            DoClick(0x2F, pTiles[0x2E]);
+            this->bValidate = 1;
+        }
+#else // HDR, bloom and anti-aliasing combine freely
         if (this->bValidate && !Renderer::GetHighDynamicRange())
         {
             if (this->eCurrentAntiAliasingLevel)
@@ -1677,7 +1684,14 @@ void VideoMenu::DoClick(SInt32 aiID, Tile* apTarget)
         BSShaderManager::bDynamicWindowReflections = on;
         break;
     case 47:
-#ifndef VIBLIVION // bloom runs after the HDR tone map
+#ifdef VIBLIVION // bloom runs alongside HDR only when bBlurWithHDR=1
+        if (this->bValidate && !Renderer::GetUseBlurShader() && Renderer::GetHighDynamicRange() && !Renderer::GetBlurWithHDR())
+        {
+            this->bValidate = 0;
+            DoClick(0x26, pTiles[0x25]);
+            this->bValidate = 1;
+        }
+#else // bloom runs after the HDR tone map
         if (!Renderer::GetUseBlurShader() && Renderer::GetHighDynamicRange())
         {
             this->bValidate = 0;

@@ -897,6 +897,13 @@ public:
     void W_SetGammaRamp(const D3DGAMMARAMP* pRamp, bool bIdentity);
     bool EnsureGammaPass();
     void DestroyGammaPass();
+    VkPipelineLayout m_hAlphaOnePipeLayout = VK_NULL_HANDLE;
+    VkPipeline m_hAlphaOnePipeline = VK_NULL_HANDLE;
+    VkFormat m_eAlphaOnePipeFormat = VK_FORMAT_UNDEFINED;
+    VkShaderModule m_hAlphaOneVS = VK_NULL_HANDLE, m_hAlphaOnePS = VK_NULL_HANDLE;
+    bool EnsureAlphaOnePass(VkFormat eFormat);
+    void DestroyAlphaOnePass();
+    void FillRectAlphaOne(VkCommandBuffer hCmd, VkSurfaceObj* pDst, const RECT& r);
     bool CreateSwapchain();
     void DestroySwapchain();
     bool CreateBackBuffer(std::string& error);

@@ -1398,7 +1398,13 @@ NiDX9Renderer* Renderer::Init(HWND ahWnd, HINSTANCE ahInstance)
         || (pCaps->TextureCaps & D3DPTEXTURECAPS_NONPOW2CONDITIONAL);
     BSShaderManager::bHDR = Renderer::GetHighDynamicRange() && Renderer::QDoImageSpaceEffects() && Renderer::bFloatBlend;
 #ifdef VIBLIVION
-    BSShaderManager::bBlurShader = Renderer::QDoImageSpaceEffects() && Renderer::GetUseBlurShader();   // with HDR too
+    // Stock Oblivion_default.ini omits bUseBlurShader (default true), and Retail persists
+    // bUseBlurShader=1 to Oblivion.ini even while HDR is active, relying on !BSShaderManager::bHDR
+    // to keep Bloom off. Suppress Bloom under HDR unless [BlurShader] bBlurWithHDR=1 opts in.
+    if (BSShaderManager::bHDR && !Renderer::GetBlurWithHDR())
+        Renderer::bUseBlurShader.uValue.b = false;
+    BSShaderManager::bBlurShader = (!BSShaderManager::bHDR || Renderer::GetBlurWithHDR())
+        && Renderer::QDoImageSpaceEffects() && Renderer::GetUseBlurShader();
 #else
     BSShaderManager::bBlurShader = !BSShaderManager::bHDR && Renderer::QDoImageSpaceEffects() && Renderer::GetUseBlurShader();
 #endif
@@ -1737,6 +1743,9 @@ SettingT<INISettingCollection> Renderer::iTexMipMapMinimum("iTexMipMapMinimum:Di
 // DEST PC1.2.1 0x00A19050 XB1.2.1 ? PC1.2 0x00A18D70 PC1.1 0x009F05F0 PC1.0 0x009DEF90 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B06D34 XB1.2.1 ? PC1.2 0x00B06D34 PC1.1 0x00AF0684 PC1.0 0x00AD95D4 XB1.0 ?. Name src: OR PDB
 SettingT<INISettingCollection> Renderer::bUseBlurShader("bUseBlurShader:BlurShader", true);
+#ifdef VIBLIVION
+SettingT<INISettingCollection> Renderer::bBlurWithHDR("bBlurWithHDR:BlurShader", false);
+#endif
 
 // INIT PC1.2.1 0x009DD5A0 XB1.2.1 ? PC1.2 0x009DD2C0 PC1.1 0x009A4300 PC1.0 0x0099D780 XB1.0 ?.
 // DEST PC1.2.1 0x00A19080 XB1.2.1 ? PC1.2 0x00A18DA0 PC1.1 0x009F0600 PC1.0 0x009DEFA0 XB1.0 ?.

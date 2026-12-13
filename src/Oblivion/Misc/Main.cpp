@@ -6308,7 +6308,7 @@ void Main::ApplyVideoSettings(bool abFromIni)
     // Image space first: the device's multisampling depends on HDR.
     bool bImageSpace = Renderer::QDoImageSpaceEffects() && BSShaderManager::eShaderLevel >= 2;
     bool bHDR = Renderer::GetHighDynamicRange() && bImageSpace && Renderer::bFloatBlend;
-    bool bBlur = bImageSpace && Renderer::GetUseBlurShader();   // bloom runs after the HDR tone map when both are on
+    bool bBlur = (!bHDR || Renderer::GetBlurWithHDR()) && bImageSpace && Renderer::GetUseBlurShader();
     BSShaderManager::bBlurShader = bBlur;
     // Only a changed setting swaps the shaders: startup may have resolved HDR differently (unsupported, say).
     if (Renderer::GetHighDynamicRange() != s_bSnapHDRSetting)

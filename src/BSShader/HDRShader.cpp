@@ -842,10 +842,15 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     }
 #endif
     BSRenderedTexture* pSaved = g_spHDRLuminanceTexture;
+#ifdef VIBLIVION
+    const UInt32 uiLumFmt = HDRShader::GetLuminanceFormat();
+#else
+    const UInt32 uiLumFmt = 0x71;
+#endif
     if (!pSaved)
     {
         UInt32 uiFinalWidth = pFinal->GetWidth();
-        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiFinalWidth, 4, 0x71, 0);
+        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiFinalWidth, 4, uiLumFmt, 0);
         uiCurrentPass = 0xC;
         SetRenderedTexture(pFinal);
         HDR_RENDER(uiClear, pLum, 0);
@@ -854,7 +859,7 @@ void HDRShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource, BS
     else
     {
         UInt32 uiPrevWidth = pSaved->GetWidth();
-        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiPrevWidth, 4, 0x71, 0);
+        BSRenderedTexture* pLum = BSShaderManager::pTextureManager->BorrowRenderedTexture(BSShaderManager::pRenderer, uiPrevWidth, 4, uiLumFmt, 0);
         uiCurrentPass = 0xB;
         SetRenderedTexture(g_spHDRLuminanceTexture);
         spSourceTexture = pFinal->GetTexture();
@@ -1128,6 +1133,24 @@ BSRenderedTexture* BSTextureManager::CreateRenderedTexture(NiRenderer* apRendere
 
 // Per-format enable switches checked before falling back from D3DFMT_A16B16G16R16 to the float format.
 extern bool g_abPassTypeEnabled[13];
+#ifdef VIBLIVION
+extern rhi::Instance* g_pkD3D9;
+
+// Use 32-bit float (0x74 = A32B32G32R32F) for g_spHDRLuminanceTexture so high-FPS (240+ Hz) eye-adaptation
+// lerps in HDR006.pso do not stall prematurely against FP16 10-bit mantissa quantization.
+UInt32 HDRShader::GetLuminanceFormat()
+{
+    static UInt32 s_uiFmt = 0;
+    if (!s_uiFmt)
+    {
+        const bool bFp32 = g_abPassTypeEnabled[11] && g_pkD3D9
+            && g_pkD3D9->CheckDeviceFormat(0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, D3DUSAGE_RENDERTARGET, D3DRTYPE_TEXTURE,
+                   D3DFMT_A32B32G32R32F) >= 0;
+        s_uiFmt = bFp32 ? 0x74u : 0x71u;
+    }
+    return s_uiFmt;
+}
+#endif
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 F0x008000F0 XB1.2.1 ? PC1.2 F0x007BD5F0 PC1.1 F0x0085FF90 PC1.0 F0x00898D40 XB1.0 ?.
 void HDRShader::ReloadShaders()
