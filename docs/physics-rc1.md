@@ -190,7 +190,7 @@ Market overtake runs in both views were V#2531 and 2536 at 24 FPS and V#2539 and
 
 ### Consecutive capture check
 
-The release completed 38 headless runs and exited cleanly in each. The 30 custom routes at 24, 120, 144 and 240 FPS recorded 6,490 images including the lead-in and release. All 4,088 image pairs in the active input windows had measurable screen motion and zero pairs had identical full-frame luminance. The 240 FPS runs V#2559?2566 include a mounted jump and a first-person Market District overtake. This is a screen-level integrity check. It cannot rule out uneven spacing, a held limb or NPC pose within an otherwise changing frame, or delayed presentation on a physical monitor.
+The release completed 38 headless runs and exited cleanly in each. The 30 custom routes at 24, 120, 144 and 240 FPS recorded 6,490 images including the lead-in and release. All 4,088 image pairs in the active input windows had measurable screen motion and zero pairs had identical full-frame luminance. The 240 FPS runs V#2559 through V#2566 include a mounted jump and a first-person Market District overtake. This is a screen-level integrity check. It cannot rule out uneven spacing, a held limb or NPC pose within an otherwise changing frame, or delayed presentation on a physical monitor.
 
 The eight remaining runs are the paired tests below. The 38-run sample is a release check. Broader historical measurements throughout this document describe their respective experimental builds. A new full sweep against unmodified upstream main was not part of this release check.
 
