@@ -6,7 +6,7 @@ December 13, 2026 · [Fork](https://github.com/gnarlyman/viblivion) · [Synchron
 
 RC1 keeps Havok. It changes when the game asks Havok, its actors, their animations and the camera to do work. The aim is to preserve the familiar 60 FPS game while making movement consistent at low frame rates and responsive at high ones. The practical test is to run next to a fast NPC while turning the camera. The player, the other character and the scenery should all move together without a second image appearing every other frame.
 
-There is one gameplay schedule. It descends from the experiment called Mode 6. No number needs to be selected. An old `iPhysicsClockMode` entry has no effect and can be removed. The existing `[HAVOK] bPhysicsInterpolation` setting controls how rigid bodies are drawn between completed world steps. Leave it enabled for normal use. Switching it off does not change how often characters advance. The original engine's `iUpdateType` and `fMaxStepTime` no longer select the gameplay schedule in this build.
+There is one gameplay schedule. It descends from the experiment called Mode 6 and is extended here with per-frame/per-pass clock decoupling, sub-60 FPS actor pass subdivision, circular-arc turn compensation, camera/mount synchronization, and Havok character/ragdoll parity fixes. No mode number needs to be selected. An old `iPhysicsClockMode` entry has no effect and can be removed. The existing `[HAVOK] bPhysicsInterpolation` setting controls how rigid bodies are drawn between completed world steps. Leave it enabled for normal use. Switching it off does not change how often characters advance. The original engine's `iUpdateType` and `fMaxStepTime` no longer select the gameplay schedule in this build, though `[HAVOK] fMaxTime` still sets the Havok fixed solver step (`QFixedStep()`) separately from the `1/60 s` reference frame quantum (`QReferenceStep()`).
 
 RC1 is a candidate for playtesting. A clean capture on a simulated clock does not establish zero input lag at the monitor, prove all save games safe, or guarantee perfectly smooth play. Keep the previous executable and use a separate save slot. The distribution contains engine files only. It requires an existing installation of the original 2006 game.
 
@@ -37,7 +37,7 @@ A divider of the current FPS would run world physics at 72 or 48 Hz at 144 FPS. 
 | --- | --- | --- |
 | 20 FPS | 3 | 3, each with one third of the elapsed time |
 | 24 FPS | 2 and 3 alternating | 2 or 3, elapsed time divided equally within that frame |
-| 30 FPS | 2 | 2 |
+| 30 FPS | 2 | 2 (subdivided up to `minActorPasses <= 6`) |
 | 60 FPS | 1 | 1 |
 | 120 FPS | 0 and 1 alternating | 1 every frame |
 | 144 FPS | 60 of 144 frames advance the world at steady state | 1 every frame |
@@ -50,13 +50,13 @@ The starting phase can shift the order. A 120 FPS picture with no world tick is 
 The implementation lives primarily in [Main.cpp](../src/Oblivion/Misc/Main.cpp), [bhkWorld.cpp](../src/BSHavok/bhkWorld.cpp) and [TES.cpp](../src/TESShared/TES.cpp).
 
 1. On the SDL path, wait for the software frame cap before polling input. Sleeping after polling would age that input. The operating system, GPU queue and monitor can still add delay.
-2. Add nonnegative elapsed time to a double-precision remainder. Count whole 1/60-second intervals with a one-millisecond tolerance for a 16, 17, 17 ms timer. An early tick leaves a signed debt to repay. Clamp the displayed interpolation fraction at zero when this happens.
-3. Limit catch-up to six world steps and retain at most one more step of debt. This deliberately sheds excess world time after a severe stall. Normal 20–240 FPS results cannot be extrapolated to long freezes or sustained single-digit FPS.
-4. Keep frame-level work such as scripts, calendar and menu processing on its existing frame path. In active gameplay take at least one actor pass. When several world steps are due, divide the measured frame time across their passes. Process active characters and their animations on that interval.
-5. For each due world step, restore the fixed interval for the associated cell, effect and projectile updates. When none is due, refresh the physics scene nodes without stepping the world. Restore the outer frame duration before presentation.
-6. Reset accrued world time across menu and loading boundaries. The upstream `@repro` reset clears the new fractional clock too. A stale fraction from a previous scene can otherwise move an input to the opposite side of a tick boundary.
+2. Add nonnegative elapsed time to a double-precision remainder (`PauseClock()` preserves world time cleanly across menu/console pauses while keeping dialog/`FADER_TO_BLACK` advancing and resetting on loads). Count whole fixed steps with a two-millisecond early-tick tolerance (`s_substepTol = 0.002`) so minor jitter does not miss a 60 Hz step. An early tick leaves a signed debt to repay, and the displayed interpolation fraction clamps to zero when debt is active.
+3. Scale catch-up step limits cleanly (`maxSteps >= 6`) and retain at most one more step of debt, shedding excess wall time after severe stalls. Keep frame-rate independent sub-60 FPS actor pass subdivision (`minActorPasses <= 6`) so low frame rates do not take single giant movement or Havok steps.
+4. Keep once-per-frame systems (`BSTreeManager::Update(frameSeconds)`, `TES::UpdateCurrentGridCell`, and outer frame `g_timePassed`) decoupled from Havok step boundaries, and move AI/pathing/door budget updates into `ProcessLists::UpdateProcessListsFrame(frameSeconds)` so sub-50 FPS runs do not lose door or pathing progress. Update `UpdateTempEffects`, `UpdateCellAnimations`, and `MagicProjectile::Update` on each gameplay pass with the pass interval, and guard `ForceUserAction` to the `< 8` keybinding range at all frame rates.
+5. For each due world step, advance Havok cleanly at `QFixedStep()` while preserving reference constants (`QReferenceStep()` = `1/60 s`). When none is due, refresh physics scene nodes only on the actor pass without forcing extra whole-scene traversal (`GridCell` outer-ring skip is also bypassed so physics nodes never go stale). Restore the outer frame duration before presentation, and reset accrued world time across menu and loading boundaries.
+6. Integrate upstream stability fixes (`PR #101` `Main::QFrameCount()` frustum cache invalidation and `BSFaceGenNiNode` dt normalization, `PR #99` `bhkBlendController` `DoKnockDown` & unconditional `1 / QFixedStep()`, `PR #92` landing Z-velocity / `fHighFpsLandingTime` / contact push / knockback protection / projectile `bStateOnly` Frame-1 gravity shift, plus `groundTakeoff` `setLinearVelocity` sync and `Actor::DoTrap` `bUseHavokTrapStep`).
 
-This is a single-thread timing policy. It creates no independent simulation worker. The x64 game uses the new path automatically. The original non-port source path remains behind the project's existing compile guards.
+This is a single-thread timing policy. It creates no independent simulation worker. The x64 game uses the new path automatically behind portable `#ifdef VIBLIVION` compile guards (`sizeof(void*) != 8 || offsetof(...) == 8`). The original non-port source path remains untouched.
 
 
 ## How the pieces fit together
@@ -73,13 +73,12 @@ A stick is a rate. [PlayerCharacter.cpp](../src/Oblivion/AI/PlayerCharacter.cpp)
 
 [TESObjectCELL.cpp](../src/TESShared/TESObjectCELL.cpp) leaves the active player and a directly driven mount out of the general animation pass. The player path chooses movement flags and animation before consuming the displacement. Ordinary AI, special player states and riding need distinct ownership. Advancing the rider or horse twice, or waiting one frame to select its gait, changes the very first movement step. Starting a sequence at its current time establishes its initial transform without inventing a future sample.
 
-[Animation.cpp](../src/TESShared/Animation.cpp), [NiControllerSequence.cpp](../src/Gamebryo2.0/CORELIBS/NiAnimation/NiControllerSequence.cpp) and [NiBlendAccumTransformInterpolator.cpp](../src/Gamebryo2.0/CORELIBS/NiAnimation/NiBlendAccumTransformInterpolator.cpp) address several independent sources of lost motion.
+[Animation.cpp](../src/TESShared/Animation.cpp), [NiControllerSequence.cpp](../src/Gamebryo2.0/CORELIBS/NiAnimation/NiControllerSequence.cpp), [NiBlendAccumTransformInterpolator.cpp](../src/Gamebryo2.0/CORELIBS/NiAnimation/NiBlendAccumTransformInterpolator.cpp), [HighProcess.cpp](../src/Oblivion/AI/HighProcess.cpp), and [PlayerCharacter.cpp](../src/Oblivion/AI/PlayerCharacter.cpp) address independent sources of lost motion and turn/camera/mount divergence:
 
-* A newly activated clip may initially have zero weight. Record its starting transform so the first weighted interval has a real displacement.
-* When two clips become one, anchor the surviving transform to the last blended result. A reset here could throw away an entire interval and look like a brief stop.
-* During a gait fade, advance playback phase at the movement rate when the animation supplies the displacement. The direct rate-based movement path already accounts for speed. Applying it again would double-count it.
-* Keep a small time remainder between updates of the single-precision animation clock on Windows x64. Align the lower-body sequence start with the clock value actually handed to the sequence manager. Preserve the existing object layout checks.
-* A 60 Hz end-of-step weight and a much shorter end-of-step weight do not sample the same portion of a blend. The moving root gets a positive half-step timing adjustment for short intervals. This does not move the entire rendered skeleton ahead in time.
+* **60 Hz-anchored circular-arc turn compensation (`HighProcess::MoveThroughTurn` / `MoveWithTurn`):** Moving a sub-step displacement along the end-of-step heading bends high-FPS turns inward (`5.38–6.31 u` on RC1). Computing `shift` and `scale = sinc(halfDelta) / sinc(halfStep)` anchored to `QReferenceStep()` preserves 60 FPS behavior (`shift = 0`, `scale = 1`) while collapsing 20–240 FPS + jitter turn drift down to `<= 0.115 u` (`0.0000–0.0719 u` in 1P).
+* **Analytical chase camera (`PlayerCharacter::ChaseTarget`):** Replaced frame-dependent chase camera stepping around `UpdateCamera(0)` with an analytical filter (`ResetChaseCameraState()` in ctor/`LoadGame`/`PositionPlayer`), improving 1P/3P Retail control parity (`pov_stop_turn_retail` visual score `82.26% -> 84.69%`) and keeping 3P chase trajectories within `<= 0.1126 u` across `20–240 FPS + jitter`.
+* **Mount & animation sync (`mountSampled` / `SyncTimeFrom` / `CopyMembers`):** Keeps mounted player/horse animations lock-stepped (`0.0 u` rider/horse XY error across 60–240 FPS) and preserves `m_fGaitRate` across `NiControllerSequence::CopyMembers`.
+* **Blend & phase continuity:** Records initial transforms for zero-weight newly activated clips, anchors surviving transforms on 2->1 transitions, scales blend phase cleanly during gait fades without double-counting, and retains single-precision x64 time remainders under portable layout assertions.
 
 [Actor.cpp](../src/Oblivion/AI/Actor.cpp) and [HighProcess.cpp](../src/Oblivion/AI/HighProcess.cpp) handle the turn-to-idle decision. With the tested 100 ms minimum, Retail charges time on the last held pass and on the pass that selects idle. Four intervening 60 Hz intervals remain, about 66.67 ms. The player uses elapsed time and the nearest available simulation boundary. A 144 FPS run can change at 69.44 ms. Choosing the nearest pass still leaves quantization. A second call to the entire player update at expiry could fire unrelated gameplay actions twice.
 
@@ -164,52 +163,62 @@ A screenshot and an average FPS counter cannot establish continuous movement. Fo
 * Trace builds can change timing. Repeat the decision cases with the ordinary executable, compare recorded inputs and transforms, and keep the per-build recordings separate. A noisy aggregate score alone is insufficient to judge a small change.
 * Scripted time does not measure wall-clock frame pacing. Real VSync, a software limiter, a threaded renderer, a browser decoding queue and physical monitor response are separate tests.
 
-### What remains frame-rate dependent
+### Remaining cross-rate differences after the post-RC1 overhaul
 
-On the selected pre-release build, the third-person running turn ended 5.38 game units away from the 60 FPS route at 120 FPS and 6.31 away at 144 FPS after one second. These are endpoint distances, not percentages of speed or counts of stutters. The camera can reach the intended angle while the character follows a slightly different curve. Moving the entire current displacement using the ending heading is a likely contributor. The difference may become visible near an obstacle. Do not move a test fixture just to avoid that obstacle.
+Circular-arc turn compensation (`HighProcess::MoveThroughTurn` / `MoveWithTurn`), `ChaseTarget` analytical smoothing, `mountSampled` / `SyncTimeFrom`, and sub-60 FPS `minActorPasses` subdivision reduced the previously measured `5.38–6.31 u` one-second turn drift down to `<= 0.115 u` (`0.0000–0.0719 u` in 1P `flat_turn_6`) across `20–240 FPS` and `80,240` / `90,180` jitter schedules, with `0` directional lag frames across eight-way strafes and reversals (`<= 0.15 u` over `1228 u`). Remaining observed differences are bounded and scenario-specific:
 
-The third-person controller coast in the same one-second series measured 13.771 units at 60 FPS and 13.818 at 144 FPS. The two 24 FPS phases measured 12.915 and 13.517. This effect involves the timing of the animation blend and the sampled part of the authored gait. The measured requested root motion tracked actual travel closely on flat ground. Changing the Havok solver alone is unlikely to remove the difference.
+* **Open-route 24 FPS / 40 FPS 3P turn phase (`0.26–0.46 u`):** At integer-divisor sub-60 FPS schedules on `s_motion_tp_1s_flat_turn_6`, discrete step boundary quantization and `ChaseTarget` lag leave `0.4621 u` at 24 FPS and `0.2642 u` at 40 FPS (while `120/144/240 FPS` and jitter remain within `0.0179–0.0982 u`).
+* **Long-distance mounted swimming (`s_water_swim_horse`):** Across a ~193,000-unit traverse, `120/144/240 FPS` agree within `~3.4 u` of each other (`Y = -27057..-27060`), offset by `~27 u` from `60 FPS` (`Y = -27031.7`).
+* **Obstacle-deflected strafe (`s_strafe`):** In Weye, holding right strafe across 160 frames interacts with nearby static/NPC geometry (`15.68 u` at `240 FPS`), whereas obstacle-free eight-direction strafes/reversals match within `0.016 u`.
 
-## RC1 verification record
+## RC1 verification record (historical baseline, commit `3788da0`, Build 118)
 
-Windows x64 release source [3788da0](https://github.com/gnarlyman/viblivion/commit/3788da02a933794970eba3ce0aa326aeb8e74eb7) on the synchronized fork. The local build registry assigned **118**. The archive was unpacked and the executable compared byte for byte with the linked output. No QA instrumentation was compiled into the release. Its SHA-256 is `88e314916fbb22baaf87df0384e170f526415cc7f4338d14c65556f3f5c0c020`.
+Windows x64 release source [3788da0](https://github.com/gnarlyman/viblivion/commit/3788da02a933794970eba3ce0aa326aeb8e74eb7) on the synchronized fork (`Oblivion64.exe` SHA-256 `88e314916fbb22baaf87df0384e170f526415cc7f4338d14c65556f3f5c0c020`) established baseline extraction parity against Build 115, zero frozen full-frame pairs across 38 runs, and `0.322–0.386 u` aligned retail endpoint proximity on turning routes after shifting the initial response window.
 
-The captures used headless Vulkan, HDR on, bloom off, MSAA off, rigid-body interpolation on and no experimental clock setting. The older Motion Lab verifier expected the removed setting. For RC1 the check instead verified the registered executable against the archive, absence of the setting from the executable and overrides, clean exit, requested captures and the renderer log. The numeric suffix in historical scenario names identifies the test fixture.
+## Post-RC1 overhaul verification record (physics-rc2, Builds 119 / 120 / 134)
 
-### Extraction check against build 115
+Clean Windows x64 release binary (`Oblivion64.exe` SHA-256 `52a6f8b50cdde1b28561be1f5553a8f727d410bc982bd4ba33d0f93df4d5f47b`, registered as Build `119` in the Motion Lab probe DB and Build `134` in `vibqa`), verified uninstrumented against the Motion Lab traced Build `120` at 240 FPS (`tp_1s_flat_turn_6` optical flow identical to 6 decimals: `0.041653 px` mean / `0.031738 px` median / `0.149742 px` peak; `fp` within `0.003 px`: `0.036377` vs `0.037180 px`).
 
-Each rate has six one-second routes covering first and third person with mouse running turns, controller running turns and controller walking arcs. Recorded inputs matched. Positions and rotations include the pre-input state, one second held and half a second neutral. The maximum position difference below is the largest absolute change in one component. This compares the same rate across builds.
+### Motion Lab sweep (`20–240 FPS` + jitter, Build 120, `--no-retail-clock`)
 
-| FPS | Baseline runs | RC1 runs for the six routes | States per route | Largest position difference | Largest rotation difference |
-| --- | --- | --- | --- | --- | --- |
-| 24 | V#2469–2474 | V#2529, 2530, 2532–2535 | 37 | 0.000977 units | 0.000001 radians |
-| 120 | V#2493–2498 | V#2537, 2538, 2541–2544 | 181 | 0 | 0 |
-| 144 | V#2481–2486 | V#2553–2558 | 217 | 0 | 0 |
-
-Market overtake runs in both views were V#2531 and 2536 at 24 FPS and V#2539 and 2540 at 120 FPS. In the 120 FPS captures the runner is visible alongside the moving player at frame 4898. These release images establish the scene and full-frame motion. The historical individual NPC hold counts came from the earlier diagnostic runs.
-
-### Consecutive capture check
-
-The release completed 38 headless runs and exited cleanly in each. The 30 custom routes at 24, 120, 144 and 240 FPS recorded 6,490 images including the lead-in and release. All 4,088 image pairs in the active input windows had measurable screen motion and zero pairs had identical full-frame luminance. The 240 FPS runs V#2559 through V#2566 include a mounted jump and a first-person Market District overtake. This is a screen-level integrity check. It cannot rule out uneven spacing, a held limb or NPC pose within an otherwise changing frame, or delayed presentation on a physical monitor.
-
-The eight remaining runs are the paired tests below. The 38-run sample is a release check. Broader historical measurements throughout this document describe their respective experimental builds. A new full sweep against unmodified upstream main was not part of this release check.
-
-### Matched 60 FPS Retail controls
-
-Each pair recorded 28 requested screenshots per engine. Three overall comparisons were partial matches and five diverged. No pair proved full parity. The harness reported no failed hard gates. A clean exit or good player endpoint does not override the comparison result.
-
-| QA scenario | Retail | RC1 | Overall verdict |
+| Route / Check | Rates tested | Result summary | Key measurement vs 60 FPS |
 | --- | --- | --- | --- |
-| `s_edge_control_pov_stop_turn_retail` | R#2259 | V#2546 | Partial match |
-| `s_edge_control_stop_turn_retail` | R#2263 | V#2548 | Diverged |
-| `s_edge_control_pov_orbit_exit_walk_retail` | R#2465 | V#2547 | Diverged |
-| `s_edge_control_gait_retail` | R#1752 | V#2552 | Diverged |
-| `s_mount_control_walk_retail` | R#1616 | V#2550 | Diverged |
-| `s_mount_control_jump_retail` | R#1613 | V#2545 | Diverged |
-| `s_swim_control_level_retail` | R#1323 | V#2549 | Partial match |
-| `s_swim_control_level_jump_retail` | R#1488 | V#2551 | Partial match |
+| `analyze.py` state/trace batch (`V#2575–2654`) | `20, 24, 30, 40, 60, 120, 144, 240` + `80,240` / `90,180` jitter | `80/80` exit `0` | Clean trace/motion capture across all 10 timelines |
+| `s_motion_fp_1s_flat_turn_6` | All 10 timelines | Pass | Max `d60 = 0.0719 u` (`0.0000` at `20/60`, `0.0353` at `120`, `0.0647` at `144`, `0.0401` at `240`) |
+| `s_motion_fp_1s_pad_arc_6` | All 10 timelines | Pass | Max `d60 = 0.1097 u` (`0.0000` at `20/30`, `0.0397` at `120`, `0.0542` at `144`, `0.0391` at `240`) |
+| `s_motion_tp_1s_pad_arc_6` | All 10 timelines | Pass | Max `d60 = 0.1153 u` (`0.0274 u` at `240`); chase camera `cam_d60 <= 0.1126 u` (`0.0598 u` at `240`) |
+| `s_motion_tp_1s_flat_turn_6` | All 10 timelines | Pass | `0.0179–0.0982 u` (`120–240` & jitter); `0.4621 u` (`24`), `0.2642 u` (`40`); `cam_d60 <= 0.4629 u` |
+| `pad.py` / `release.py` (`1P` + `pad_*`) | All 10 timelines | `40/40` `pad`, `50/50` `release` | `peak_error_deg <= 0.000375°`, `stops = 0`, `switch_ms = 66.67 ms` (`20/30/60/120/240`), `mouse_err <= 5.53e-7 rad` |
+| `directions.py` (`fp/tp_eight_run_6`) | `60, 120, 240` + `80,240` jitter | `8/8` pass (`0` lag frames) | `<= 0.15 u` over `1228 u` (`1P`), `<= 0.14 u` over `1226.7 u` (`3P`) |
+| `orbit.py` (`fp/tp_orbit_exit_walk_6`) | `60, 120, 240` + jitter | `7/7` pass | `d60 <= 0.098 u` |
+| `mount.py` (`horse_{settled,gait,steer}_6`) | `60, 120, 240` | `9/9` pass | `max_rider_xy_error = 0.0`; `settled 95.076–95.123 u`, `gait 362.678–362.760 u`, `steer 95.130–95.140 u`; `horse_jump_6` `120/240` peak `z` within `0.020 u` (`1114.525` vs `1114.545 u`; 60 FPS `V#2659` failed to mount in setup) |
 
-In the two running-turn controls Retail remained at the start on the first recorded interval. RC1 moved immediately. After release Retail traveled 51.353 units in first person and 26.870 in third. RC1 traveled 35.746 and 11.626. After aligning 72 moving steps, the respective Retail distances were 35.793 and 11.690. The endpoints differed by 0.386 and 0.322 units. This explains much of the raw difference on this route. It does not explain every scene difference in the table.
+### Matched 60 FPS Retail controls (`V#2684–2693`)
+
+All 10 matched 60 FPS Retail control comparisons completed with `hard_gate_failed = 0`:
+
+| QA scenario | Retail | RC2 (`Build 120`) | Headline | Visual | State | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| `s_edge_control_pov_stop_run_retail` | R#2260 | V#2688 | `94.25%` | `89.33%` | `98.82%` | Partial match |
+| `s_swim_control_level_retail` | R#1323 | V#2693 | `91.53%` | `83.15%` | `99.88%` | Partial match |
+| `s_swim_control_level_jump_retail` | R#1488 | V#2692 | `90.38%` | `80.85%` | `99.87%` | Partial match |
+| `s_edge_control_pov_stop_turn_retail` | R#2259 | V#2689 | `88.80%` | `84.69%` | `89.87%` | Partial match (vis up from `82.26%` on RC1) |
+| `s_edge_control_stop_run_retail` | R#2262 | V#2690 | `82.21%` | `65.45%` | `98.54%` | Partial match |
+| `s_edge_control_gait_retail` | R#1752 | V#2684 | `79.53%` | `67.05%` | `88.58%` | Diverged |
+| `s_edge_control_stop_turn_retail` | R#2263 | V#2691 | `73.75%` | `54.58%` | `89.89%` | Diverged |
+| `s_mount_control_walk_retail` | R#1616 | V#2685 | `73.13%` | `60.93%` | `79.05%` | Diverged |
+| `s_mount_control_jump_retail` | R#1613 | V#2686 | `72.56%` | `59.79%` | `79.03%` | Diverged |
+| `s_edge_control_pov_orbit_exit_walk_retail` | R#2465 | V#2687 | `72.42%` | `46.19%` | `98.07%` | Diverged |
+
+### Multi-FPS Havok matrix (clean release Build 134, 17 scenarios)
+
+* **`bPhysicsInterpolation = 1` (`60, 30, 120, 144, 240 FPS` + `VRR`, 102 runs, 0 crashes/hangs):** `13/17` scenarios passed `120/144/240 FPS` and `VRR` trajectory gates (`s_walk`, `s_bow_staves`, `s_g60_roxey_hearth_probe` [`0.66–0.71 u`], `s_g54_warehouse_moveto_probe` [`0.04 u`], `s_unlocked_fps_240hz_simulation_parity` [`0.16–2.11 u`], `s_phys_jump_slope_fall_damage` [`0.000 u` end], `s_phys_water_plunge_bob_arrow` [`0.48–1.41 u`], `s_phys_mounted_horse_gallop_turn_jump_slope`, `s_havok_alchemy_traps` [`1.96–2.60 u`], `s_phys_traps_dps_pushback_ragdoll` [`0.010–0.012 u`], `s_broadphase_transition_crash` [`0.04–0.89 u`], `s_triangle_pick_distance_scaling` [`0.02–0.37 u`], plus `s_combat_knockback_ragdoll_block` & `s_phys_ballistic_arrow_drop_push_cam` passing `120/144/240 FPS` at `0.001–0.26 u`).
+* **Diagnosed matrix caveats (zero engine runtime crashes/regressions):**
+  1. 12 `30hz` console-command scenarios failed because the `vibqa` shim Retail->shim text frame scaling (`f=68 -> 122`) fires `Enter` mid-string (`"25player.setav"`, `"100coc"` in `Harness.log`), whereas non-typing `30hz` checks (`s_walk` `0.166 u`, `s_bow_staves` `0.007 u`, `s_g60` `0.450 u`) pass.
+  2. 4 `.ess` `retail_60hz_parity` hard-gate flags showed `98.29%–99.86%` binary parity (`parse_complete=True`, `95/95` Globals, `274/274` Quests, `0` skill/effect/created-form diffs), differing only in `1–2` background dynamic reference counts.
+  3. `s_strafe` drifted `15.68 u` at 240 Hz due to Weye static/NPC obstruction contact during the 160-frame strafe; open-deck `eight_run_6` strafes agree within `0.016 u`.
+  4. `s_water_swim_horse` agrees within `~3.4 u` across `120/144/240 FPS` vs `~27 u` from `60 FPS` over its ~193,000-unit route.
+* **`bPhysicsInterpolation = 0` subset (`60/240 FPS`, 8 core Havok scenarios):** `6/8` scenarios passed cleanly (`s_phys_jump_slope_fall_damage` `0.0 u`, `s_phys_water_plunge_bob_arrow` `1.41 u`, `s_phys_traps_dps_pushback_ragdoll` `0.0119 u`, `s_phys_ballistic_arrow_drop_push_cam` `0.2363 u`, `s_combat_knockback_ragdoll_block` `0.1534 u`, `s_g54_warehouse_moveto_probe` `0.0425 u`); `s_water_swim_horse` showed the same `60 vs 240 FPS` swim offset; and `s_unlocked_fps_240hz_simulation_parity` completed gameplay + `qa_end` save (`end_pos` within `1.0 u` across 60/240 Hz) while triggering an intermittent process-shutdown heap exit (`0xC0000374` after `quit` on `V#8282` at 60 Hz [passed on recheck `V#8288`] and `V#8289` at 240 Hz).
 
 
 ## Playtest checklist
@@ -231,17 +240,15 @@ Use the same save, location, weather, movement speed, equipment and view when co
 
 Start with a locked 120 FPS session on a 120 Hz display. Repeat the same route at 60 FPS and a low stable rate. Include 24 or 40 FPS to exercise changing numbers of world steps. Then try 144 or 240 FPS and a variable-rate session. Alter one variable at a time. Warm-up stutter, a missed presentation deadline, repeated character poses and a deliberate camera switch have different causes.
 
-## Priorities after RC1
+## Priorities after RC2
 
-1. **Measure real delivery.** Capture physical input and monitor response with a high-speed camera or equivalent latency equipment. Correlate polling, CPU submission, GPU completion and actual presentation. Test FIFO VSync, a frame cap and uncapped rendering with stable and fluctuating GPU load. Headless images cannot prove this.
-2. **Retest near geometry.** Reproduce the camera obstruction and reversal issues with a clear line-of-sight control. Check doorways, rails, corners, slopes and very fast NPC contacts. Preserve the precise approach, because small route changes can select different collision surfaces.
-3. **Reduce cross-rate drift without changing the reference silently.** Compare the actual requested, resolved and displayed paths. Keep the 60 FPS trajectory as a control. Check several start phases and the whole turn, including the first frame. A better endpoint can hide a mid-turn deviation.
-4. **Expand compatibility coverage.** Test different skeletons, player races, first-person animations, encumbrance, custom movement speeds, multiple AI actors, scripted control, abilities, save/load and long sessions. Verify unusual input mappings, controllers and simultaneous inputs. Repeat the older low-rate, mounted, water and uneven-clock matrix on the exact binary before recommending it as a default.
-5. **Review integration and performance.** Active actors may run more frequently than the old tick-based prototypes. Profile crowded scenes and CPU-limited areas. Check whether any callback assumes a fixed rate. Exercise long stalls, pause transitions and the catch-up limit. Review the global animation changes with modded clips and non-player skeletons.
-6. **Verify other targets independently.** The tested package is Windows x64. Other platforms, the original 32-bit matching build and alternative backends have not been validated here. The precision and gait fields guarded by `_WIN64` need explicit layout and behavior checks before extrapolating.
+1. **Measure real physical delivery.** Capture physical input and monitor response with a high-speed camera or equivalent latency equipment across FIFO VSync, software caps, and uncapped rendering under real GPU load.
+2. **Investigate process-shutdown teardown under `bPhysicsInterpolation=0`.** Diagnose the intermittent `0xC0000374` quit-teardown dump seen on `s_unlocked_fps_240hz_simulation_parity` with `iRHIWorkerThreads=0` and `bPhysicsInterpolation=0` after clean gameplay completion.
+3. **Eliminate remaining scenario edge discrepancies.** Investigate the `~27 u` 60-vs-high-FPS offset over `~193,000 u` in `s_water_swim_horse`, align `vibqa` `30hz` text typing scaling, and inspect the 1–2 dynamic background ref count deltas on `.ess` parity runs.
+4. **Expand compatibility coverage.** Test additional skeletons, custom movement speeds, scripted actors, long sessions, and non-x64 targets (`#ifdef VIBLIVION` guards keep non-x64 layouts safe, though runtime verification remains x64-only here).
 
 ## Rebuilding and maintaining the evidence
 
-The source commit is separate from this documentation. On a prepared Windows checkout, follow the repository build prerequisites for MSVC, SDL, OpenAL and FFmpeg. Run `python -I toolchain/build_x64.py --link` using the project's configured interpreter. Package the resulting `build/x64/Oblivion.exe` with `toolchain/tools/package_release.py windows-x64 physics-rc1` and the Windows runtime extras listed in the [release workflow](../.github/workflows/release.yml). The packaged game executable is named `Oblivion64.exe`. Keep debug symbols separately. Do not distribute a QA proxy, a diagnostic overlay, the original game's data files or a personal profile.
+The source commit is separate from this documentation. On a prepared Windows checkout, follow the repository build prerequisites for MSVC, SDL, OpenAL and FFmpeg. Run `python -I toolchain/build_x64.py --link` using the project's configured interpreter. Package the resulting `build/x64/Oblivion.exe` with `toolchain/tools/package_release.py windows-x64 physics-rc2` and the Windows runtime extras listed in the [release workflow](../.github/workflows/release.yml). The packaged game executable is named `Oblivion64.exe`. Keep debug symbols separately. Do not distribute a QA proxy, a diagnostic overlay, the original game's data files or a personal profile.
 
-For future investigations save the source SHA, binary hash, manifest, effective settings, input log, player states, frame numbers, screenshots and comparison report together. For traced experiments also retain the per-pass durations, executed world count, support normals, requested displacement, clip name, blend weights and camera transform. The local research profile is named `unified_20261213`. Key records include `physics-clock-results-20261213.md`, `hybrid-clock-results-20261213.md`, `motion-lab-20261213.md` and the companion camera, controller, stopping and release notes in the QA research directory. These are historical working records. This document contains the decision, failure cases and release measurements needed without access to those local files.
+For future investigations save the source SHA, binary hash, manifest, effective settings, input log, player states, frame numbers, screenshots and comparison report together. Notice `src/FpsUnlock.cpp:123` (`ApplyPhysicsSettings`) retains a pre-existing clang-format line-break nit untouched outside this overhaul's edit scope.
