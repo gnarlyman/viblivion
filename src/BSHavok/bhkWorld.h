@@ -516,15 +516,15 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     static float QDeltaTime() { return fDeltaTime; }
 #ifdef VIBLIVION
-    // Fixed-step physics (iUpdateType 0 and bPhysicsInterpolation): SetDeltaTime takes whole fMaxStepTime steps
-    // and keeps the rest; fInterpAlpha = rest / step places each body between its last two states.
+    // The world runs at 60 Hz. Interpolation only controls the displayed body transforms.
     static bool bFixedStepInterp;
+    static void SetClockStep(bool advance);
+    static void ResetClock();
     static float fInterpAlpha;
-    static float QFixedStep() { return fMaxStepTime; }
-    static UInt32 QUpdateType() { return iUpdateType; }
+    static float QFixedStep() { return 1.0f / 60.0f; }
     static UInt32 QSteps() { return iSteps; }
     // Repro.cpp: the next physics step starts a whole step from now, so a script's lines land on the same phase.
-    static void ResetTimeRemainder() { fTimeRemainder = 0.0f; }
+    static void ResetTimeRemainder();
 #endif
     // Adds a world object to the Havok world.
     // Name & args src: OR PDB.

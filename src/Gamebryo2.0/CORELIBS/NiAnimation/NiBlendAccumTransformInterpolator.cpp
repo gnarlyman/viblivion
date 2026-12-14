@@ -13,6 +13,10 @@
 #include "Gamebryo2.0/CORELIBS/NiMain/NiMatrix3.h"
 #include <limits.h>
 
+#ifdef VIBLIVION
+thread_local bool NiBlendAccumTransformInterpolator::ms_bContinuousMotion = false;
+#endif
+
 // INIT PC1.2.1 0x00A02D00 XB1.2.1 ? PC1.2 0x00A0F600 PC1.1 0x009DCAB0 PC1.0 0x009CB460 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B3CD1C XB1.2.1 0x82A864E4 PC1.2 0x00BA7924 PC1.1 0x00B62784 PC1.0 0x00B48B1C XB1.0 ?. Name src: Gamebryo 1.2.2.6
 NiImplementRTTI(NiBlendAccumTransformInterpolator, NiBlendInterpolator);
@@ -133,6 +137,22 @@ NiPointer<NiInterpolator> NiBlendAccumTransformInterpolator::RemoveInterpInfo(un
 
     if (m_ucInterpCount == 1 && spInterpolator != NULL)
     {
+#ifdef VIBLIVION
+        // A surviving clip already contributed to the blended root. Anchor
+        // its single-clip transform at the last sampled pose. Resetting it
+        // on the next sample would discard a whole interval of travel.
+        AccumArrayItem& remaining = m_pkAccumArray[m_ucSingleIdx];
+        if (ms_bContinuousMotion && !m_bReset && !remaining.m_kLastValue.IsTransformInvalid()
+            && !m_kAccumulatedTransformValue.IsTransformInvalid())
+        {
+            NiQuatTransform inverse;
+            remaining.m_kLastValue.HierInvert(inverse);
+            m_kAccumulatedTransformValue = m_kAccumulatedTransformValue.HierApply(inverse);
+            // Single-clip evaluation uses this field for a full loop.
+            remaining.m_kDeltaValue.MakeInvalid();
+            return spInterpolator;
+        }
+#endif
         // Set m_bReset to true here to unapply the start transform on the
         // first update.
         m_bReset = true;
@@ -473,7 +493,18 @@ bool NiBlendAccumTransformInterpolator::Update(float fTime, NiObjectNET* pkInter
         {
             float fUpdateTime = fTime;
             if (!GetUpdateTimeForItem(fUpdateTime,  m_pkInterpArray[uc]))
+            {
+#ifdef VIBLIVION
+                // At activation the new clip's weight is zero. Record its
+                // starting transform now so its first weighted evaluation
+                // has an elapsed displacement. BlendValues still excludes it.
+                const InterpArrayItem& item = m_pkInterpArray[uc];
+                if (ms_bContinuousMotion && GetManagerControlled() && item.m_spInterpolator
+                    && item.m_fUpdateTime != INVALID_TIME && m_pkAccumArray[uc].m_kLastValue.IsTransformInvalid())
+                    CalculateValue(uc, item.m_fUpdateTime, pkInterpTarget);
+#endif
                 continue;
+            }
 
             CalculateValue(uc, fUpdateTime, pkInterpTarget);
         }

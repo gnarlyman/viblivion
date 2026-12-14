@@ -122,7 +122,7 @@ void FpsUnlock::Init()
 
 void FpsUnlock::ApplyPhysicsSettings()
 {
-    bhkWorld::bFixedStepInterp = bhkWorld::QUpdateType() == 0 && bPhysicsInterpolation.uValue.b;
+    bhkWorld::bFixedStepInterp = bPhysicsInterpolation.uValue.b;
 }
 
 UInt32 FpsUnlock::QRefreshRate(UInt32 auiWidth, UInt32 auiHeight)

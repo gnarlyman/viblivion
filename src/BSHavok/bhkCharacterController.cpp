@@ -1789,7 +1789,15 @@ void bhkCharacterController::characterInteractionCallback(hkCharacterProxy* apPr
         NiPoint3 mod;
         HK2NI(&mod, &kPush);
         pcc->AddPushDelta(kPush);
+#ifdef VIBLIVION
+        // Contact provides a velocity for one actor step. A fixed 10 ms
+        // duration leaks a weakened push into the next step above 100 Hz.
+        const float duration = StepInfo.m_deltaTime > 0.0f && StepInfo.m_deltaTime < 0.01f
+            ? StepInfo.m_deltaTime : 0.01f;
+        pcc->SetVelocityModifier(mod, duration);
+#else
         pcc->SetVelocityModifier(mod, 0.01f);
+#endif
     }
     if (!pcc->QQuadruped())
         return;
@@ -2670,6 +2678,48 @@ void bhkCharacterController::SetVelocityModifier(const NiPoint3& arVelocity, flo
     }
 }
 
+#ifdef VIBLIVION
+// A submerged jump gets one reference interval of gravity. When the actor
+// asks to swim again, a moving proxy keeps its last velocity for one more
+// interval. A stationary swimmer rests immediately on re-entry. Split the
+// solve at either boundary, even when neither aligns with a video frame.
+// Return true only when integrating the retained velocity without steering.
+static bool PrepareSwimReturn(bhkCharacterController& c, bool still, float& remainder)
+{
+    if (c.GetState() != HK_CHARACTER_IN_AIR || c.QWantState() != HK_CHARACTER_USER_STATE_0
+        || c.QSupported() || c.OutVelocity(2) <= 0.0f || c.fSwimFloatHeight < 0.5f
+        || c.fFallTime <= 0.0f)
+        return false;
+
+    const float step = bhkWorld::QFixedStep();
+    const float epsilon = 1e-6f;
+    const bool launching = c.fFallTime + epsilon < step;
+    const float left = (launching ? step : 2.0f * step) - c.fFallTime;
+    if (!launching && (still || left <= epsilon))
+        return false;
+
+    hkStepInfo& interval = c.StepInfo;
+    if (left + epsilon < interval.m_deltaTime)
+    {
+        remainder = interval.m_deltaTime - left;
+        interval.m_deltaTime = left;
+        interval.m_invDeltaTime = 1.0f / left;
+    }
+    if (launching)
+    {
+        c.eWantState = HK_CHARACTER_MAX_STATE_ID;
+        return false;
+    }
+    c.fFallTime += interval.m_deltaTime;
+    if (c.fFallTime + epsilon >= 2.0f * step)
+    {
+        c.fFallTime = 0.0f;
+        c.UpdateState();
+    }
+    return true;
+}
+#endif
+
 // Per-frame character update. Without a world a still character just moves by the rotated velocity. Otherwise a long
 // step is split in two, the size change and turn advance, the velocity is put in Havok units in the character frame
 // (optionally pitched), the phantom transform follows the heading and roll, and the forward vector is refreshed. A
@@ -2687,7 +2737,14 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
     if (pParams->fTime == 0.0f || !GethkWorld())
         return MOVE_OK;
     float ftotalTime = pParams->fTime;
-    bool bStill = CloseTo(pParams->Displacement, NiPoint3::ZERO, 0.0099999998f);
+    float restTolerance = 0.01f;
+#ifdef VIBLIVION
+    // Displacement covers this update. A fixed minimum distance would
+    // classify the same velocity as stationary more often at high FPS.
+    if (ftotalTime > 0.0f)
+        restTolerance *= ftotalTime / bhkWorld::QFixedStep();
+#endif
+    bool bStill = CloseTo(pParams->Displacement, NiPoint3::ZERO, restTolerance);
     bool bStateOnly = QProjectile();
     bool bforceOneStep = false;
     bool bSlowSolve = QQuickSimulate();
@@ -2822,9 +2879,21 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
         else
         {
             hkArray<hkRootCdPoint>& rCache = LastManifold;
+#ifdef VIBLIVION
+            const float stepSeconds = rStep.m_deltaTime;
+            float remainder = 0.0f;
+#endif
             while (isteps)
             {
                 isteps--;
+#ifdef VIBLIVION
+                if (remainder > 0.0f)
+                {
+                    rStep.m_deltaTime = remainder;
+                    rStep.m_invDeltaTime = 1.0f / remainder;
+                    remainder = 0.0f;
+                }
+#endif
                 gElevator = 0;
                 rVelocity = phkObject ? ((hkCharacterProxy*)phkObject)->getLinearVelocity() : hkVector4Zero;
                 if (bStill && GetState() != 2)
@@ -2870,9 +2939,31 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 }
                 else
                     bOnGround = bsupported | (((uiFlags & 0x200) ? true : false));
+#ifdef VIBLIVION
+                // A nearby surface can be a support candidate before the
+                // sweep actually reaches it. Do not brake a fall in midair.
+                if (GetState() == HK_CHARACTER_IN_AIR && rVelocity(2) < 0.0f && !bsupported)
+                    bOnGround = false;
+                // Consume a permitted jump before the ground solver can
+                // accelerate a character who has already left the floor.
+                if (bOnGround && GetState() == HK_CHARACTER_ON_GROUND
+                    && QWantState() == HK_CHARACTER_JUMPING && QCanJump())
+                    UpdateState();
+#endif
                 SetSupported(bOnGround);
                 HK_TIMER_BEGIN("update character state", HK_NULL);
-                GetCurrentState()->Update(*this);
+#ifdef VIBLIVION
+                const bool leavingWater = QIsSwimming() && fSwimFloatHeight >= 0.5f;
+                const bool carry = PrepareSwimReturn(*this, bStill, remainder);
+                if (remainder > 0.0f)
+                    ++isteps;
+                if (!carry)
+#endif
+                    GetCurrentState()->Update(*this);
+#ifdef VIBLIVION
+                if (leavingWater && GetState() == HK_CHARACTER_JUMPING)
+                    GetCurrentState()->Update(*this);
+#endif
                 HK_TIMER_END();
 #ifdef VIBLIVION
                 // Match 60 Hz semi-implicit Euler jump parabola (v0*t + 0.5*g*t^2 + 0.5*g*t*(1/60)) at higher FPS:
@@ -2881,7 +2972,8 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 float fPreAirVelZ = 0.0f;
                 float fPostAirRestoreZ = 0.0f;
                 const float fRefAirStep = 1.0f / 60.0f;
-                if (GetState() == HK_CHARACTER_IN_AIR && rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-6f)
+                if (!carry && GetState() == HK_CHARACTER_IN_AIR
+                    && rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-6f)
                 {
                     GethkWorld()->markForRead();
                     const float fGravZ = GethkWorld()->getGravity()(2);
@@ -2897,7 +2989,10 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                     ((hkCharacterProxy*)phkObject)->setLinearVelocity(rVelocity);
                 brunIntegrate = true;
 #ifdef VIBLIVION
-                if (bStill && GetState() != 2 && bsupported && pp->getManifold().getSize() <= LastManifold.getSize())
+                // A swimmer can rest in open water without standing on a
+                // surface. Keep the support requirement for settling on land.
+                const bool canRest = bsupported || QIsSwimming();
+                if (bStill && GetState() != 2 && canRest && pp->getManifold().getSize() <= LastManifold.getSize())
 #else
                 if (bStill && GetState() != 2 && pp->getManifold().getSize() <= LastManifold.getSize())
 #endif
@@ -2951,7 +3046,19 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                     hkDebugDisplay::getInstance().displayStar(pos, 4.0f, 0xFF00FFFF, 0);
                     ((bhkWorldObject*)this)->MarkWrite();
                 }
-                eWantState = HK_CHARACTER_MAX_STATE_ID;
+#ifdef VIBLIVION
+                if (rStep.m_deltaTime != stepSeconds)
+                {
+                    rStep.m_deltaTime = stepSeconds;
+                    rStep.m_invDeltaTime = fInv;
+                }
+                // Once re-entry has begun, the head can clear the water
+                // before the transfer ends. Preserve the pending request.
+                if ((carry || remainder > 0.0f) && GetState() == HK_CHARACTER_IN_AIR)
+                    eWantState = HK_CHARACTER_USER_STATE_0;
+                else
+#endif
+                    eWantState = HK_CHARACTER_MAX_STATE_ID;
             }
             int iclr = pp->getManifold().getSize() > 5 ? 5 : pp->getManifold().getSize();
             for (int i = 0; i < iclr; i++)

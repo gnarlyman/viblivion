@@ -8518,7 +8518,15 @@ void HighProcess::Update(MobileObject* apRef)
             }
         }
         if (apActor->Get3D() && (apActor != pPlayer || pPlayer->b3rdPerson))
-            apActor->PickAnimations(1.0f, 1.0f);
+        {
+#ifdef VIBLIVION
+            // The player owns gait selection while directly driving this mount.
+            if (!(apActor->IsHorse()
+                && pPlayer && pPlayer->Get3D() && !Interface::GetMenuMode()
+                && apActor == pPlayer->GetPlayerDrivenMount()))
+#endif
+                apActor->PickAnimations(1.0f, 1.0f);
+        }
         if (bUseBackgroundPathing.uValue.b && pPathBuilder)
         {
             if (pPathBuilder->ActorHasPathQueued(apActor))
@@ -9314,7 +9322,26 @@ void HighProcess::FadeAndDelete(Actor* apActor)
 
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x00633460 XB1.2.1 ? PC1.2 0x00633320 PC1.1 0x0061A520 PC1.0 0x0061A710 XB1.0 ?.
+#ifdef VIBLIVION
+void HighProcess::UpdateTurnTimer(bool playerInput) {
+    if (playerInput && fTurnTime > 0.0f) {
+        if (sMoveMode & 0x30) {
+            // Retail charges the last held step and the expiry step before
+            // choosing their clips. Keep the intervening duration in seconds.
+            fTurnTime = max(0.0f, fTurnTime - 2.0f * bhkWorld::QFixedStep());
+            return;
+        }
+        // The chosen clip drives the whole interval. Sample the timer at
+        // its midpoint so the switch uses the nearest simulation boundary.
+        const float dt = appTimer.GetSeconds();
+        if (fTurnTime > 0.5f * dt && !GetSitSleepState())
+            sMoveMode |= (SInt16)(SInt8)cLastTurnDir;
+        fTurnTime = max(0.0f, fTurnTime - dt);
+        return;
+    }
+#else
 void HighProcess::UpdateTurnTimer() {
+#endif
     if (fTurnTime > 0.0f) {
         this->fTurnTime -= appTimer.GetSeconds();
         if (!GetSitSleepState())

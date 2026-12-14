@@ -38,4 +38,11 @@ inline DEVICE& operator--(DEVICE& aeDevice)
 
 extern const char* userActionKeys[0x1D];
 
+#ifdef VIBLIVION
+class Controls;
+// On split frames only the first pass sees edges from the input poll.
+void BeginPhysicsInput(Controls& controls, bool firstPass);
+void EndPhysicsInput();
+#endif
+
 #endif

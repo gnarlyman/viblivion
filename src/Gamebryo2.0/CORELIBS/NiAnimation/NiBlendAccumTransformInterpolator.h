@@ -27,6 +27,10 @@ class NiObjectNET;
 class NiBlendAccumTransformInterpolator : public NiBlendInterpolator
 {
 public:
+#ifdef VIBLIVION
+    static thread_local float ms_fMotionWeightOffset;
+    static thread_local bool ms_bContinuousMotion;
+#endif
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006CE690 XB1.2.1 0x82674140 PC1.2 0x009693E0 PC1.1 0x007279C0 PC1.0 0x00727C10 XB1.0 ?.
     static NiObject* CreateObject();

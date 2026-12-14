@@ -150,7 +150,11 @@ public:
     // Counts down the turn animation timer.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x00633460 XB1.2.1 ? PC1.2 0x00633320 PC1.1 0x0061A520 PC1.0 0x0061A710 XB1.0 ?.
+#ifdef VIBLIVION
+    void UpdateTurnTimer(bool playerInput = false);
+#else
     void UpdateTurnTimer();
+#endif
     // Makes the combat target of an actor raise an attack alarm against it.
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00633C50 XB1.2.1 0x823E30D8 PC1.2 0x00633B10 PC1.1 0x0061AD10 PC1.0 0x0061AF00 XB1.0 ?.

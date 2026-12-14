@@ -1310,6 +1310,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0065D140 XB1.2.1 ? PC1.2 0x0065CBF0 PC1.1 0x006487A0 PC1.0 0x00648A30 XB1.0 ?.
     UInt32 GetUnderAIControl();
+#ifdef VIBLIVION
+    Creature* GetPlayerDrivenMount();
+#endif
     // Inlined; no PC body.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
@@ -1381,6 +1384,9 @@ public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00671620 XB1.2.1 0x8240E290 PC1.2 0x006710E0 PC1.1 0x0065BC50 PC1.0 0x0065BEA0 XB1.0 ?.
     virtual void Update(float afDelta);
+#ifdef VIBLIVION
+    void UpdateFrame(float afDelta, bool sampleAnimation, const NiPoint2* mouseStep = nullptr);
+#endif
     // Helpers of Update. Names unknown.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x00667520 XB1.2.1 0x82425670 PC1.2 0x00666FD0 PC1.1 0x00650750 PC1.0 0x006509E0 XB1.0 ?.

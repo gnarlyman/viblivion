@@ -2,6 +2,10 @@
 #include <assert.h>
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiAnimationPCH.h"
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiBlendInterpolator.h"
+#ifdef VIBLIVION
+#include "Gamebryo2.0/CORELIBS/NiAnimation/NiBlendAccumTransformInterpolator.h"
+thread_local float NiBlendAccumTransformInterpolator::ms_fMotionWeightOffset = 0.0f;
+#endif
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiControllerManager.h"
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiControllerSequence.h"
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiInterpController.h"
@@ -686,6 +690,20 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
 {
     if (m_eState == INACTIVE)
         return;
+#if defined(VIBLIVION) && defined(_WIN64)
+    // Animation::Update advances the phase only for fully playing clips.
+    // During a fade advance by the same rate, leaving the fade clock and
+    // authored frequency untouched. Skip the first sample and synced clips.
+    if (NiBlendAccumTransformInterpolator::ms_bContinuousMotion && bUpdateInterpolators
+        && (m_eState == EASEIN || m_eState == EASEOUT) && m_fGaitRate != 1.0f
+        && !m_pkPartnerSequence && m_fDestFrame == -NI_INFINITY
+        && m_fOffset != -NI_INFINITY && m_fLastTime != -NI_INFINITY)
+    {
+        const float elapsed = (m_fOffset + fTime) - m_fLastTime;
+        if (elapsed > 0.0f)
+            m_fOffset += elapsed * (m_fGaitRate - 1.0f);
+    }
+#endif
     if (m_fOffset == -NI_INFINITY)
         m_fOffset = -fTime;
     if (m_fStartTime == -NI_INFINITY)
@@ -827,6 +845,9 @@ bool NiControllerSequence::Activate(char cPriority, bool bStartOver, float fWeig
         m_pkPartnerSequence = pkTimeSyncSeq;
     }
 
+#if defined(VIBLIVION) && defined(_WIN64)
+    m_fGaitRate = 1.0f;
+#endif
     AttachInterpolators(cPriority);
     m_fSeqWeight = fWeight;
     if (fEaseInTime > 0.0f)
@@ -1183,6 +1204,17 @@ float NiControllerSequence::ComputeScaledTime(float fTime, bool bStoreLastTime)
 void NiControllerSequence::SetInterpsWeightAndTime(float fWeight, float fEaseSpinner, float fTime)
 {
     assert(m_eState != INACTIVE);
+#ifdef VIBLIVION
+    float motionEase = fEaseSpinner;
+    const float offset = NiBlendAccumTransformInterpolator::ms_fMotionWeightOffset;
+    if (offset > 0.0f && (m_eState == EASEIN || m_eState == EASEOUT) && m_fEndTime > m_fStartTime)
+    {
+        const float change = offset / (m_fEndTime - m_fStartTime);
+        motionEase += m_eState == EASEIN ? change : -change;
+        if (motionEase < 0.0f) motionEase = 0.0f;
+        if (motionEase > 1.0f) motionEase = 1.0f;
+    }
+#endif
 
     for (unsigned int ui = 0; ui < m_uiArraySize; ui++)
     {
@@ -1190,6 +1222,12 @@ void NiControllerSequence::SetInterpsWeightAndTime(float fWeight, float fEaseSpi
         if (kItem.m_pkBlendInterp)
         {
             kItem.m_pkBlendInterp->SetWeight(fWeight, kItem.m_ucBlendIdx);
+#ifdef VIBLIVION
+            if (motionEase != fEaseSpinner
+                && kItem.m_pkBlendInterp->GetRTTI() == &NiBlendAccumTransformInterpolator::ms_RTTI)
+                kItem.m_pkBlendInterp->SetEaseSpinner(motionEase, kItem.m_ucBlendIdx);
+            else
+#endif
             kItem.m_pkBlendInterp->SetEaseSpinner(fEaseSpinner,
                 kItem.m_ucBlendIdx);
             kItem.m_pkBlendInterp->SetTime(fTime, kItem.m_ucBlendIdx);

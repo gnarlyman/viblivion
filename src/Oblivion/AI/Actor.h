@@ -980,7 +980,11 @@ public:
     float SpeakSoundFunction(const char* apSoundFile, TESGameSoundHandle*& apSoundHand, DIALOGUE_EMOTION aeEmotionType, UInt32 aiEmotionValue, SInt32 length, bool abSetEmotion, bool ab2D, bool abQueue, bool abLip);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x005FCAB0 XB1.2.1 0x8237AFB0 PC1.2 0x005FC8F0 PC1.1 0x005EF330 PC1.0 0x005EF420 XB1.0 ?.
+#ifdef VIBLIVION
+    void PickAnimations(float afMoveScale, float afTurnScale, bool sampleAnimation = false);
+#else
     void PickAnimations(float afMoveScale, float afTurnScale);
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x005E12B0 XB1.2.1 ? PC1.2 0x005E10A0 PC1.1 0x005D5840 PC1.0 0x005D5990 XB1.0 ?.
     BSFaceGenAnimationData* GetFaceAnimationData();

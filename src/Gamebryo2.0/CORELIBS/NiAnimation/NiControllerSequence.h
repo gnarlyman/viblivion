@@ -407,6 +407,9 @@ public:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     void SetFrequency(float frequency);
+#if defined(VIBLIVION) && defined(_WIN64)
+    void SetGaitRate(float rate) { m_fGaitRate = rate; }
+#endif
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetBeginKeyTime() const;
@@ -584,6 +587,10 @@ protected:
     InterpArrayItem* m_pkInterpArray;                    // 14. Name src: Gamebryo 1.2.2.6
     IDTag* m_pkIDTagArray;                               // 18. Name src: Gamebryo 1.2.2.6
     float m_fSeqWeight;                                  // 1C. Name src: Gamebryo 1.2.2.6
+#if defined(VIBLIVION) && defined(_WIN64)
+    // Runtime state in the alignment gap before the next pointer.
+    float m_fGaitRate = 1.0f;
+#endif
     NiPointer<NiTextKeyExtraData> m_spTextKeys;          // 20. Name src: Gamebryo 1.2.2.6
     NiTimeController::CycleType m_eCycleType;            // 24. Name src: Gamebryo 1.2.2.6
     float m_fFrequency;                                  // 28. Name src: Gamebryo 1.2.2.6

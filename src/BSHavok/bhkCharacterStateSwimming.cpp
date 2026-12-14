@@ -63,6 +63,22 @@ void bhkCharacterStateSwimming::Update(bhkCharacterController& arInput)
 
     hkSimdReal fFactor;
     bool bApply = true;
+#ifdef VIBLIVION
+    // Stop an upward stroke at the float line. Crossing it for a whole
+    // step and sinking back creates repeated jumps that scale with dt.
+    const bool surface = C->fSwimFloatHeight >= 0.5f && C->fGravity == 1.0f && rVelocity(2) >= 0.0f;
+    const float toSurface = (C->fWaterHeight - fswimFloatPos) * C->StepInfo.m_invDeltaTime;
+    if (surface && toSurface >= 0.0f && rVelocity(2) >= toSurface)
+    {
+        C->SetCanJump(true);
+        if (C->eWantState == HK_CHARACTER_JUMPING)
+            C->UpdateState();
+        else
+            rVelocity(2) = toSurface;
+        bApply = false;
+    }
+    else
+#endif
     if (fswimFloatPos > C->fWaterHeight)
     {
         C->SetCanJump(true);
@@ -75,7 +91,14 @@ void bhkCharacterStateSwimming::Update(bhkCharacterController& arInput)
         {
             if ((float)rVelocity.getSimdAt(2) > 0.0f)
                 C->OutVelocity(2) = 0.0f;
+#ifdef VIBLIVION
+            // Steering rebuilds velocity from the swim direction each pass.
+            // Above the float line gravity supplies a settling speed, not
+            // accumulated acceleration. Keep that speed across subdivisions.
+            fFactor = bhkWorld::QFixedStep();
+#else
             fFactor = C->StepInfo.m_deltaTime;
+#endif
         }
     }
     else if (C->fSwimFloatHeight < 0.5f)
@@ -125,6 +148,10 @@ void bhkCharacterStateSwimming::Update(bhkCharacterController& arInput)
         gravity.mul4(C->fGravity);
         gravity.mul4(fFactor);
         rVelocity.add4(gravity);
+#ifdef VIBLIVION
+        if (surface && toSurface < 0.0f && rVelocity(2) < toSurface)
+            rVelocity(2) = toSurface;
+#endif
     }
     C->ApplyVelocityMod();
     if (C->eWantState == HK_CHARACTER_ON_GROUND)

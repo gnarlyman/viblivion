@@ -512,6 +512,9 @@ public:
 
 protected:
     UInt32 iState;               // 00 Name src: OR PDB. Name src: OR PDB
+#if defined(VIBLIVION) && defined(_WIN64)
+    float timeRemainder;           // Use the x64 alignment gap before the first pointer.
+#endif
     NiNode* pAnimRoot;            // 04 Name src: OR PDB. Name src: OR PDB
     NiNode* pAccumRoot;           // 08 accumulation root. Name src: OR PDB
     NiPoint3 movementDelta;         // 0C Name src: OR PDB. Name src: OR PDB
@@ -557,7 +560,13 @@ public:
     NiNode* GetAccumRoot() { return pAccumRoot; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    void SetTime(float aTime) { time = aTime; }
+    void SetTime(float aTime)
+    {
+        time = aTime;
+#if defined(VIBLIVION) && defined(_WIN64)
+        timeRemainder = 0.0f;
+#endif
+    }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetAttackSpeed() { return m_fAttackSpeed; }

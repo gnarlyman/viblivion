@@ -351,7 +351,15 @@ void Animation::UpdateBipOnly(float afTime, NiPoint3* apTranslate, bool abContro
 {
     if (pAccumRoot)
         pAccumRoot->SetTranslate(AccumRootTranslate);
+#ifdef VIBLIVION
+    bool& continuous = NiBlendAccumTransformInterpolator::ms_bContinuousMotion;
+    const bool previous = continuous;
+    continuous = true;
+#endif
     ((BSBipNode*)pAnimRoot)->UpdateBipOnly(afTime, pAccumRoot);
+#ifdef VIBLIVION
+    continuous = previous;
+#endif
     if (pAccumRoot)
     {
         if (apTranslate)
@@ -540,7 +548,10 @@ Animation::Animation() : spManager(0)
     cSkipUpdate = 0xFF;
     cSkipNextBlend = 0;
     iState = 0;
-    time = 0.0f;
+#if defined(VIBLIVION) && defined(_WIN64)
+    static_assert(offsetof(Animation, pAnimRoot) == 8, "Preserve the animation layout");
+#endif
+    SetTime(0.0f);
     spManager = 0;
     pAnimIdle = 0;
     pAnimIdleQueued = 0;
@@ -1933,7 +1944,7 @@ void Animation::ForceSection(ANIM_GROUP_SECTION aeSection, UInt16 asNewGroup, AN
         }
     }
     group[esection] = asNewGroup;
-    time = afNewTime;
+    SetTime(afNewTime);
 }
 
 // Name src: OR PDB.
@@ -2193,6 +2204,13 @@ BSAnimGroupSequence* Animation::StartGroup(BSAnimGroupSequence* apSeq, UInt16 as
         ClearGroup(eclearSection, 0.0f);
     group[esection] = asNewGroup;
     pCurrentSequence[esection] = apSeq;
+#if defined(VIBLIVION) && defined(_WIN64)
+    // Gamebryo starts a movement blend at the rounded clock value.
+    // Accumulate from that same instant so its end and the input release
+    // agree even when the previous sequence left a fractional remainder.
+    if (esection == 0)
+        timeRemainder = 0.0f;
+#endif
     bool bretVal = Interface::GetMenuMode() && pAnimRoot == pPlayer->Get3D(false);
     if (!bretVal && plastSequence)
     {
@@ -3055,11 +3073,21 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
     }
     if (forceTime != -1.0f)
     {
-        time = forceTime;
+        SetTime(forceTime);
         pAnimRoot->Update(forceTime, true);
         return;
     }
+#if defined(VIBLIVION) && defined(_WIN64)
+    {
+        // Preserve time lost when rounding a frame to the animation clock.
+        // The sequence manager still consumes a single precision timestamp.
+        const double elapsed = double(time) + double(timeRemainder) + double(fSecondsPassed);
+        time = float(elapsed);
+        timeRemainder = float(elapsed - double(time));
+    }
+#else
     time += fSecondsPassed;
+#endif
 
     // Action times of the playing sequences.
     for (ANIM_GROUP_SECTION esection = (ANIM_GROUP_SECTION)0; esection < 5; esection = (ANIM_GROUP_SECTION)(esection + 1))
@@ -3346,7 +3374,34 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
         float fTime = time;
         if (pAccumRoot)
             pAccumRoot->SetTranslate(AccumRootTranslate);
+#ifdef VIBLIVION
+        // Retail weights each elapsed root displacement at the end of a
+        // 60 Hz step. Keep the same half-step bias relative to the midpoint
+        // of shorter intervals. The pose and clip time remain unchanged.
+        float& offset = NiBlendAccumTransformInterpolator::ms_fMotionWeightOffset;
+        const float previous = offset;
+        bool& continuous = NiBlendAccumTransformInterpolator::ms_bContinuousMotion;
+        const bool previousContinuous = continuous;
+        continuous = fSecondsPassed > 0.0f;
+#if defined(_WIN64)
+        // Only a gait that supplies its blended root displacement needs
+        // a playback rate for the fade. The direct movement path above
+        // already applies m_fMoveSpeed and discards that displacement.
+        if (continuous && !bfakeDelta && !Animation_IsFrozen(cSkipUpdate, AGS_LOWER_BODY))
+        {
+            BSAnimGroupSequence* gait = GetCurrentSequence(AGS_LOWER_BODY);
+            if (gait && gait->GetState() == NiControllerSequence::EASEIN
+                && (UInt32)(TESAnimGroup::GetType(group[AGS_LOWER_BODY]) - 3) <= 0xB)
+                gait->SetGaitRate(m_fMoveSpeed);
+        }
+#endif
+        offset = continuous ? 0.5f * (bhkWorld::QFixedStep() - fSecondsPassed) : 0.0f;
+#endif
         ((BSBipNode*)pAnimRoot)->UpdateBipOnly(fTime, pAccumRoot);
+#ifdef VIBLIVION
+        offset = previous;
+        continuous = previousContinuous;
+#endif
         if (pAccumRoot)
         {
             Animation_GetTranslate(pAccumRoot, &AccumRootTranslate);

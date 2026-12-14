@@ -14811,7 +14811,11 @@ extern SettingT<GameSettingCollection> fArrowBowTimerMult;
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x005FCAB0 XB1.2.1 0x8237AFB0 PC1.2 0x005FC8F0 PC1.1 0x005EF330 PC1.0 0x005EF420 XB1.0 ?.
+#ifdef VIBLIVION
+void Actor::PickAnimations(float afMoveScale, float afTurnScale, bool sampleAnimation)
+#else
 void Actor::PickAnimations(float afMoveScale, float afTurnScale)
+#endif
 {
     if (IsDead(false))
         return;
@@ -14822,7 +14826,11 @@ void Actor::PickAnimations(float afMoveScale, float afTurnScale)
     if (!panim || !pCurrentProcess || !pcharController)
         return;
     if (!pCurrentProcess->GetProcessLevel())
+#ifdef VIBLIVION
+        ((HighProcess*)pCurrentProcess)->UpdateTurnTimer(sampleAnimation);
+#else
         ((HighProcess*)pCurrentProcess)->UpdateTurnTimer();
+#endif
     if (GetRider() == pPlayer)
     {
         afMoveScale = fPCMoveScale;
@@ -15203,6 +15211,13 @@ void Actor::PickAnimations(float afMoveScale, float afTurnScale)
                     eanimGroup = (ANIM_GROUP_ENUM)0x29;
                     break;
                 case 2:
+#ifdef VIBLIVION
+                    // A direct takeoff goes through JUMPING during Move and
+                    // is already in the air at the next animation selection.
+                    if (pcharController->GetFlag(bhkCharacterController::JUMPING) && !GetHorse())
+                        eanimGroup = ANIM_GROUP_JUMP_LOOP;
+                    else
+#endif
                     if (!(*fJumpAnimDelay.GetFloatPtr() > pcharController->fFallTime) && !GetHorse())
                         eanimGroup = (ANIM_GROUP_ENUM)0x29;
                     else if (pseqLowerBody && pseqLowerBody->GetAnimGroup()->GetType() == ANIM_GROUP_JUMP_LOOP)

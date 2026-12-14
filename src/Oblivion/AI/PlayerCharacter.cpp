@@ -4708,6 +4708,35 @@ float g_fHorseTurnLeftSpeed;
 // GLOBAL PC1.2.1 0x00B14E4D XB1.2.1 ? PC1.2 0x00B14E4D PC1.1 0x00AD5668 PC1.0 0x00AC0078 XB1.0 ?. Name src: OR PDB
 bool bSnapChaseCamera = true;
 
+#ifdef VIBLIVION
+// Manual third-person free look changes both the center and the angle of
+// the orbit. Carry the displayed pose across each handoff, including any
+// lag between the player heading and the chase camera.
+struct OrbitHandoff
+{
+    float remaining, yaw, pitch, radius, center, initialCenter;
+
+    void Start(float heading, float tilt)
+    {
+        remaining = 1.0f;
+        yaw = atan2f(sinf(heading), cosf(heading));
+        pitch = tilt;
+        radius = fChaseDistance - vanityModePos.y;
+        initialCenter = center;
+    }
+
+    // Ease in and out over two normal chase time constants. A finite
+    // interval leaves ordinary chase fully in control after the return.
+    float Advance(float dt, float rate)
+    {
+        remaining = rate > 0.0f ? max(0.0f, remaining - 0.5f * dt * rate) : 0.0f;
+        return remaining * remaining * (3.0f - 2.0f * remaining);
+    }
+};
+static OrbitHandoff s_orbit;
+
+#endif
+
 // Scale of the player's alpha.
 // GLOBAL PC1.2.1 0x00B14E50 XB1.2.1 0x82A66A70 PC1.2 0x00B14E50 PC1.1 0x00AD5658 PC1.0 0x00AC0068 XB1.0 ?. Name src: OR PDB
 float fPlayerCameraAlpha = 1.0f;
@@ -4873,10 +4902,55 @@ static void AdvanceSecondSkillTimer(PlayerCharacter* apPlayer, float& afTimer, f
 }
 #endif
 
+#ifdef VIBLIVION
+// Only this mount consumes animation displacement in PlayerCharacter::Update.
+// AI-driven mounts continue to use the ordinary cell animation pass.
+Creature* PlayerCharacter::GetPlayerDrivenMount()
+{
+    if (GetSitSleepState() != SIT_SLEEP_IS_SITTING || GetUnderAIControl() || IsDead(false))
+        return 0;
+    Creature* mount = GetHorse();
+    return mount && mount->GetRider() == this && mount->bProcessMe ? mount : 0;
+}
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00671620 XB1.2.1 0x8240E290 PC1.2 0x006710E0 PC1.1 0x0065BC50 PC1.0 0x0065BEA0 XB1.0 ?.
 void PlayerCharacter::Update(float afDelta)
 {
+#ifdef VIBLIVION
+    UpdateFrame(afDelta, false);
+}
+
+void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation, const NiPoint2* mouseStep)
+{
+    // A mounted player consumes the horse's displacement in this pass.
+    // Pick and sample its gait together, including on early exits that
+    // bypass normal input. Keep the rider's existing animation timing.
+    Creature* frameMount = sampleAnimation ? GetPlayerDrivenMount() : 0;
+    auto sampleMount = [&]()
+    {
+        if (frameMount && frameMount == GetPlayerDrivenMount())
+        {
+            Animation* animation = frameMount->GetAnimation();
+            auto* gait = animation ? animation->GetCurrentSequence(AGS_LOWER_BODY) : 0;
+            frameMount->PickAnimations(1.0f, 1.0f);
+            // Newly activated clips need an initial pose. Anchor it at
+            // the current animation time before advancing this interval.
+            if (animation && gait != animation->GetCurrentSequence(AGS_LOWER_BODY))
+                animation->UpdateBipOnly(animation->GetTime(), 0, true);
+            frameMount->UpdateAnimation();
+        }
+    };
+    if (pForceActivateRef)
+        sampleMount();
+    if (sampleAnimation && (pForceActivateRef || GetUnderAIControl() || IsDead(false) || GetHorse()
+        || GetSitSleepState() != SIT_SLEEP_NORMAL || GetAnimAction() != ANIM_ACTION_NONE))
+    {
+        UpdateAnimation();
+        sampleAnimation = false;
+    }
+#endif
     Controls* pControls = appMain->GetControls();
     NiNode* pWorldRoot = Main::spWorldRoot;
     fDropAngleMod = 0.0f;
@@ -4987,8 +5061,13 @@ void PlayerCharacter::Update(float afDelta)
     }
 #endif
     UInt32 icnt = smoveMode & 0xCC00;
+#ifdef VIBLIVION
+    float imouseX = mouseStep ? mouseStep->x : float(pControls->GetMouseAxis(1));
+    float imouseY = mouseStep ? mouseStep->y : float(pControls->GetMouseAxis(2));
+#else
     SInt32 imouseX = pControls->GetMouseAxis(1);
     SInt32 imouseY = pControls->GetMouseAxis(2);
+#endif
     SInt32 imouseZ = pControls->GetMouseAxis(3);
 #ifdef VIBLIVION_SDL  // the stick stays a float delta, turned by fJoystickLookSensitivity where the mouse's applies
     float fAxisX = (float)pControls->GetJoystickAxis(0, iJoystickLookLeftRight.uValue.u);
@@ -5005,9 +5084,18 @@ void PlayerCharacter::Update(float afDelta)
         g_fStickLookHeld = 0.0f;
     else if (fAccelTime > 0.0f)
     {
-        g_fStickLookHeld = min(g_fStickLookHeld + afDelta, fAccelTime);
+        const float heldBefore = g_fStickLookHeld;
+        g_fStickLookHeld = min(heldBefore + afDelta, fAccelTime);
         float fStart = fJoystickLookAccelStart.uValue.f;
-        float fScale = fStart + (1.0f - fStart) * (g_fStickLookHeld / fAccelTime);
+        float meanHeld = g_fStickLookHeld;
+        if (afDelta > 0.0f && heldBefore < fAccelTime)
+        {
+            // Average the linear ramp across this frame. Only the rising
+            // part contributes a triangle if we reach full speed mid-frame.
+            const float rising = g_fStickLookHeld - heldBefore;
+            meanHeld -= 0.5f * rising * (rising / afDelta);
+        }
+        float fScale = fStart + (1.0f - fStart) * (meanHeld / fAccelTime);
         fStickRateX *= fScale;
         fStickRateY *= fScale;
     }
@@ -5084,15 +5172,23 @@ void PlayerCharacter::Update(float afDelta)
     }
     g_fCameraHeading = GetHeading();
     fLooking = GetAngleX();
+#ifdef VIBLIVION
+    // The POV toggle is processed later in this update. Route the first
+    // released sample to gameplay and preserve the prior relative tilt.
+    const bool releaseLook = bVanityMode && !bAutoVanityMode
+        && !pControls->GetUserAction(UACTN_TOGGLEPOV, TF_NORMAL)
+        && !pControls->GetUserAction(UACTN_TOGGLEPOV, TF_PRESSED);
+    const float priorPitch = fLooking;
+    if (bVanityMode && !releaseLook && !pCurrentProcess->GetFadeState())
+#else
     if (bVanityMode && !pCurrentProcess->GetFadeState())
+#endif
     {
         float rad = (float)0.017453292519943295;
 #ifdef VIBLIVION
-        // Vanity camera multiplies its input by afDelta, so add the un-dt-scaled stick rate to avoid double-scaling by dt.
-        float fVanityX = (float)imouseX + fStickRateX;
-        float fVanityY = (float)imouseY + fStickRateY;
-        vanityModePos.z = fVanityX * rad * fVanityModeXMult.uValue.f * afDelta + vanityModePos.z;
-        vanityModePos.x = afDelta * (rad * fVanityY * fVanityModeYMult.uValue.f) + vanityModePos.x;
+        // Mouse counts already measure displacement. Only the stick is a rate.
+        vanityModePos.z += (imouseX / 60.0f + fStickRateX * afDelta) * rad * fVanityModeXMult.uValue.f;
+        vanityModePos.x += (imouseY / 60.0f + fStickRateY * afDelta) * rad * fVanityModeYMult.uValue.f;
 #else
         vanityModePos.z = imouseX * rad * fVanityModeXMult.uValue.f * afDelta + vanityModePos.z;
         vanityModePos.x = afDelta * (rad * imouseY * fVanityModeYMult.uValue.f) + vanityModePos.x;
@@ -5182,6 +5278,11 @@ void PlayerCharacter::Update(float afDelta)
 #endif
         if (static_cast<HighProcess*>(pCurrentProcess)->FadeUpdate(this))
         {
+#ifdef VIBLIVION
+            sampleMount();
+            if (sampleAnimation)
+                UpdateAnimation();
+#endif
             if (spGrabSpring)
                 DestroyMouseSpring();
             ForceBowHold();
@@ -5206,6 +5307,11 @@ void PlayerCharacter::Update(float afDelta)
             pPlayer->pCurrentProcess->SetRunOncePackage(0);
         if (bReadyToLevelUp && bInstantLevelUp.uValue.b)
         {
+#ifdef VIBLIVION
+            sampleMount();
+            if (sampleAnimation)
+                UpdateAnimation();
+#endif
             LevelUpMenu::Create();
             return;
         }
@@ -5401,6 +5507,9 @@ void PlayerCharacter::Update(float afDelta)
                     handled = true;
                 }
                 pHorse->SetLooking(GetAngleX());
+#ifdef VIBLIVION
+                sampleMount();
+#endif
             }
             else
                 pCurrentProcess->SetMoveMode((UInt16)icnt);
@@ -5578,8 +5687,25 @@ void PlayerCharacter::Update(float afDelta)
                 pHorse->Update(afDelta);
             }
             b3rdPerson = true;
+#ifdef VIBLIVION
+            PickAnimations(fPCMoveScale, fPCTurnScale, sampleAnimation);
+#else
             PickAnimations(fPCMoveScale, fPCTurnScale);
+#endif
             b3rdPerson = bsave3rdPerson;
+#ifdef VIBLIVION
+            // Consume this input's authored displacement in this controller move.
+            if (sampleAnimation)
+            {
+                Animation* body = TESObjectREFR::GetAnimation();
+                if (p1stPersonAnimation && body)
+                {
+                    p1stPersonAnimation->SetMoveSpeed(body->GetMoveSpeed());
+                    p1stPersonAnimation->SetAttackSpeed(body->GetAttackSpeed());
+                }
+                UpdateAnimation();
+            }
+#endif
             if (bIsSleeping)
                 PlayerSleep();
             if (!TES::QCollisionDisableFlag() && !bDisablePlayerCollision.uValue.b)
@@ -5627,7 +5753,20 @@ void PlayerCharacter::Update(float afDelta)
                     if (!(hold > g_fVanityModeTimer) && !bVanityMode)
                     {
                         bVanityMode = 1;
-                        bSnapChaseCamera = true;
+#ifdef VIBLIVION
+                        if (b3rdPerson && !bSnapChaseCamera)
+                        {
+                            const NiMatrix3& view = Main::spWorldRoot->GetCameraRoot()->GetRotate();
+                            const float x = view.GetEntry(0, 1), y = view.GetEntry(1, 1);
+                            // The threshold frame already applied its mouse delta to the body.
+                            // Use the heading from before that input so it is retained exactly once.
+                            vanityModePos.z = atan2f(x, y) - g_fCameraHeading;
+                            vanityModePos.x = atan2f(-view.GetEntry(2, 1), sqrtf(x * x + y * y));
+                            s_orbit.Start(0.0f, 0.0f);
+                        }
+                        else
+#endif
+                            bSnapChaseCamera = true;
                         Show1stPerson(false);
                     }
                     else
@@ -5644,7 +5783,16 @@ void PlayerCharacter::Update(float afDelta)
                 }
                 else if (bVanityMode)
                 {
-                    bSnapChaseCamera = true;
+#ifdef VIBLIVION
+                    if (b3rdPerson && !bAutoVanityMode)
+                    {
+                        // Return around the player on the shorter arc. A straight
+                        // line from the opposite side would pass through the player.
+                        s_orbit.Start(vanityModePos.z, vanityModePos.x - (releaseLook ? priorPitch : GetAngleX()));
+                    }
+                    else
+#endif
+                        bSnapChaseCamera = true;
                     bVanityMode = 0;
                     Show1stPerson(!b3rdPerson);
                 }
@@ -5780,6 +5928,11 @@ void PlayerCharacter::Update(float afDelta)
         }
         return;
     }
+#ifdef VIBLIVION
+    sampleMount();
+    if (sampleAnimation)
+        UpdateAnimation();
+#endif
     if (fAiControlTimer > 10.0f)
     {
         if (bAiControlledFromPos && pCurrentProcess->GetSitSleepState() == SIT_SLEEP_IS_SITTING)
@@ -10910,6 +11063,13 @@ void PlayerCharacter::UpdateCamera(bool abForce)
     else
     {
         NiPoint3 targetPos = Character::Get3D()->GetWorldTranslate();
+#ifdef VIBLIVION
+        const bool orbit = b3rdPerson && !bAutoVanityMode;
+        if (!orbit || bSnapChaseCamera)
+            s_orbit = OrbitHandoff();
+        const float blend = s_orbit.remaining > 0.0f ?
+            s_orbit.Advance(appTimer.GetSeconds(), fChase3rdPersonXYMult.uValue.f) : 0.0f;
+#endif
         if (bVanityMode)
         {
             float fPitch;
@@ -10961,14 +11121,39 @@ void PlayerCharacter::UpdateCamera(bool abForce)
         }
         else
         {
-            cameraRot.MakeZRotation(g_fCameraHeading);
-            rotMod.MakeXRotation(fLooking);
+#ifdef VIBLIVION
+            if (blend > 0.0f)
+            {
+                cameraRot.MakeZRotation(g_fCameraHeading + s_orbit.yaw * blend);
+                float tilt = fLooking + s_orbit.pitch * blend;
+                tilt = max(-1.5707964f, min(tilt, 1.5707964f));
+                rotMod.MakeXRotation(tilt);
+                // Already eased around the player. Keep the collision cast and zoom.
+                bSnapChaseCamera = true;
+            }
+            else
+#endif
+            {
+                cameraRot.MakeZRotation(g_fCameraHeading);
+                rotMod.MakeXRotation(fLooking);
+            }
             targetPos.z = GetScale() * fEyeHeight + targetPos.z;
         }
+#ifdef VIBLIVION
+        if (orbit)
+        {
+            const float goal = bVanityMode ? 1.0f : 0.0f;
+            s_orbit.center = goal + (s_orbit.initialCenter - goal) * blend;
+            targetPos.z += GetScale() * (100.0f - fEyeHeight) * (s_orbit.center - goal);
+        }
+#endif
         cameraRot = cameraRot * rotMod;
         NiPoint3 kBack;
         kBack.x = 0.0f;
         kBack.y = -vanityModePos.y;
+#ifdef VIBLIVION
+        kBack.y -= s_orbit.radius * blend;
+#endif
         kBack.z = 0.0f;
         NiPoint3 cameraPos;
         cameraPos = targetPos + cameraRot * kBack;
@@ -10978,6 +11163,13 @@ void PlayerCharacter::UpdateCamera(bool abForce)
         // Name src: EXE.
         // FUNCTION PC1.2.1 0x00A25850 XB1.2.1 ? PC1.2 0x00A25570 PC1.1 0x009F9E70 PC1.0 0x009E87F0 XB1.0 ?.
         // GLOBAL PC1.2.1 0x00B3BBA8 XB1.2.1 ? PC1.2 0x00B3BBA8 PC1.1 0x00AFE100 PC1.0 0x00AE4980 XB1.0 ? `PlayerCharacter::UpdateCamera'::`48'::s_kLookAt. Name src: inferred
+#ifdef VIBLIVION
+        // Keep the direct camera's current view axis. Preserve its heading
+        // its rotation, including the heading when looking straight down
+        // or up, where reconstructing it with world up is singular.
+        if (!(orbit && bVanityMode))
+        {
+#endif
         static NiCamera s_kLookAt;
         s_kLookAt.m_kLocal.m_Translate = currentPos;
         s_kLookAt.Update(0.0f, true);
@@ -10993,6 +11185,9 @@ void PlayerCharacter::UpdateCamera(bool abForce)
         cameraRot.SetEntry(2, 0, rotMod.GetEntry(2, 2));
         cameraRot.SetEntry(2, 1, rotMod.GetEntry(2, 0));
         cameraRot.SetEntry(2, 2, rotMod.GetEntry(2, 1));
+#ifdef VIBLIVION
+        }
+#endif
     }
     pWorldRoot->GetAt(0)->m_kLocal.m_Translate = currentPos;
     pWorldRoot->GetAt(0)->m_kLocal.m_Rotate = cameraRot;

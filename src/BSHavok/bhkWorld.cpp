@@ -155,6 +155,26 @@ UInt32 bhkWorld::iSteps;
 float bhkWorld::fTimeRemainder;
 #ifdef VIBLIVION
 bool bhkWorld::bFixedStepInterp;
+static double s_clockRemainder;
+
+void bhkWorld::SetClockStep(bool advance)
+{
+    iSteps = advance ? 1 : 0;
+    fStepTime = QFixedStep();
+    fBSDeltaTime = fDeltaTime = advance ? fStepTime : 0.0f;
+}
+
+void bhkWorld::ResetTimeRemainder()
+{
+    s_clockRemainder = 0.0;
+    fInterpAlpha = 0.0f;
+}
+
+void bhkWorld::ResetClock()
+{
+    ResetTimeRemainder();
+    SetClockStep(false);
+}
 float bhkWorld::fInterpAlpha;
 #endif
 
@@ -2434,6 +2454,26 @@ UInt32 bhkWorld::iUpdateType;
 void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
 {
     bhkWorld::fBSDeltaTime = afDeltaTime;
+#ifdef VIBLIVION
+    // Carry signed phase error. A millisecond-quantized timer can report 16, 17, 17 ms
+    // for three equal frames. Allow a tick up to one timer unit early, paying that
+    // time back on the next frame. Never round each input interval independently.
+    const double step = 1.0 / 60.0;
+    const double elapsed = afDeltaTime > 0.0f ? afDeltaTime : 0.0;
+    s_clockRemainder += elapsed;
+    iSteps = 0;
+    while (s_clockRemainder + 0.001 >= step && iSteps < 6)
+    {
+        ++iSteps;
+        s_clockRemainder -= step;
+    }
+    // Keep at most one tick of debt after a stall.
+    if (s_clockRemainder > step)
+        s_clockRemainder = step;
+    fInterpAlpha = s_clockRemainder > 0.0 ? (float)(s_clockRemainder / step) : 0.0f;
+    fStepTime = QFixedStep();
+    fDeltaTime = iSteps * fStepTime;
+#else
     bhkWorld::fDeltaTime = afDeltaTime + bhkWorld::fTimeRemainder;
     if (bhkWorld::fDeltaTime > 166.66667f)
         bhkWorld::fDeltaTime = 166.66667f;
@@ -2444,28 +2484,6 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
         return;
     }
     unsigned int imaxSteps = abQuickSimulate ? 2 : 3;
-#ifdef VIBLIVION
-    if (bhkWorld::bFixedStepInterp)
-    {
-        // Whole steps only (mode 0's odd-sized half steps made bodies stutter at high fps). Up to 4 catch-up steps
-        // hold real time down to 15 fps at 1/60; the rest is dropped.
-        const float fstep = bhkWorld::fMaxStepTime;
-        unsigned int isteps = (unsigned int)(bhkWorld::fDeltaTime / fstep);
-        if (isteps > 4)
-            isteps = 4;
-        float fremainder = bhkWorld::fDeltaTime - isteps * fstep;
-        if (fremainder > fstep)
-            fremainder = fstep;
-        else if (fremainder < 0.0f)
-            fremainder = 0.0f;
-        bhkWorld::iSteps = isteps;
-        bhkWorld::fStepTime = fstep;
-        bhkWorld::fDeltaTime = isteps * fstep;
-        bhkWorld::fTimeRemainder = fremainder;
-        bhkWorld::fInterpAlpha = fremainder / fstep;
-        return;
-    }
-#endif
     switch (bhkWorld::iUpdateType)
     {
     case 0:
@@ -2529,6 +2547,7 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
         }
     }
     }
+#endif
 }
 
 // Returns a chunk to the Havok thread memory using the size stored in the object header.
