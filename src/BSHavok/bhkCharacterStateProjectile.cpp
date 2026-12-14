@@ -1,6 +1,10 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/BSHavok/bhkCharacterStateProjectile.cpp).
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCharacterStateProjectile.h"
+#ifdef VIBLIVION
+#include "BSHavok/bhkWorld.h"
+#include <math.h>
+#endif
 #include <hkdynamics/world/hkWorld.h>
 #include <hkutilities/charactercontrol/statemachine/util/hkCharacterMovementUtil.h>
 #include "Types.h"
@@ -72,7 +76,18 @@ void bhkCharacterStateProjectile::Update(bhkCharacterController& arInput)
     else
     {
         muInput.m_currentVelocity = arInput.OutVelocity;
+#ifdef VIBLIVION
+        float fGain = arInput.fAcrobatics;
+        const float fRefStep = bhkWorld::QReferenceStep();
+        if (arInput.StepInfo.m_deltaTime > 0.0f && fRefStep - arInput.StepInfo.m_deltaTime > 1e-3f
+            && fGain > 0.0f && fGain < 1.0f)
+        {
+            fGain = 1.0f - powf(1.0f - fGain, arInput.StepInfo.m_deltaTime / fRefStep);
+        }
+        muInput.m_gain = fGain;
+#else
         muInput.m_gain = arInput.fAcrobatics;
+#endif
         muInput.m_desiredVelocity.set(VecY(arInput.Direction), VecX(arInput.Direction), VecZ(arInput.Direction), 0.0f);
         muInput.m_maxVelocityDelta = 100000.0f;
         muInput.m_surfaceVelocity = arInput.m_surfaceVelocity;

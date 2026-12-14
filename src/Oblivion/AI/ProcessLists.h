@@ -294,6 +294,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x00678510 XB1.2.1 0x824273C0 PC1.2 0x006780B0 PC1.1 0x00663420 PC1.0 0x00663590 XB1.0 ?.
     void UpdateProcessLists();
+#ifdef VIBLIVION
+    void UpdateProcessListsFrame(float afFrameSeconds, bool abRunBackgroundLists);
+#endif
     // Updates of the low, middle low, middle high and high actors.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00673C10 XB1.2.1 0x82425AF0 PC1.2 0x006736D0 PC1.1 0x0065E0C0 PC1.0 0x0065E310 XB1.0 ?.

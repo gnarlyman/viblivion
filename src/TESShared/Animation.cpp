@@ -548,8 +548,8 @@ Animation::Animation() : spManager(0)
     cSkipUpdate = 0xFF;
     cSkipNextBlend = 0;
     iState = 0;
-#if defined(VIBLIVION) && defined(_WIN64)
-    static_assert(offsetof(Animation, pAnimRoot) == 8, "Preserve the animation layout");
+#ifdef VIBLIVION
+    static_assert(sizeof(void*) != 8 || offsetof(Animation, pAnimRoot) == 8, "Preserve the animation layout");
 #endif
     SetTime(0.0f);
     spManager = 0;
@@ -2204,7 +2204,7 @@ BSAnimGroupSequence* Animation::StartGroup(BSAnimGroupSequence* apSeq, UInt16 as
         ClearGroup(eclearSection, 0.0f);
     group[esection] = asNewGroup;
     pCurrentSequence[esection] = apSeq;
-#if defined(VIBLIVION) && defined(_WIN64)
+#ifdef VIBLIVION
     // Gamebryo starts a movement blend at the rounded clock value.
     // Accumulate from that same instant so its end and the input release
     // agree even when the previous sequence left a fractional remainder.
@@ -3077,7 +3077,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
         pAnimRoot->Update(forceTime, true);
         return;
     }
-#if defined(VIBLIVION) && defined(_WIN64)
+#ifdef VIBLIVION
     {
         // Preserve time lost when rounding a frame to the animation clock.
         // The sequence manager still consumes a single precision timestamp.
@@ -3383,7 +3383,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
         bool& continuous = NiBlendAccumTransformInterpolator::ms_bContinuousMotion;
         const bool previousContinuous = continuous;
         continuous = fSecondsPassed > 0.0f;
-#if defined(_WIN64)
+#ifdef VIBLIVION
         // Only a gait that supplies its blended root displacement needs
         // a playback rate for the fade. The direct movement path above
         // already applies m_fMoveSpeed and discards that displacement.
@@ -3395,7 +3395,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
                 gait->SetGaitRate(m_fMoveSpeed);
         }
 #endif
-        offset = continuous ? 0.5f * (bhkWorld::QFixedStep() - fSecondsPassed) : 0.0f;
+        offset = continuous ? 0.5f * (bhkWorld::QReferenceStep() - fSecondsPassed) : 0.0f;
 #endif
         ((BSBipNode*)pAnimRoot)->UpdateBipOnly(fTime, pAccumRoot);
 #ifdef VIBLIVION

@@ -833,6 +833,10 @@ bhkCharacterController::bhkCharacterController(bhkCharacterControllerCinfo* apIn
     iPriority = 0;
     iSupportCount = 0;
     pSupportBody = 0;
+#ifdef VIBLIVION
+    fHighFpsLandingTime = 0.0f;
+    fHighFpsLandingVelZ = 0.0f;
+#endif
     LastManifold.clear();
     Init((hkSerializableCinfo*)apInfo);
 }
@@ -1579,6 +1583,10 @@ inline void bhkCharacterProxy::SetPosition(const hkVector4& arPos)
 // FUNCTION PC1.2.1 0x00891560 XB1.2.1 0x8279A590 PC1.2 0x006E9970 PC1.1 0x0071A130 PC1.0 0x0071B410 XB1.0 ?.
 void bhkCharacterController::SetPosition(const hkVector4& arPos)
 {
+#ifdef VIBLIVION
+    fHighFpsLandingTime = 0.0f;
+    fHighFpsLandingVelZ = 0.0f;
+#endif
     hkTransform hkt;
     ((bhkWorldObject*)(bhkShapePhantom*)spShapePhantom)->GetTransform(&hkt);
     hkVector4 cntr;
@@ -1609,7 +1617,15 @@ float bhkCharacterController::ApplyRotationModifier(float afOldRotation, float a
         float fStep = (afDeltaTime < fRotModTime) ? afDeltaTime : fRotModTime;
         frot += fRotMod * fStep;
         fRotModTime -= afDeltaTime;
+#ifdef VIBLIVION
+        const float fRefRotStep = bhkWorld::QReferenceStep();
+        const float fRotDecay = (afDeltaTime > 0.0f && fRefRotStep - afDeltaTime > 1e-3f)
+            ? (0.05f * (afDeltaTime / fRefRotStep))
+            : 0.05f;
+        fRotMod -= fRotDecay;
+#else
         fRotMod -= 0.05f;
+#endif
     }
     else
         fRotMod = 0.0f;
@@ -1790,10 +1806,14 @@ void bhkCharacterController::characterInteractionCallback(hkCharacterProxy* apPr
         HK2NI(&mod, &kPush);
         pcc->AddPushDelta(kPush);
 #ifdef VIBLIVION
-        // Contact provides a velocity for one actor step. A fixed 10 ms
-        // duration leaks a weakened push into the next step above 100 Hz.
-        const float duration = StepInfo.m_deltaTime > 0.0f && StepInfo.m_deltaTime < 0.01f
-            ? StepInfo.m_deltaTime : 0.01f;
+        // Keep pushed velocity modifiers strictly shorter than the frame step above 60 Hz
+        // so multi-frame rejection does not block NPC pushing or keep stale bumps alive.
+        float duration = 0.01f;
+        if (StepInfo.m_deltaTime > 0.0f && bhkWorld::QReferenceStep() - StepInfo.m_deltaTime > 1e-3f
+            && StepInfo.m_deltaTime * 0.25f < duration)
+        {
+            duration = StepInfo.m_deltaTime * 0.25f;
+        }
         pcc->SetVelocityModifier(mod, duration);
 #else
         pcc->SetVelocityModifier(mod, 0.01f);
@@ -2671,7 +2691,16 @@ void bhkCharacterController::SetVelocityModifier(const NiPoint3& arVelocity, flo
     float fInvTime = 1.0f / afTime;
     nvm.mul4(fInvTime);
     hkVector4* pOld = &VelocityMod;
+#ifdef VIBLIVION
+    // Protect active longer-lived knockbacks against tiny contact bumps whose
+    // 0.25*dt duration produces a larger divided velocity magnitude.
+    const float compareScale = (fVelocityTime > 0.01f && afTime > 0.0f && afTime < 0.01f)
+        ? (afTime / 0.01f)
+        : 1.0f;
+    if (nvm.lengthSquared3() * (compareScale * compareScale) > pOld->lengthSquared3())
+#else
     if (nvm.lengthSquared3() > pOld->lengthSquared3())
+#endif
     {
         fVelocityTime = afTime;
         *pOld = nvm;
@@ -2691,7 +2720,7 @@ static bool PrepareSwimReturn(bhkCharacterController& c, bool still, float& rema
         || c.fFallTime <= 0.0f)
         return false;
 
-    const float step = bhkWorld::QFixedStep();
+    const float step = bhkWorld::QReferenceStep();
     const float epsilon = 1e-6f;
     const bool launching = c.fFallTime + epsilon < step;
     const float left = (launching ? step : 2.0f * step) - c.fFallTime;
@@ -2742,7 +2771,7 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
     // Displacement covers this update. A fixed minimum distance would
     // classify the same velocity as stationary more often at high FPS.
     if (ftotalTime > 0.0f)
-        restTolerance *= ftotalTime / bhkWorld::QFixedStep();
+        restTolerance *= ftotalTime / bhkWorld::QReferenceStep();
 #endif
     bool bStill = CloseTo(pParams->Displacement, NiPoint3::ZERO, restTolerance);
     bool bStateOnly = QProjectile();
@@ -2874,7 +2903,30 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
             HK_TIMER_END();
             if (phkObject)
                 ((hkCharacterProxy*)phkObject)->setLinearVelocity(rVelocity);
+#ifdef VIBLIVION
+            // bhkCharacterStateProjectile skips Frame 1 gravity (z = v0*t + 0.5*g*t*(t - dt));
+            // shift MoveAsProjectile vertical velocity by -0.5*g*(1/60 - dt) above water so ballistic arcs match 60 Hz.
+            float fProjShiftZ = 0.0f;
+            const float fRefProjStep = bhkWorld::QReferenceStep();
+            if (fGravity != 0.0f && rStep.m_deltaTime > 0.0f && fRefProjStep - rStep.m_deltaTime > 1e-3f)
+            {
+                hkVector4 projPos;
+                GetPosition(projPos);
+                if (projPos(2) > fWaterHeight)
+                {
+                    GethkWorld()->markForRead();
+                    const float fGravZ = GethkWorld()->getGravity()(2);
+                    GethkWorld()->unmarkForRead();
+                    fProjShiftZ = -0.5f * fGravZ * fGravity * (fRefProjStep - rStep.m_deltaTime);
+                    rVelocity(2) += fProjShiftZ;
+                }
+            }
             MoveAsProjectile(rStep.m_deltaTime);
+            if (fProjShiftZ != 0.0f)
+                rVelocity(2) -= fProjShiftZ;
+#else
+            MoveAsProjectile(rStep.m_deltaTime);
+#endif
         }
         else
         {
@@ -2896,6 +2948,13 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
 #endif
                 gElevator = 0;
                 rVelocity = phkObject ? ((hkCharacterProxy*)phkObject)->getLinearVelocity() : hkVector4Zero;
+#ifdef VIBLIVION
+                const float fRefAirStep = bhkWorld::QReferenceStep();
+                const bool bHighFpsAirStep = rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-3f;
+                const hkCharacterStateType ePreUpdateState = GetState();
+                if (!bHighFpsAirStep || ePreUpdateState != HK_CHARACTER_ON_GROUND || rVelocity(2) >= 0.0f)
+                    fHighFpsLandingTime = 0.0f;
+#endif
                 if (bStill && GetState() != 2)
                     OutVelocity(2) = 0.0f;
                 iFlags &= 0xFFFFF9FF;
@@ -2905,6 +2964,10 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 iFlags &= 0xFFFEFFFF;
                 bool bsupported = m_supportedState == 2
                     && !bAllSurfacesStopped;
+#ifdef VIBLIVION
+                if (bsupported)
+                    fHighFpsLandingTime = 0.0f;
+#endif
                 UInt32 uiFlags = iFlags;
                 bool bOnGround;
                 if (uiFlags & JUMPING)
@@ -2944,11 +3007,8 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 // sweep actually reaches it. Do not brake a fall in midair.
                 if (GetState() == HK_CHARACTER_IN_AIR && rVelocity(2) < 0.0f && !bsupported)
                     bOnGround = false;
-                // Consume a permitted jump before the ground solver can
-                // accelerate a character who has already left the floor.
-                if (bOnGround && GetState() == HK_CHARACTER_ON_GROUND
-                    && QWantState() == HK_CHARACTER_JUMPING && QCanJump())
-                    UpdateState();
+                const bool groundTakeoff = bOnGround && GetState() == HK_CHARACTER_ON_GROUND
+                    && QWantState() == HK_CHARACTER_JUMPING && QCanJump();
 #endif
                 SetSupported(bOnGround);
                 HK_TIMER_BEGIN("update character state", HK_NULL);
@@ -2961,17 +3021,49 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
 #endif
                     GetCurrentState()->Update(*this);
 #ifdef VIBLIVION
-                if (leavingWater && GetState() == HK_CHARACTER_JUMPING)
+                if ((groundTakeoff || leavingWater) && GetState() == HK_CHARACTER_JUMPING)
+                {
+                    if (groundTakeoff && pp)
+                        pp->setLinearVelocity(rVelocity);
                     GetCurrentState()->Update(*this);
+                }
 #endif
                 HK_TIMER_END();
 #ifdef VIBLIVION
+                bool bAppliedLandingCarry = false;
+                float fAppliedLandingVelZ = 0.0f;
+                if (!carry && bHighFpsAirStep && ePreUpdateState == HK_CHARACTER_IN_AIR && GetState() == HK_CHARACTER_ON_GROUND
+                    && !bsupported && rVelocity(2) < 0.0f)
+                {
+                    // At 60 Hz, the IN_AIR -> ON_GROUND SUPPORT2 transition step still integrates the falling velocity
+                    // across a full 1/60s frame before Move() zeroes OutVelocity(2) when bStill; carry the remaining
+                    // (1/60 - dt) window at higher FPS so landings do not brake 6-9 u above the floor and ooze for ~1s.
+                    fHighFpsLandingTime = fRefAirStep - rStep.m_deltaTime;
+                    fHighFpsLandingVelZ = rVelocity(2);
+                    bAppliedLandingCarry = true;
+                    fAppliedLandingVelZ = rVelocity(2);
+                }
+                else if (!carry && bHighFpsAirStep && fHighFpsLandingTime > 0.0f && GetState() == HK_CHARACTER_ON_GROUND && !bsupported)
+                {
+                    const float fCarryWindow = (fHighFpsLandingTime < rStep.m_deltaTime) ? fHighFpsLandingTime : rStep.m_deltaTime;
+                    if (bStill)
+                    {
+                        const float fCarryFrac = fCarryWindow / rStep.m_deltaTime;
+                        rVelocity(2) = fCarryFrac * fHighFpsLandingVelZ + (1.0f - fCarryFrac) * rVelocity(2);
+                    }
+                    fHighFpsLandingTime -= fCarryWindow;
+                    bAppliedLandingCarry = true;
+                    fAppliedLandingVelZ = rVelocity(2);
+                }
+                else if (!carry)
+                {
+                    fHighFpsLandingTime = 0.0f;
+                }
                 // Match 60 Hz semi-implicit Euler jump parabola (v0*t + 0.5*g*t^2 + 0.5*g*t*(1/60)) at higher FPS:
                 // pre-shift Integrate(dt) vertical velocity by 0.5*g*(1/60 - dt) and undo after Integrate if unblocked.
                 bool bAirEulerAdjust = false;
                 float fPreAirVelZ = 0.0f;
                 float fPostAirRestoreZ = 0.0f;
-                const float fRefAirStep = 1.0f / 60.0f;
                 if (!carry && GetState() == HK_CHARACTER_IN_AIR
                     && rStep.m_deltaTime > 0.0f && fRefAirStep - rStep.m_deltaTime > 1e-6f)
                 {
@@ -3023,6 +3115,12 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                             pp->setLinearVelocity(vPost);
                             rVelocity(2) = vPost(2);
                         }
+                    }
+                    if (bAppliedLandingCarry && pp && fHighFpsLandingTime > 0.0f)
+                    {
+                        const hkVector4 vPost = pp->getLinearVelocity();
+                        if (fabsf(vPost(2) - fAppliedLandingVelZ) >= 1e-2f)
+                            fHighFpsLandingTime = 0.0f;
                     }
 #endif
                 }

@@ -11361,9 +11361,7 @@ void Actor::DoTrap(TrapEntry* apTrap, TargetEntry* apTarget)
     if (fdamage > 0.0f)
     {
 #ifdef VIBLIVION
-        const float fRefTrapStep = 1.0f / 60.0f;
-        const bool bUseHavokTrapStep = bhkWorld::QDeltaTime() > 0.0f
-            && (bhkWorld::bFixedStepInterp || (appTimer.GetSeconds() > 0.0f && fRefTrapStep - appTimer.GetSeconds() > 1e-3f));
+        const bool bUseHavokTrapStep = bhkWorld::QDeltaTime() > 0.0f;
         if (bcontinuous)
             fdamage = (bUseHavokTrapStep ? bhkWorld::QDeltaTime() : appTimer.GetSeconds()) * fvelScale * fdamage;
 #else
@@ -11424,6 +11422,7 @@ void Actor::DoTrap(TrapEntry* apTrap, TargetEntry* apTarget)
 #ifdef VIBLIVION
                 if (bcontinuous)
                 {
+                    const float fRefTrapStep = bhkWorld::QReferenceStep();
                     float fPushStep = bUseHavokTrapStep ? bhkWorld::QDeltaTime() : appTimer.GetSeconds();
                     if (bUseHavokTrapStep && fRefTrapStep - fPushStep > 1e-3f)
                         fPushStep = fRefTrapStep;

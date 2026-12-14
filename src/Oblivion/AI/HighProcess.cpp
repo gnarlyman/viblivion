@@ -4863,7 +4863,19 @@ static void SteerPlayerByStick(Animation* apAnim, NiPoint3& arVelocity)
 // Moves the actor by its animation velocity.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0063C730 XB1.2.1 0x823D9E50 PC1.2 0x0063C5F0 PC1.1 0x00625D60 PC1.0 0x00625F90 XB1.0 ?.
+#ifdef VIBLIVION
+void HighProcess::MoveThroughTurn(MobileObject* apRef, NiPoint3 aSideVec, float yawDelta)
+{
+    MoveWithTurn(apRef, aSideVec, yawDelta);
+}
+#endif
+
 void HighProcess::Move(MobileObject* apRef, NiPoint3 aSideVec)
+{
+    MoveWithTurn(apRef, aSideVec, 0.0f);
+}
+
+void HighProcess::MoveWithTurn(MobileObject* apRef, NiPoint3 aSideVec, float yawDelta)
 {
     if (pSaveLoadGame->GetLoading())
         return;
@@ -4944,6 +4956,33 @@ void HighProcess::Move(MobileObject* apRef, NiPoint3 aSideVec)
 #ifdef VIBLIVION_SDL
     if (apRef == pPlayer && !apRef->IsKnockedOut() && !apRef->IsDead(false) && !bCurrentlyReanimating)
         SteerPlayerByStick(anim, velocity);
+#endif
+#ifdef VIBLIVION
+    if (yawDelta != 0.0f && frameTime > 0.0f && !(apRef->IsKnockedOut() && GetKnockState() != KNOCK_STATE_GET_UP) && !apRef->IsDead(false) && !bCurrentlyReanimating)
+    {
+        const float refStep = bhkWorld::QReferenceStep();
+        if (fabsf(frameTime - refStep) > 1e-4f)
+        {
+            // Match Retail's 60 Hz backward-Euler turn arc across arbitrary
+            // frame durations so turning radius and endpoint agree across FPS.
+            const double halfDelta = 0.5 * double(yawDelta);
+            const double halfStep = halfDelta * (double(refStep) / double(frameTime));
+            if (fabs(halfStep) > 1e-6 && fabs(halfStep) < 1.2)
+            {
+                const float shift = float(halfStep - halfDelta);
+                const double sincDelta = fabs(halfDelta) > 1e-4
+                    ? sin(halfDelta) / halfDelta
+                    : 1.0 - (halfDelta * halfDelta) / 6.0;
+                const double sincStep = sin(halfStep) / halfStep;
+                const float scale = float(sincDelta / sincStep);
+                const float vz = velocity.z;
+                NiMatrix3 turnRot;
+                turnRot.MakeZRotation(shift);
+                velocity = (turnRot * velocity) * scale;
+                velocity.z = vz;
+            }
+        }
+    }
 #endif
     apRef->Move(frameTime, velocity, GetMoveMode());
     TESObjectCELL* cell = apRef->GetParentCell();
@@ -9328,7 +9367,7 @@ void HighProcess::UpdateTurnTimer(bool playerInput) {
         if (sMoveMode & 0x30) {
             // Retail charges the last held step and the expiry step before
             // choosing their clips. Keep the intervening duration in seconds.
-            fTurnTime = max(0.0f, fTurnTime - 2.0f * bhkWorld::QFixedStep());
+            fTurnTime = max(0.0f, fTurnTime - 2.0f * bhkWorld::QReferenceStep());
             return;
         }
         // The chosen clip drives the whole interval. Sample the timer at

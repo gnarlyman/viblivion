@@ -516,12 +516,15 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     static float QDeltaTime() { return fDeltaTime; }
 #ifdef VIBLIVION
-    // The world runs at 60 Hz. Interpolation only controls the displayed body transforms.
+    // The world runs at QFixedStep() (default 60 Hz, honoring [HAVOK] fMaxTime).
+    // Gameplay/character calibrations anchor to the 60 Hz reference step.
     static bool bFixedStepInterp;
     static void SetClockStep(bool advance);
+    static void PauseClock();
     static void ResetClock();
     static float fInterpAlpha;
-    static float QFixedStep() { return 1.0f / 60.0f; }
+    static constexpr float QReferenceStep() { return 1.0f / 60.0f; }
+    static float QFixedStep();
     static UInt32 QSteps() { return iSteps; }
     // Repro.cpp: the next physics step starts a whole step from now, so a script's lines land on the same phase.
     static void ResetTimeRemainder();

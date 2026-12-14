@@ -157,11 +157,28 @@ float bhkWorld::fTimeRemainder;
 bool bhkWorld::bFixedStepInterp;
 static double s_clockRemainder;
 
+float bhkWorld::QFixedStep()
+{
+    const float ref = QReferenceStep();
+    if (fabsf(fMaxStepTime - ref) < 2e-4f)
+        return ref;
+    const float minStep = 1.0f / 240.0f;
+    const float maxStep = 1.0f / 30.0f;
+    if (fMaxStepTime < minStep)
+        return minStep;
+    return fMaxStepTime > maxStep ? maxStep : fMaxStepTime;
+}
+
 void bhkWorld::SetClockStep(bool advance)
 {
     iSteps = advance ? 1 : 0;
     fStepTime = QFixedStep();
     fBSDeltaTime = fDeltaTime = advance ? fStepTime : 0.0f;
+}
+
+void bhkWorld::PauseClock()
+{
+    SetClockStep(false);
 }
 
 void bhkWorld::ResetTimeRemainder()
@@ -2455,14 +2472,18 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
 {
     bhkWorld::fBSDeltaTime = afDeltaTime;
 #ifdef VIBLIVION
-    // Carry signed phase error. A millisecond-quantized timer can report 16, 17, 17 ms
-    // for three equal frames. Allow a tick up to one timer unit early, paying that
-    // time back on the next frame. Never round each input interval independently.
-    const double step = 1.0 / 60.0;
+    // Carry signed phase error across frames. Bound the early-tick tolerance
+    // below 0.5*elapsed on sub-2 ms frames so consecutive high-rate ticks never
+    // pin fInterpAlpha at zero while preserving 1 ms timer quantization margin.
+    const float fixedStep = QFixedStep();
+    const double step = double(fixedStep);
     const double elapsed = afDeltaTime > 0.0f ? afDeltaTime : 0.0;
+    const double tol = elapsed < 0.002 ? 0.5 * elapsed : 0.001;
+    const UInt32 catchupMax = (UInt32)(0.1 / step + 0.999);
+    const UInt32 maxSteps = catchupMax > 6u ? catchupMax : 6u;
     s_clockRemainder += elapsed;
     iSteps = 0;
-    while (s_clockRemainder + 0.001 >= step && iSteps < 6)
+    while (s_clockRemainder + tol >= step && iSteps < maxSteps)
     {
         ++iSteps;
         s_clockRemainder -= step;
@@ -2471,7 +2492,7 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
     if (s_clockRemainder > step)
         s_clockRemainder = step;
     fInterpAlpha = s_clockRemainder > 0.0 ? (float)(s_clockRemainder / step) : 0.0f;
-    fStepTime = QFixedStep();
+    fStepTime = fixedStep;
     fDeltaTime = iSteps * fStepTime;
 #else
     bhkWorld::fDeltaTime = afDeltaTime + bhkWorld::fTimeRemainder;

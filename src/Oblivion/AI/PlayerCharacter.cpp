@@ -183,6 +183,7 @@
 #include "Oblivion/Magic/ShieldEffect.h"
 #include "Oblivion/Magic/SunDamageEffect.h"
 #include "Oblivion/Magic/ValueModifierEffect.h"
+#include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/MoviePlayer.h"
 #include "Oblivion/Misc/SceneGraph.h"
 #include "Oblivion/Pathfinding/AStarNode.h"
@@ -2972,6 +2973,10 @@ bool PlayerCharacter::GetisInJail()
     return (SInt32)idaysinprison > 0 ? true : false;
 }
 
+#ifdef VIBLIVION
+static void ResetChaseCameraState();
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00665340 XB1.2.1 0x8241E350 PC1.2 0x00664DF0 PC1.1 0x00651B40 PC1.0 0x00651DD0 XB1.0 ?.
 void PlayerCharacter::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags)
@@ -3007,6 +3012,9 @@ void PlayerCharacter::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags)
     LOAD_BLOCK_BEGIN_OUTER(OBLIVION_SRC_LINE(0x2546, 0x24F2, 0x24E4), ".\\AI\\PlayerCharacter.cpp");
     if (aiFlags & CHANGE_REFR_ANIMATION)
         Animation::LoadAnimation(this, p1stPersonAnimation);
+#ifdef VIBLIVION
+    ResetChaseCameraState();
+#endif
     LoadGameData(&b3rdPerson, 1);
     LoadGameData(&bTemp3rdPerson, 1);
     LoadGameData(&bAlwaysRun, 1);
@@ -4477,6 +4485,9 @@ PlayerCharacter::PlayerCharacter() : spGrabSpring(0), sp1stPerson3D(0), spInvent
     fChaseDistance = vanityModePos.y;
     chaseCameraPos = NiPoint3::ZERO;
     bSnapChaseCamera = true;
+#ifdef VIBLIVION
+    ResetChaseCameraState();
+#endif
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
     fCrimeGoldSE = 0.0f;
 #endif
@@ -4735,6 +4746,49 @@ struct OrbitHandoff
 };
 static OrbitHandoff s_orbit;
 
+// Only the ordinary player update advances the chase target. Menus, camera
+// switches and screenshots can refresh the camera without advancing time.
+struct ChaseTarget
+{
+    NiPoint3 previous;
+    UInt32 frame;
+    bool valid, sampling;
+
+    bool Advance(const NiPoint3& target, float dt, float rate, UInt32 currentFrame)
+    {
+        const double refStep = double(bhkWorld::QReferenceStep());
+        const double gain60 = double(rate) * refStep;
+        if (!sampling || !(dt > 0.0f && gain60 > 0.0 && gain60 < 1.0))
+        {
+            valid = false;
+            return false;
+        }
+        const bool continuous = valid && currentFrame - frame <= 1;
+        const NiPoint3 motion = continuous ? target - previous : NiPoint3::ZERO;
+        previous = target;
+        frame = currentFrame;
+        valid = true;
+        if (!continuous || dt == float(refStep))
+            return false;
+
+        // Integrate a linearly moving target over this interval. Holding the
+        // final target for the entire interval gives longer frames extra turn.
+        // At 60 Hz, gain = gain60 and the motion coefficient is zero. The
+        // steady tracking lag stays (1 - gain60) / rate seconds at any rate.
+        const double gain = -expm1(log1p(-gain60) * (double(dt) / refStep));
+        const double tracking = 1.0 - gain - gain * (1.0 - gain60) / (double(rate) * double(dt));
+        chaseCameraPos += (target - chaseCameraPos) * float(gain) + motion * float(tracking);
+        return true;
+    }
+};
+static ChaseTarget s_chaseTarget;
+
+static void ResetChaseCameraState()
+{
+    s_chaseTarget = {};
+    s_orbit = OrbitHandoff();
+}
+
 #endif
 
 // Scale of the player's alpha.
@@ -4928,10 +4982,12 @@ void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation, const NiP
     // Pick and sample its gait together, including on early exits that
     // bypass normal input. Keep the rider's existing animation timing.
     Creature* frameMount = sampleAnimation ? GetPlayerDrivenMount() : 0;
+    bool mountSampled = false;
     auto sampleMount = [&]()
     {
-        if (frameMount && frameMount == GetPlayerDrivenMount())
+        if (!mountSampled && frameMount && frameMount == GetPlayerDrivenMount())
         {
+            mountSampled = true;
             Animation* animation = frameMount->GetAnimation();
             auto* gait = animation ? animation->GetCurrentSequence(AGS_LOWER_BODY) : 0;
             frameMount->PickAnimations(1.0f, 1.0f);
@@ -4957,6 +5013,9 @@ void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation, const NiP
     fLastDropAngleMod = 0.0f;
     Actor* pHorse = 0;
     bool handled = false;
+#ifdef VIBLIVION
+    float movementTurn = 0.0f;
+#endif
     UpdateConflictingObjects();
     bhkCharacterController* pcon = GetCharController();
     if (pcon && pcon->QOnElevator())
@@ -5256,13 +5315,17 @@ void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation, const NiP
                     fPCTurnScale = (float)fabs(turn) / (float)(*fMouseSensitivity.GetFloatPtr() * 24.0);
 #endif
 #ifdef VIBLIVION
-                    const float fRefTurnStep = 1.0f / 60.0f;
+                    const float fRefTurnStep = bhkWorld::QReferenceStep();
                     if (afDelta > 0.0f && fRefTurnStep - afDelta > 1e-3f)
                         fPCTurnScale *= fRefTurnStep / afDelta;
 #endif
                     if (fPCTurnScale > 1.5f)
                         fPCTurnScale = 1.5f;
                     ModHeading(turn);
+#ifdef VIBLIVION
+                    if (sampleAnimation)
+                        movementTurn += turn;
+#endif
                 }
             }
         }
@@ -5682,8 +5745,13 @@ void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation, const NiP
             {
                 Animation* panim = GetAnimation();
                 Animation* phorseanim = pHorse->GetAnimation();
+#ifdef VIBLIVION
+                if (!mountSampled && phorseanim && panim)
+                    phorseanim->SyncTimeFrom(*panim);
+#else
                 if (phorseanim && panim)
                     phorseanim->SetTime(panim->GetTime());
+#endif
                 pHorse->Update(afDelta);
             }
             b3rdPerson = true;
@@ -5732,7 +5800,14 @@ void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation, const NiP
                 SetPosition(next);
             }
             DoNothing();
+#ifdef VIBLIVION
+            if (movementTurn != 0.0f)
+                static_cast<HighProcess*>(pCurrentProcess)->MoveThroughTurn(this, sideVec, movementTurn);
+            else
+                pCurrentProcess->Move(this, sideVec);
+#else
             pCurrentProcess->Move(this, sideVec);
+#endif
             CheckBorderRegion();
 #ifdef VIBLIVION
             if (imouseX || imouseY || fStickX != 0.0f || fStickY != 0.0f || (icnt & 0xF))
@@ -5905,8 +5980,16 @@ void PlayerCharacter::UpdateFrame(float afDelta, bool sampleAnimation, const NiP
         Actor::Update(afDelta);
         b3rdPerson = !b3rdPerson;
         Actor::Update(afDelta);
+#ifdef VIBLIVION
+        s_chaseTarget.sampling = b3rdPerson && !bVanityMode && !bUFOMode && !Interface::GetMenuMode();
+        if (!s_chaseTarget.sampling)
+            s_chaseTarget.valid = false;
+#endif
         if (!this->bUFOMode)
             UpdateCamera(0);
+#ifdef VIBLIVION
+        s_chaseTarget.sampling = false;
+#endif
         if ((pCurrentProcess->GetKnockState() || IsParalyzed()) && !b3rdPerson)
             ForceTemp3rdPerson();
         if (!b3rdPerson && IsDead(false))
@@ -8851,6 +8934,10 @@ class bhkTransform;
 void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTargetPos, bool abSnapXY)
 {
     NiPoint3 cameraLocation = *apCameraPos;
+#ifdef VIBLIVION
+    if (abSnapXY || bSnapChaseCamera || !s_chaseTarget.sampling)
+        s_chaseTarget.valid = false;
+#endif
     if (!abSnapXY)
     {
         if (bSnapChaseCamera)
@@ -8858,6 +8945,10 @@ void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTarge
             chaseCameraPos = cameraLocation;
             bSnapChaseCamera = false;
         }
+#ifdef VIBLIVION
+        else if (s_chaseTarget.Advance(cameraLocation, appTimer.GetSeconds(), fChase3rdPersonXYMult.uValue.f, Main::QFrameCount()))
+            cameraLocation = chaseCameraPos;
+#endif
         else
         {
             NiPoint3 chaseDelta = cameraLocation - chaseCameraPos;
@@ -8868,7 +8959,7 @@ void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTarge
                 {
 #ifdef VIBLIVION
                     const float fCamDt = appTimer.GetSeconds();
-                    const float fRefCamStep = 1.0f / 60.0f;
+                    const float fRefCamStep = bhkWorld::QReferenceStep();
                     const float fGain60 = fChase3rdPersonVanityXYMult.uValue.f * fRefCamStep;
                     if (fCamDt > 0.0f && fRefCamStep - fCamDt > 1e-3f && fGain60 > 0.0f && fGain60 < 1.0f)
                         chaseDelta *= 1.0f - powf(1.0f - fGain60, fCamDt / fRefCamStep);
@@ -8888,7 +8979,7 @@ void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTarge
             {
 #ifdef VIBLIVION
                 const float fCamDt = appTimer.GetSeconds();
-                const float fRefCamStep = 1.0f / 60.0f;
+                const float fRefCamStep = bhkWorld::QReferenceStep();
                 const float fGain60 = fChase3rdPersonXYMult.uValue.f * fRefCamStep;
                 if (fCamDt > 0.0f && fRefCamStep - fCamDt > 1e-3f && fGain60 > 0.0f && fGain60 < 1.0f)
                     chaseDelta *= 1.0f - powf(1.0f - fGain60, fCamDt / fRefCamStep);
@@ -10898,6 +10989,9 @@ void PlayerCharacter::PositionPlayer(NiPoint3 aPos, NiPoint3 aAngle, TESObjectCE
         paudio->SetListenerOrientation(sin(GetHeading()), cos(GetHeading()), 0.0f);
     }
     CheckForQuestTargetUpdate(this);
+#ifdef VIBLIVION
+    ResetChaseCameraState();
+#endif
     if (phorse)
     {
         phorse->SetLocationOnReference(aPos);

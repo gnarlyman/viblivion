@@ -594,7 +594,7 @@ void Controls::ForceUserAction(USERACTIONS aeAction)
         break;
     case 1:
 #ifdef VIBLIVION
-        if (s_physicsInputActive && *pBinding >= 8)
+        if (*pBinding >= 8)
             break;
         RememberForcedButton(mouseState[0].rgbButtons[*pBinding]);
 #endif

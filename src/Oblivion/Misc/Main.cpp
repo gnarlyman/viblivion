@@ -787,6 +787,12 @@ class NiAVObject;
 // Frame counter, incremented once per Main::OnIdle.
 // GLOBAL PC1.2.1 0x00B02C54 XB1.2.1 ? PC1.2 0x00B02C54 PC1.1 0x00AC4ACC PC1.0 0x00AAF4D8 XB1.0 ?. Name src: OR PDB
 UInt32 Main::iFrameCounter = 1;
+#ifdef VIBLIVION
+UInt32 Main::QFrameCount()
+{
+    return Main::iFrameCounter;
+}
+#endif
 
 #if OBLIVION_VERSION < OBLIVION_1_1_425
 // 1.1 change: the out-of-line refraction test is gone (its only callers, the Lighting30 LOD passes, no longer test it).
@@ -2391,8 +2397,12 @@ void Main::OnIdle()
         FpsUnlock::LimitFrame();
 #endif
         appTimer.UpdateHiRes();
-        if (Interface::GetMenuMode() || pSaveLoadGame->GetLoading())
+        const bool loading = pSaveLoadGame->GetLoading();
+        const bool worldMenuRun = Interface::InDialog() || pFaderManager->IsFaderVisible(FADER_TO_BLACK);
+        if (loading)
             bhkWorld::ResetClock();
+        else if (Interface::GetMenuMode() && !worldMenuRun)
+            bhkWorld::PauseClock();
         else
             bhkWorld::SetDeltaTime(appTimer.fDelta, Main::bSceneIsComplex);
         FpsUnlock::FrameStats(appTimer.fDelta, bhkWorld::QSteps());
@@ -2570,33 +2580,48 @@ void Main::OnIdle()
 #ifdef VIBLIVION
     FpsUnlock::AiMark(3);
 
-    // Actors use the elapsed frame time. The world advances in fixed steps,
-    // so divide slow frames across the passes that advance the world.
+    // Actors use elapsed frame time, bounded to at most 1/60 s per pass so
+    // high-FPS timing invariants also hold cleanly across 31-59 FPS frames.
     const float frameSeconds = appTimer.fDelta;
     const bool gameplay = !Interface::GetMenuMode() && !pSaveLoadGame->GetLoading() && pPlayer->Get3D();
-    const UInt32 worldSteps = gameplay ? bhkWorld::QSteps() : 0;
-    const UInt32 passes = worldSteps > 1 ? worldSteps : 1;
+    const bool worldActive = gameplay
+        || (!pSaveLoadGame->GetLoading() && (Interface::InDialog() || pFaderManager->IsFaderVisible(FADER_TO_BLACK)));
+    const UInt32 worldSteps = worldActive ? bhkWorld::QSteps() : 0;
+    const float refStep = bhkWorld::QReferenceStep();
+    UInt32 minActorPasses = 1u;
+    if (gameplay && frameSeconds > refStep + 0.001f)
+    {
+        const UInt32 needed = UInt32(ceilf((frameSeconds - 0.001f) / refStep));
+        minActorPasses = needed < 6u ? needed : 6u;
+        if (minActorPasses < 1u)
+            minActorPasses = 1u;
+    }
+    const UInt32 passes = worldSteps > minActorPasses ? worldSteps : minActorPasses;
     const float actorSeconds = frameSeconds / passes;
-    const bool splitInput = passes > 1;
+    const bool splitInput = gameplay && passes > 1;
     NiPoint2 mouseStep(0.0f, 0.0f);
     if (splitInput)
     {
         mouseStep.x = float(pControls->GetMouseAxis(1)) / passes;
         mouseStep.y = float(pControls->GetMouseAxis(2)) / passes;
     }
-    if (!gameplay)
-        bhkWorld::ResetClock();
+    if (!worldActive)
+    {
+        if (pSaveLoadGame->GetLoading() || !pPlayer->Get3D())
+            bhkWorld::ResetClock();
+        else
+            bhkWorld::PauseClock();
+    }
 
     for (UInt32 pass = 0; pass < passes; ++pass)
     {
+        const bool stepWorld = pass < worldSteps;
         if (splitInput)
             BeginPhysicsInput(*pControls, pass == 0);
+        bhkWorld::SetClockStep(stepWorld);
+        appTimer.fDelta = actorSeconds;
         if (gameplay)
-        {
-            bhkWorld::SetClockStep(worldSteps != 0);
-            appTimer.fDelta = actorSeconds;
             tes->RunAnimations();
-        }
 #endif
         iAiStage = 0;
         g_processManager.ChangeProcessLevelTempList();
@@ -2605,7 +2630,11 @@ void Main::OnIdle()
         {
             Main::iNumberLOSPicks = 0;
             iAiStage = 100;
+#ifdef VIBLIVION
+            g_processManager.UpdateProcessListsFrame(frameSeconds, pass == 0);
+#else
             g_processManager.UpdateProcessLists();
+#endif
             iAiStage = 200;
             g_processManager.ChangeProcessLevelTempList();
             iAiStage = 300;
@@ -2613,7 +2642,8 @@ void Main::OnIdle()
             iAiStage = 400;
         }
 #ifdef VIBLIVION
-        FpsUnlock::AiMark(4);
+        if (pass == passes - 1)
+            FpsUnlock::AiMark(4);
 #endif
         if (Interface::GetMenuMode())
             pPlayer->ForceBowHold();
@@ -2644,55 +2674,49 @@ void Main::OnIdle()
                 }
             }
         }
-#ifdef VIBLIVION
-        if (gameplay)
-            appTimer.fDelta = bhkWorld::QFixedStep();
-        FpsUnlock::AiMark(5);
-        FpsUnlock::ProfMark(3);  // ai: faders, calendar, scripts, process lists
-#endif
-        pCamera = Main::WorldRootCamera();
-        BSTreeManager::Update(pCamera, Interface::GetMenuMode());
-#ifdef VIBLIVION
-        FpsUnlock::ProfMark(4);  // trees: BSTreeManager::Update
-#endif
-        if (!Interface::GetMenuMode() && !pPlayer->GetLoadingFromMainMenu())
+        if (!Interface::GetMenuMode() || Interface::InDialog() || pFaderManager->IsFaderVisible(FADER_TO_BLACK))
         {
-            tes->UpdateCurrentGridCell(&pPlayer->GetData()->Location, true);
-            TESWorldSpace* pWorld;
-            if ((tes->bRunningCellTests || tes->CellTestRunning2()) && !tes->GetInterior()
-                && (pWorld = tes->GetWorldSpace(), pPlayer->GetWorldSpace() != pWorld))
-            {
-                NiPoint3* pRot = &pPlayer->GetData()->Angle;
-                NiPoint3* pPos = (NiPoint3*)&pPlayer->GetLocationOnReference();
-                pPlayer->PositionPlayer(*pPos, *pRot, tes->GetWorldSpace()->GetCellFromWorldCoord(pPlayer->GetLocationOnReference()), 0);
-            }
+            g_processManager.UpdateTempEffects(appTimer.fDelta);
+            float fDelta = Interface::GetMenuMode() ? 0.0f : fAnimationMult.uValue.f * appTimer.fDelta;
+            tes->UpdateCellAnimations(fDelta);
         }
+        if (!Interface::GetMenuMode())
+            Main::pMagicProjectile->Update(appTimer.fDelta, true);
 #ifdef VIBLIVION
-        FpsUnlock::ProfMark(5);  // grid: UpdateCurrentGridCell (cell attach)
-        if (!gameplay || worldSteps)
-        {
-#endif
-            if (!Interface::GetMenuMode() || Interface::InDialog() || pFaderManager->IsFaderVisible(FADER_TO_BLACK))
-            {
-                g_processManager.UpdateTempEffects(appTimer.fDelta);
-                float fDelta = Interface::GetMenuMode() ? 0.0f : fAnimationMult.uValue.f * appTimer.fDelta;
-                tes->UpdateCellAnimations(fDelta);
-            }
-            if (!Interface::GetMenuMode())
-                Main::pMagicProjectile->Update(appTimer.fDelta, true);
-#ifdef VIBLIVION
-        }
         if (splitInput)
             EndPhysicsInput();
         if (gameplay && (Interface::GetMenuMode() || pSaveLoadGame->GetLoading() || !pPlayer->Get3D()))
         {
-            bhkWorld::ResetClock();
+            if (pSaveLoadGame->GetLoading() || !pPlayer->Get3D())
+                bhkWorld::ResetClock();
+            else
+                bhkWorld::PauseClock();
             break;
         }
     }
     appTimer.fDelta = frameSeconds;
-    if (gameplay && !worldSteps && !Interface::GetMenuMode())
-        tes->RefreshPhysicsNodes();
+    FpsUnlock::AiMark(5);
+    FpsUnlock::ProfMark(3);  // ai: faders, calendar, scripts, process lists
+#endif
+    pCamera = Main::WorldRootCamera();
+    BSTreeManager::Update(pCamera, Interface::GetMenuMode());
+#ifdef VIBLIVION
+    FpsUnlock::ProfMark(4);  // trees: BSTreeManager::Update
+#endif
+    if (!Interface::GetMenuMode() && !pPlayer->GetLoadingFromMainMenu())
+    {
+        tes->UpdateCurrentGridCell(&pPlayer->GetData()->Location, true);
+        TESWorldSpace* pWorld;
+        if ((tes->bRunningCellTests || tes->CellTestRunning2()) && !tes->GetInterior()
+            && (pWorld = tes->GetWorldSpace(), pPlayer->GetWorldSpace() != pWorld))
+        {
+            NiPoint3* pRot = &pPlayer->GetData()->Angle;
+            NiPoint3* pPos = (NiPoint3*)&pPlayer->GetLocationOnReference();
+            pPlayer->PositionPlayer(*pPos, *pRot, tes->GetWorldSpace()->GetCellFromWorldCoord(pPlayer->GetLocationOnReference()), 0);
+        }
+    }
+#ifdef VIBLIVION
+    FpsUnlock::ProfMark(5);  // grid: UpdateCurrentGridCell (cell attach)
 #endif
     if (NiParallelUpdateTaskManager::ms_pkManager && NiParallelUpdateTaskManager::ms_pkManager->IsActive())
         NiParallelUpdateTaskManager::EndUpdate_AddSignalRenderSemaTask();

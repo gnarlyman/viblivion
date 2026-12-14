@@ -690,7 +690,7 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
 {
     if (m_eState == INACTIVE)
         return;
-#if defined(VIBLIVION) && defined(_WIN64)
+#ifdef VIBLIVION
     // Animation::Update advances the phase only for fully playing clips.
     // During a fade advance by the same rate, leaving the fade clock and
     // authored frequency untouched. Skip the first sample and synced clips.
@@ -845,7 +845,7 @@ bool NiControllerSequence::Activate(char cPriority, bool bStartOver, float fWeig
         m_pkPartnerSequence = pkTimeSyncSeq;
     }
 
-#if defined(VIBLIVION) && defined(_WIN64)
+#ifdef VIBLIVION
     m_fGaitRate = 1.0f;
 #endif
     AttachInterpolators(cPriority);
@@ -1381,6 +1381,9 @@ void NiControllerSequence::CopyMembers(NiControllerSequence* pkDest, NiCloningPr
 
     pkDest->m_eCycleType = m_eCycleType;
     pkDest->m_fFrequency = m_fFrequency;
+#ifdef VIBLIVION
+    pkDest->m_fGaitRate = m_fGaitRate;
+#endif
     pkDest->m_fBeginKeyTime = m_fBeginKeyTime;
     pkDest->m_fEndKeyTime = m_fEndKeyTime;
 

@@ -572,15 +572,23 @@ void ProcessLists::SetSystemTimeClock(float afvalue)
 // FUNCTION PC1.2.1 0x00678510 XB1.2.1 0x824273C0 PC1.2 0x006780B0 PC1.1 0x00663420 PC1.0 0x00663590 XB1.0 ?.
 void ProcessLists::UpdateProcessLists()
 {
-    iAiStage = 0x6E;
-    if (pPathBuilder)
-        pPathBuilder->UpdateBackgroundPathing();
-#if OBLIVION_VERSION < OBLIVION_1_2_0214
-    LipBackgroundManager.DeleteFinishedTasks();
-#endif
-    BSDoorHavokController::ReenableDoors();
-    float fSecondspassed = appTimer.GetSeconds();
 #ifdef VIBLIVION
+    UpdateProcessListsFrame(appTimer.GetSeconds(), true);
+}
+
+void ProcessLists::UpdateProcessListsFrame(float afFrameSeconds, bool abRunBackgroundLists)
+{
+    iAiStage = 0x6E;
+    if (abRunBackgroundLists)
+    {
+        if (pPathBuilder)
+            pPathBuilder->UpdateBackgroundPathing();
+#if OBLIVION_VERSION < OBLIVION_1_2_0214
+        LipBackgroundManager.DeleteFinishedTasks();
+#endif
+        BSDoorHavokController::ReenableDoors();
+    }
+    float fSecondspassed = appTimer.GetSeconds();
     if (!bHasSystemTimeClock || fSystemTimeClock != fLastSystemTimeClock)
         dSystemTimeClock = (double)fSystemTimeClock;
     dSystemTimeClock += (double)fSecondspassed;
@@ -589,9 +597,63 @@ void ProcessLists::UpdateProcessLists()
     fSystemTimeClock = (float)dSystemTimeClock;
     fLastSystemTimeClock = fSystemTimeClock;
     bHasSystemTimeClock = true;
+    if (abRunBackgroundLists)
+    {
+        SInt32 iFrameRate = afFrameSeconds > 0.0f ? (SInt32)(1.0f / afFrameSeconds) : 60;
+        float& fTimer = fSecondsPassedNoProcess;
+        bool bRun = true;
+        fTimer += afFrameSeconds;
+        if (iFrameRate < 50)
+        {
+            if (iFrameRate < 10)
+            {
+                if (fTimer < 1.0f)
+                {
+                    fTimer += afFrameSeconds;
+                    bRun = false;
+                }
+                else
+                    fTimer = 0.0f;
+            }
+            else
+            {
+                if (fTimer < 1.0f)
+                {
+                    fTimer += (1.0f - afFrameSeconds) * 0.5f;
+                    bRun = false;
+                }
+                else
+                    fTimer = 0.0f;
+            }
+        }
+        iAiStage = 0x78;
+        if (bRun)
+        {
+            if (bProcessLow && !Main::GetSceneIsComplex())
+                UpdateLowList(0.0f, 0);
+            iAiStage = 0x82;
+            if (bProcessMLow && !Main::GetSceneIsComplex())
+                ProcessLists::UpdateMiddleLowList(0.0f, 0);
+            iAiStage = 0x8C;
+            if (bProcessMHigh)
+                ProcessLists::UpdateMiddleHighList(0.0f, 0);
+        }
+    }
+    iAiStage = 0xB4;
+    if (bProcessHigh)
+        UpdateHighList(0.0f, 0);
+    iAiStage = 0xBE;
+}
 #else
-    SetSystemTimeClock(fSystemTimeClock + fSecondspassed);
+    iAiStage = 0x6E;
+    if (pPathBuilder)
+        pPathBuilder->UpdateBackgroundPathing();
+#if OBLIVION_VERSION < OBLIVION_1_2_0214
+    LipBackgroundManager.DeleteFinishedTasks();
 #endif
+    BSDoorHavokController::ReenableDoors();
+    float fSecondspassed = appTimer.GetSeconds();
+    SetSystemTimeClock(fSystemTimeClock + fSecondspassed);
     SInt32 iFrameRate = (SInt32)(1.0f / fSecondspassed);
     float& fTimer = fSecondsPassedNoProcess;
     bool bRun = true;
@@ -636,6 +698,7 @@ void ProcessLists::UpdateProcessLists()
         UpdateHighList(0.0f, 0);
     iAiStage = 0xBE;
 }
+#endif
 
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00675CC0 XB1.2.1 ? PC1.2 0x00675780 PC1.1 0x006600F0 PC1.0 0x00660340 XB1.0 ?.

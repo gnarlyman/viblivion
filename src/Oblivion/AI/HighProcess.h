@@ -78,6 +78,9 @@ public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0063C730 XB1.2.1 0x823D9E50 PC1.2 0x0063C5F0 PC1.1 0x00625D60 PC1.0 0x00625F90 XB1.0 ?.
     virtual void Move(MobileObject* apRef, NiPoint3 aSideVec);
+#ifdef VIBLIVION
+    void MoveThroughTurn(MobileObject* apRef, NiPoint3 aSideVec, float yawDelta);
+#endif
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0063ED20 XB1.2.1 0x823DE5A8 PC1.2 0x0063EBE0 PC1.1 0x00628CD0 PC1.0 0x00628F00 XB1.0 ?.
     virtual void LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags, MobileObject* pmob);
@@ -150,6 +153,9 @@ public:
     // Counts down the turn animation timer.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x00633460 XB1.2.1 ? PC1.2 0x00633320 PC1.1 0x0061A520 PC1.0 0x0061A710 XB1.0 ?.
+protected:
+    void MoveWithTurn(MobileObject* apRef, NiPoint3 aSideVec, float yawDelta);
+public:
 #ifdef VIBLIVION
     void UpdateTurnTimer(bool playerInput = false);
 #else

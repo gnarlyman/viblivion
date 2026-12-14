@@ -40,7 +40,14 @@ void bhkCharacterStateSwimming::Update(bhkCharacterController& arInput)
     muInput.m_up = C->UpVec;
     muInput.m_currentVelocity = rVelocity;
     muInput.m_desiredVelocity.set(C->Direction.getSimdAt(1), C->Direction.getSimdAt(0), C->Direction.getSimdAt(2), 0.0f);
+#ifdef VIBLIVION
+    const float fRefSwimStep = bhkWorld::QReferenceStep();
+    muInput.m_maxVelocityDelta = (C->StepInfo.m_deltaTime > 0.0f && fRefSwimStep - C->StepInfo.m_deltaTime > 1e-3f)
+        ? (100.0f * (C->StepInfo.m_deltaTime / fRefSwimStep))
+        : 100.0f;
+#else
     muInput.m_maxVelocityDelta = 100.0f;
+#endif
     muInput.m_surfaceVelocity = C->m_surfaceVelocity;
     if (C->QSupported())
         muInput.m_surfaceNormal = C->hkSupportNorm;
@@ -95,7 +102,7 @@ void bhkCharacterStateSwimming::Update(bhkCharacterController& arInput)
             // Steering rebuilds velocity from the swim direction each pass.
             // Above the float line gravity supplies a settling speed, not
             // accumulated acceleration. Keep that speed across subdivisions.
-            fFactor = bhkWorld::QFixedStep();
+            fFactor = bhkWorld::QReferenceStep();
 #else
             fFactor = C->StepInfo.m_deltaTime;
 #endif

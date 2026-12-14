@@ -484,9 +484,8 @@ void bhkBlendCollisionObject::hktoNiTransform()
         if (bhkNiCollisionObject::eSyncMode == bhkNiCollisionObject::SYNC_BOTH)
             SetTransform(nit);
 #ifdef VIBLIVION
-        // No step this frame: retail used 1/1 s, leaving the keyframed body nearly still; aim at the next step.
-        float finvDelta = (fdelta != 0.0f) ? 1.0f / fdelta
-            : (bhkWorld::bFixedStepInterp ? 1.0f / bhkWorld::QFixedStep() : 1.0f);
+        // No step this frame: retail used 1/1 s, leaving the keyframed body nearly still; aim at the next fixed step.
+        float finvDelta = (fdelta != 0.0f) ? 1.0f / fdelta : 1.0f / bhkWorld::QFixedStep();
 #else
         float finvDelta = (fdelta != 0.0f) ? 1.0f / fdelta : 1.0f;
 #endif

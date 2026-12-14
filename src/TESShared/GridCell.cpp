@@ -261,6 +261,9 @@ void GridCellArray::UpdateManagedNodes(float afTime)
         for (UInt32 y = 0; y < idim; y++)
         {
             bool bupdate = true;
+#ifdef VIBLIVION
+            if (!bhkWorld::bFixedStepInterp)
+#endif
             if (x == 0 || y == 0 || x == idimedge || y == idimedge)
             {
                 if ((x ^ y) & 1)

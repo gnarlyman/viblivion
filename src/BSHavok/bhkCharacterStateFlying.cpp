@@ -1,6 +1,10 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/BSHavok/bhkCharacterStateFlying.cpp).
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCharacterStateFlying.h"
+#ifdef VIBLIVION
+#include "BSHavok/bhkWorld.h"
+#include <math.h>
+#endif
 #include <hkdynamics/world/hkWorld.h>
 #include <hkutilities/charactercontrol/characterproxy/hkCharacterProxy.h>
 #include <hkutilities/charactercontrol/statemachine/util/hkCharacterMovementUtil.h>
@@ -16,7 +20,16 @@ void bhkCharacterStateFlying::Update(bhkCharacterController& arInput)
 {
     hkCharacterMovementUtil::hkMovementUtilInput muInput;
     hkVector4& rVelocity = arInput.OutVelocity;
+#ifdef VIBLIVION
+    const float fRefFlyStep = bhkWorld::QReferenceStep();
+    const bool bHighFpsFlyStep = arInput.StepInfo.m_deltaTime > 0.0f && fRefFlyStep - arInput.StepInfo.m_deltaTime > 1e-3f;
+    float fFlyGain = arInput.fAcrobatics;
+    if (bHighFpsFlyStep && fFlyGain > 0.0f && fFlyGain < 1.0f)
+        fFlyGain = 1.0f - powf(1.0f - fFlyGain, arInput.StepInfo.m_deltaTime / fRefFlyStep);
+    muInput.m_gain = fFlyGain;
+#else
     muInput.m_gain = arInput.fAcrobatics;
+#endif
     bool bFlag = (arInput.iFlags >> 8) & 1;
     muInput.m_forward = arInput.ForwardVec;
     muInput.m_up = arInput.UpVec;
@@ -25,7 +38,13 @@ void bhkCharacterStateFlying::Update(bhkCharacterController& arInput)
     muInput.m_desiredVelocity(1) = arInput.Direction(0);
     muInput.m_desiredVelocity(2) = arInput.Direction(2);
     muInput.m_desiredVelocity(3) = 0.0f;
+#ifdef VIBLIVION
+    muInput.m_maxVelocityDelta = bHighFpsFlyStep
+        ? (20.0f * (arInput.StepInfo.m_deltaTime / fRefFlyStep))
+        : 20.0f;
+#else
     muInput.m_maxVelocityDelta = 20.0f;
+#endif
     muInput.m_surfaceVelocity = arInput.m_surfaceVelocity;
     hkVector4 kSurfaceNormal = arInput.UpVec;
     if (bFlag)
@@ -54,7 +73,11 @@ void bhkCharacterStateFlying::Update(bhkCharacterController& arInput)
         hkVector4 gravity = arInput.GethkWorld()->getGravity();
         arInput.GethkWorld()->unmarkForRead();
         gravity.mul4(arInput.fGravity);
+#ifdef VIBLIVION
+        gravity.mul4((float)(-(bHighFpsFlyStep ? fRefFlyStep : arInput.StepInfo.m_deltaTime) * 3.0f));
+#else
         gravity.mul4((float)(-arInput.StepInfo.m_deltaTime * 3.0f));
+#endif
         rVelocity.add4(gravity);
     }
 }
