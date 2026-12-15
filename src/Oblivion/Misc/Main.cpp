@@ -2994,6 +2994,8 @@ void Main::OnIdle()
         if (NiParallelUpdateTaskManager::ms_pkManager)
             NiParallelUpdateTaskManager::BeginUpdate_WaitRenderSema();
         bhkWorld::SetInSimulationTick(true);
+        static UInt32 s_uiSimFaceGenMs;
+        static float s_fSimFaceGenRem;
         for (UInt32 uiTick = 0; uiTick < uiSimTicks; ++uiTick)
         {
             appTimer.fDelta = fFixedStep;
@@ -3002,6 +3004,12 @@ void Main::OnIdle()
 
             if (!Interface::GetMenuMode())
             {
+                s_fSimFaceGenRem += fFixedStep * 1000.0f;
+                const UInt32 uiSimFaceStep = (UInt32)s_fSimFaceGenRem;
+                s_fSimFaceGenRem -= (float)uiSimFaceStep;
+                iLastFaceGenTime = s_uiSimFaceGenMs;
+                s_uiSimFaceGenMs += uiSimFaceStep;
+                iCurrentFaceGenTime = s_uiSimFaceGenMs;
                 if ((tes->bRunningCellTests || tes->CellTestRunning2()) && !tes->CellTestRunning2())
                     tes->TestAllCells(0, 0);
                 appCalendar.Update(appTimer.fDelta);

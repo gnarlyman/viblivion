@@ -16,6 +16,9 @@
 #include "TESShared/FaceGen/BSFaceGenMorph.h"
 #include "TESShared/FaceGen/BSFaceGenMorphData.h"
 #include "TESShared/FaceGen/BSFaceGenNiNode.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #include "SDK/FaceGen/FanControls.hpp"
 #include "TESShared/Havok/XBlendSettings.h"
 #include "TESShared/Settings/XRegSetting.h"
@@ -253,6 +256,9 @@ void BSFaceGenNiNode::SetBaseRotation(NiMatrix3& aRot)
 // FUNCTION PC1.2.1 0x0055D1B0 XB1.2.1 0x822B53F8 PC1.2 0x0055D6C0 PC1.1 0x00551710 PC1.0 0x00551CE0 XB1.0 ?.
 void BSFaceGenNiNode::UpdateAllChildrenMorphData(bool abChanged)
 {
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
     FaceGenUpdateData objdata;
     objdata.iter.m_pvCurrentPosition = 0;
     objdata.iter.m_iStride = 0;

@@ -4,6 +4,7 @@
 #ifdef VIBLIVION
 
 #include "BSHavok/bhkBlendCollisionObject.h"
+#include "BSHavok/bhkBlendCollisionObjectAddRotation.h"
 #include "BSHavok/bhkCollisionFilter.h"
 #include "BSHavok/bhkCollisionObject.h"
 #include "BSHavok/bhkConvert.h"
@@ -21,14 +22,17 @@
 #include "Gamebryo2.0/CORELIBS/NiMain/NiQuaternion.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiSmartPointer.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiTransform.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiParticleSystem.h"
 #include "Oblivion/AI/ArrowProjectile.h"
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "Oblivion/AI/ProcessLists.h"
 #include "Oblivion/Interface/Interface.h"
+#include "Oblivion/Interface/Tile.h"
 #include "Oblivion/Magic/MagicProjectile.h"
 #include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/SceneGraph.h"
 #include "Oblivion/Misc/controls.h"
+#include "TESShared/FaceGen/BSFaceGenNiNode.h"
 #include "TESShared/TES.h"
 #include "TESShared/TESObjectCELL.h"
 #include <float.h>
@@ -571,6 +575,52 @@ namespace SimInterp
             return false;
         }
 
+        inline bool IsWorldSpaceParticleNode(NiAVObject* apObj)
+        {
+            return apObj && NiIsKindOf(NiParticleSystem, apObj)
+                && static_cast<NiParticleSystem*>(apObj)->GetWorldSpace();
+        }
+
+        inline bool HasParentRotatingFaceGenChild(NiAVObject* apObj)
+        {
+            NiNode* pNode = apObj ? apObj->IsNode() : 0;
+            if (!pNode)
+                return false;
+            const UInt32 uiCount = pNode->GetArrayCount();
+            for (UInt32 i = 0; i < uiCount; ++i)
+            {
+                NiAVObject* pChild = pNode->GetAt(i);
+                if (!pChild || pChild->GetAppCulled())
+                    continue;
+                if (NiIsKindOf(BSFaceGenNiNode, pChild)
+                    && static_cast<BSFaceGenNiNode*>(pChild)->GetApplyRotToParent())
+                    return true;
+            }
+            return false;
+        }
+
+        // Preserve world-space rotations added after local transforms (head tracking/FaceGen modifiers on Bip01 Head,
+        // and AdditionalRotation torso tracking on Bip01 Spine bones).
+        inline NiMatrix3 GetEffectiveLocalRotate(NiAVObject* apObj, NiAVObject* apRoot)
+        {
+            if (!apObj)
+                return NiMatrix3::IDENTITY;
+            const NiMatrix3& kLocalRot = apObj->GetLocalTransform().m_Rotate;
+            if (apObj == apRoot)
+                return kLocalRot;
+            if (HasParentRotatingFaceGenChild(apObj))
+            {
+                NiNode* pParent = apObj->GetParent();
+                NiMatrix3 kInvParent;
+                if (pParent && pParent->GetWorldRotate().Inverse(kInvParent))
+                    return kInvParent * apObj->GetWorldRotate();
+            }
+            NiCollisionObject* pColObj = apObj->GetCollisionObject();
+            if (pColObj && NiIsKindOf(bhkBlendCollisionObjectAddRotation, pColObj))
+                return kLocalRot * static_cast<bhkBlendCollisionObjectAddRotation*>(pColObj)->GetAdditionalRotation();
+            return kLocalRot;
+        }
+
         inline void FlattenTree(NiAVObject* apRoot, std::vector<NodePose>& arOut)
         {
             State& kState = GetState();
@@ -590,7 +640,8 @@ namespace SimInterp
                 kPose.ptr = pObj;
                 const NiTransform& kLocal = pObj->GetLocalTransform();
                 kPose.localT = kLocal.m_Translate;
-                DecomposeRotate(kLocal.m_Rotate, kPose.localQ, kPose.colScale);
+                const NiMatrix3 kEffRotate = GetEffectiveLocalRotate(pObj, apRoot);
+                DecomposeRotate(kEffRotate, kPose.localQ, kPose.colScale);
                 kPose.localS = kLocal.m_fScale;
                 arOut.push_back(kPose);
 
@@ -1269,7 +1320,7 @@ namespace SimInterp
                 const UInt32 uiCurIdx = uiNodeIndex++;
                 NiTransform kNewWorld;
 
-                if (detail::IsDynamicRagdollNode(pObj))
+                if (detail::IsDynamicRagdollNode(pObj) || detail::IsWorldSpaceParticleNode(pObj))
                 {
                     kNewWorld = pObj->GetWorldTransform();
                 }
@@ -1298,9 +1349,11 @@ namespace SimInterp
                             kColScale = kN0.colScale + (kN1.colScale - kN0.colScale) * fUseAlpha;
                         }
                     }
-                    else if (pObj == apRoot && bHasRootDelta && !apOverrideRootRot)
+                    else
                     {
-                        detail::DecomposeRotate(kLocal.m_Rotate, kPureQ, kColScale);
+                        kLocal.m_Rotate = detail::GetEffectiveLocalRotate(pObj, apRoot);
+                        if (pObj == apRoot && bHasRootDelta && !apOverrideRootRot)
+                            detail::DecomposeRotate(kLocal.m_Rotate, kPureQ, kColScale);
                     }
 
                     if (pObj == apRoot && apOverrideRootRot)
@@ -1491,7 +1544,8 @@ namespace SimInterp
                 else if (bCamInterp)
                     kCamPos = kPrev.worldCamLocalT + (kCurr.worldCamLocalT - kPrev.worldCamLocalT) * fCamAlpha;
 
-                if (bCamInterp && m_kState.worldRoot && fabsf(kCurr.fov - kPrev.fov) > 1e-4f)
+                if (bCamInterp && m_kState.worldRoot && fabsf(kCurr.fov - kPrev.fov) > 1e-4f
+                    && !Tile::GetMenuByClass(Interface::eDialogMenu))
                 {
                     m_fOrigFOV = m_kState.worldRoot->QCurrentFOV();
                     m_bMutatedFOV = true;
