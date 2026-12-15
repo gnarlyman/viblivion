@@ -42,6 +42,11 @@
 #include "BSShader/WaterShader.h"
 #include "BSShader/WaterShaderDisplacement.h"
 #include "BSShader/WaterShaderHeightMap.h"
+#ifdef VIBLIVION
+#include "RHI/Vulkan/DxsoTranslator.h"
+#include "TESShared/Renderer.h"
+#include <vector>
+#endif
 #include "BSShared/BSArchive.h"
 #include "BSShared/BSCullingProcess.h"
 #include "BSShared/BSStream.h"
@@ -857,7 +862,31 @@ NiD3DPixelShader* BSShader::CompilePixelShaderHLSL(const char* apPath, const D3D
         {
             rhi::PixelShader* pHandle = 0;
             rhi::Device* pDevice = ((NiD3DRenderer*)BSShaderManager::pRenderer)->m_pkD3DDevice9;
-            if (pDevice->CreatePixelShader((const DWORD*)pCode, &pHandle))
+            const DWORD* pSubmitCode = (const DWORD*)pCode;
+#ifdef VIBLIVION
+            std::vector<uint32_t> kTaggedCode;
+            if (apName)
+            {
+                size_t uiMaxDwords = (1u << 20);
+                if (pPrecompiled)
+                    uiMaxDwords = (*(const UInt32*)(pPrecompiled + 0x100)) / 4u;
+                else if (uiSize >= 8u)
+                    uiMaxDwords = uiSize / 4u;
+                bool bKnownShadowName = false;
+                const rhi::vk::DxsoShadowRole eRole = rhi::vk::ClassifyVanillaShadowPso(
+                    apName, (const uint32_t*)pCode, uiMaxDwords, &bKnownShadowName);
+                if (bKnownShadowName && eRole == rhi::vk::DxsoShadowRole::None)
+                {
+                    BSShaderManager::bVanillaSimpleShadowShaders = false;
+                }
+                else if (eRole != rhi::vk::DxsoShadowRole::None && Renderer::bEnhancedActorShadows.uValue.b)
+                {
+                    if (rhi::vk::AppendDxsoShadowRoleTag((const uint32_t*)pCode, uiMaxDwords, eRole, kTaggedCode))
+                        pSubmitCode = (const DWORD*)kTaggedCode.data();
+                }
+            }
+#endif
+            if (pDevice->CreatePixelShader(pSubmitCode, &pHandle))
             {
                 char perror[260];
                 sprintf(perror, "SHADER ERROR : failed to create pixel shader : %s", apName);

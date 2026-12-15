@@ -193,6 +193,9 @@ void ShadowSceneLight::SetCastShadow(bool abCastShadow)
         {
             BSShaderManager::pTextureManager->ReturnFrustumShadowTexture(spDynamicShadowMap);
             spDynamicShadowMap = 0;
+#ifdef VIBLIVION
+            bUseCloseShadowMap = false;
+#endif
         }
     }
     bCastShadow = abCastShadow;
@@ -355,6 +358,13 @@ ShadowSceneLight::ShadowSceneLight()
     fShadowLODDimmerElapsed = 1.0f;
     bClipSpacePlanesReady = 0;
     memset(pfClipSpacePlanes, 0, sizeof(pfClipSpacePlanes));
+#ifdef VIBLIVION
+    bWantCloseShadowMap = false;
+    bUseCloseShadowMap = false;
+    pCachedShadowTarget = 0;
+    fCachedFrustumRadius = 0.0f;
+    ullLastFrustumExpandMs = 0;
+#endif
 }
 
 // Whether the float at +0x2C is non-zero.
@@ -438,6 +448,14 @@ void BSCubeMapCamera::SetRenderedCubeMap(BSRenderedTexture* apRenderedCubeMap)
 // FUNCTION PC1.2.1 0x007C5A10 XB1.2.1 ? PC1.2 0x007D4460 PC1.1 0x008645E0 PC1.0 0x00864330 XB1.0 ?.
 void ShadowSceneLight::SetShadowScene(NiAVObject* apObject)
 {
+#ifdef VIBLIVION
+    if (spShadowScene != apObject)
+    {
+        pCachedShadowTarget = 0;
+        fCachedFrustumRadius = 0.0f;
+        ullLastFrustumExpandMs = 0;
+    }
+#endif
     spShadowScene = apObject;
 }
 
@@ -815,12 +833,30 @@ void ShadowSceneLight::RenderFrustumDepthMap(NiCullingProcess* arCuller)
         {
             BSShaderManager::pTextureManager->ReturnFrustumShadowTexture(spDynamicShadowMap);
             spDynamicShadowMap = 0;
+#ifdef VIBLIVION
+            bUseCloseShadowMap = false;
+#endif
         }
         return;
     }
     if (!spDynamicShadowMap)
     {
-        BSRenderedTexture* pTexture = BSShaderManager::pTextureManager->BorrowFrustumShadowTexture();
+        BSRenderedTexture* pTexture = 0;
+#ifdef VIBLIVION
+        if (bWantCloseShadowMap)
+        {
+            pTexture = BSShaderManager::pTextureManager->BorrowCloseFrustumShadowTexture();
+            if (pTexture)
+                bUseCloseShadowMap = true;
+        }
+        if (!pTexture)
+        {
+            pTexture = BSShaderManager::pTextureManager->BorrowFrustumShadowTexture();
+            bUseCloseShadowMap = false;
+        }
+#else
+        pTexture = BSShaderManager::pTextureManager->BorrowFrustumShadowTexture();
+#endif
         if (!pTexture)
         {
             GetLight()->m_uFlags |= 1;
@@ -830,7 +866,49 @@ void ShadowSceneLight::RenderFrustumDepthMap(NiCullingProcess* arCuller)
     }
 
     NiTransform kLight = spLight->GetWorldTransform();
-    NiPoint3 kDir = ((NiAVObject*)(NiRefObject*)spShadowScene)->GetWorldBound().m_kCenter - kLight.m_Translate;
+    NiAVObject* pShadowRoot = (NiAVObject*)(NiRefObject*)spShadowScene;
+    BSBound* pBound = (BSBound*)pShadowRoot->GetExtraData(BSBound::pTag);
+    NiPoint3 kTargetCenter = pShadowRoot->GetWorldBound().m_kCenter;
+    float fRadius = pShadowRoot->GetWorldBound().m_fRadius;
+#ifdef VIBLIVION
+    if (bCastShadow && !bShadowSpotlight && pBound)
+    {
+        // Anchor target center to the actor's static BSBound (matching ComputeWeightedShadowLight) so idle
+        // breathing, lip-sync, and head turns never shift the shadow camera aim, while sizing the frustum to
+        // the true 3D Euclidean box diagonal plus an asymmetric quantized high-water envelope for drawn weapons.
+        kTargetCenter = pShadowRoot->GetWorldTranslate() + pBound->GetCenter();
+        NiPoint3 kExt = pBound->GetExtents();
+        const float fBoxDiag =
+            NiSqrt(kExt.x * kExt.x + kExt.y * kExt.y + kExt.z * kExt.z) * pShadowRoot->GetWorldScale();
+        const float fMinStable = (fBoxDiag > 1.0f) ? fBoxDiag : 1.0f;
+        const float fAnimRadius = fRadius;
+        const ULONGLONG ullNowMs = GetTickCount64();
+        if (pCachedShadowTarget != pShadowRoot || fCachedFrustumRadius < fMinStable)
+        {
+            const float fBase = (fAnimRadius * 1.04f > fMinStable) ? (fAnimRadius * 1.04f) : fMinStable;
+            pCachedShadowTarget = pShadowRoot;
+            fCachedFrustumRadius = ceilf(fBase * 0.25f) * 4.0f;
+            ullLastFrustumExpandMs = ullNowMs;
+        }
+        else if (fAnimRadius > fCachedFrustumRadius * 1.06f)
+        {
+            fCachedFrustumRadius = ceilf((fAnimRadius * 1.05f) * 0.25f) * 4.0f;
+            ullLastFrustumExpandMs = ullNowMs;
+        }
+        else if (fAnimRadius < fCachedFrustumRadius * 0.80f && (ullNowMs - ullLastFrustumExpandMs) > 1500ull)
+        {
+            const float fRelaxed = (fAnimRadius * 1.04f > fMinStable) ? (fAnimRadius * 1.04f) : fMinStable;
+            const float fQuant = ceilf(fRelaxed * 0.25f) * 4.0f;
+            if (fQuant < fCachedFrustumRadius)
+            {
+                fCachedFrustumRadius = fQuant;
+                ullLastFrustumExpandMs = ullNowMs;
+            }
+        }
+        fRadius = fCachedFrustumRadius;
+    }
+#endif
+    NiPoint3 kDir = kTargetCenter - kLight.m_Translate;
     kDir.Unitize();
     NiPoint3 kUp = -NiPoint3::UNIT_Z;
     NiPoint3 kRight = kDir.UnitCross(kUp);
@@ -842,8 +920,7 @@ void ShadowSceneLight::RenderFrustumDepthMap(NiCullingProcess* arCuller)
 
     NiFrustum kFrustum(false);
     kFrustum.m_bOrtho = false;
-    float fRadius = ((NiAVObject*)(NiRefObject*)spShadowScene)->GetWorldBound().m_fRadius;
-    NiPoint3 kDelta = spLight->GetWorldTranslate() - ((NiAVObject*)(NiRefObject*)spShadowScene)->GetWorldBound().m_kCenter;
+    NiPoint3 kDelta = spLight->GetWorldTranslate() - kTargetCenter;
     float fDist = kDelta.Length();
     float fAngle = fRadius / fDist * 110.0;
     fSpotlightFOV = fAngle;
@@ -870,11 +947,13 @@ void ShadowSceneLight::RenderFrustumDepthMap(NiCullingProcess* arCuller)
             spShadowCamera = new NiCamera;
         spShadowCamera->SetTranslate(kLight.m_Translate);
         spShadowCamera->Update(0.0f, true);
-        kPos = ((NiAVObject*)(NiRefObject*)spShadowScene)->GetWorldBound().m_kCenter;
-        BSBound* pBound = (BSBound*)((NiAVObject*)(NiRefObject*)spShadowScene)->GetExtraData(BSBound::pTag);
-        NiPoint3 kDim = pBound->GetExtents();
-        if (kDim.z > kDim.x + kDim.y)
-            kPos += NiPoint3::UNIT_Z * 10.0;
+        kPos = kTargetCenter;
+        if (pBound)
+        {
+            NiPoint3 kDim = pBound->GetExtents();
+            if (kDim.z > kDim.x + kDim.y)
+                kPos += NiPoint3::UNIT_Z * 10.0;
+        }
         spShadowCamera->LookAtWorldPoint(kPos, kUp);
         spShadowCamera->SetViewFrustum(kFrustum);
         spShadowCamera->SetViewPort(kPort);
@@ -884,7 +963,7 @@ void ShadowSceneLight::RenderFrustumDepthMap(NiCullingProcess* arCuller)
         kDir = spShadowCamera->GetWorldDirection();
         float fNear = kFrustum.m_fNear;
         float fFar = kFrustum.m_fFar;
-        spShadowCamera->FitNearAndFarToBound(((NiAVObject*)(NiRefObject*)spShadowScene)->GetWorldBound());
+        spShadowCamera->FitNearAndFarToBound(pShadowRoot->GetWorldBound());
         kFrustum = spShadowCamera->GetViewFrustum();
         kFrustum.m_fFar += 400.0;
         ((NiFrustumPlanes*)kShadowCameraPlanes)->Set(kFrustum, spShadowCamera->GetWorldTransform());
@@ -905,9 +984,25 @@ void ShadowSceneLight::RenderFrustumDepthMap(NiCullingProcess* arCuller)
         kCuller.SetCamera(spShadowCamera);
         kCuller.SetFrustum(kFrustum);
         kCuller.m_kPlanes.DisableAllPlanes();
-        NiDrawScene(spShadowCamera, (NiAVObject*)(NiRefObject*)spShadowScene, kCuller, 0);
+        NiDrawScene(spShadowCamera, pShadowRoot, kCuller, 0);
         ((BSShaderAccumulator*)spAccum)->bDrawOnFinish = true;
+#ifdef VIBLIVION
+        // Keep a 1-texel cleared white border (1.0f) around the shadow depth map without altering view/proj matrices.
+        const UInt32 uiMapW = spDynamicShadowMap->GetWidth();
+        const UInt32 uiMapH = spDynamicShadowMap->GetHeight();
+        const bool bGuardBorder = (uiMapW > 4u && uiMapH > 4u);
+        if (bGuardBorder)
+        {
+            RECT kScissor = {1, 1, (LONG)(uiMapW - 1u), (LONG)(uiMapH - 1u)};
+            ((NiD3DRenderer*)pRenderer)->GetD3DDevice()->SetScissorRect(&kScissor);
+            ((NiD3DRenderer*)pRenderer)->GetRenderState()->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+        }
+#endif
         spAccum->FinishAccumulating();
+#ifdef VIBLIVION
+        if (bGuardBorder)
+            ((NiD3DRenderer*)pRenderer)->GetRenderState()->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+#endif
         pRenderer->SetCameraData(NiPoint3::ZERO, kDir, kUp, kRight, kFrustum, *(const NiRect<float>*)&kPort);
         kView = *(D3DXMATRIX*)&((NiD3DRenderer*)pRenderer)->m_kD3DView;
         kProj = *(D3DXMATRIX*)&((NiD3DRenderer*)pRenderer)->m_kD3DProj;

@@ -910,7 +910,7 @@ static const UInt32 kauiFovSteps[] = {55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 1
 static const UInt32 kauiAnisoSteps[] = {0, 2, 4, 8, 16};
 static const UInt32 kauiLODSteps[] = {5, 10, 15, 20, 25};
 static const UInt32 kauiGrassSteps[] = {60, 80, 100, 140, 200};   // iMinGrassSize: smaller is denser
-static const UInt32 kauiShadowSteps[] = {256, 512, 1024, 2048};
+static const UInt32 kauiShadowSteps[] = {256, 512, 1024, 2048, 4096};
 
 // Pending until Return, as the retail size and anti-aliasing: 0 windowed, 1 borderless fullscreen.
 static SInt32 s_iWindowMode;

@@ -116,11 +116,14 @@ struct Instr
     size_t offset = 0;
 };
 
+constexpr uint32_t kShadowTagMagic = 0x44485356u;  // 'VSHD'
+
 struct Program
 {
     bool pixel = false;
     uint32_t major = 0, minor = 0;
     size_t lengthDwords = 0;
+    DxsoShadowRole shadowRole = DxsoShadowRole::None;
     std::vector<Instr> instrs;
 };
 
@@ -173,7 +176,16 @@ public:
                 break;
             if (op == OpComment)
             {
-                pos += (tok >> 16) & 0x7FFF;
+                const uint32_t commentLen = (tok >> 16) & 0x7FFF;
+                if (pos + commentLen > m_max)
+                    Fail("comment runs past the end of the shader");
+                if (commentLen == 2 && m_code[pos] == kShadowTagMagic)
+                {
+                    const uint32_t rawRole = m_code[pos + 1];
+                    if (rawRole <= static_cast<uint32_t>(DxsoShadowRole::ReceiverGrassHigh))
+                        prog.shadowRole = static_cast<DxsoShadowRole>(rawRole);
+                }
+                pos += commentLen;
                 continue;
             }
             uint32_t len;
@@ -2158,6 +2170,336 @@ private:
     }
 };
 
+uint64_t Fnva64(const void* data, size_t size)
+{
+    const uint8_t* bytes = static_cast<const uint8_t*>(data);
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < size; ++i)
+    {
+        h ^= bytes[i];
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+bool EqualsIgnoreCaseAscii(const char* a, const char* b)
+{
+    for (; *a && *b; ++a, ++b)
+    {
+        char ca = (*a >= 'A' && *a <= 'Z') ? static_cast<char>(*a + ('a' - 'A')) : *a;
+        char cb = (*b >= 'A' && *b <= 'Z') ? static_cast<char>(*b + ('a' - 'A')) : *b;
+        if (ca != cb)
+            return false;
+    }
+    return *a == *b;
+}
+
+size_t BaseDxsoDwordsWithoutShadowTag(const uint32_t* code, size_t lenDwords, std::vector<uint32_t>& stripped)
+{
+    stripped.clear();
+    if (!code || lenDwords < 2)
+        return 0;
+    // Fast path when no 'VSHD' tag comment sits immediately before OpEnd.
+    if (lenDwords < 5 || code[lenDwords - 4] != ((2u << 16) | OpComment) || code[lenDwords - 3] != kShadowTagMagic)
+        return lenDwords;
+    stripped.reserve(lenDwords - 3);
+    stripped.insert(stripped.end(), code, code + (lenDwords - 4));
+    stripped.push_back(code[lenDwords - 1]);
+    return stripped.size();
+}
+
+void AppendPcfEvalGlsl(std::string& out, int mode, const std::string& indent)
+{
+    if (mode == 0)
+    {
+        out += indent +
+               "shadowLit = g100_bilinear_pcf(uv, texSize, invTex, centerTex, dRecv, baseBias, dzDtex, maxPlane, "
+               "softBand);\n";
+        return;
+    }
+    if (mode == 1)
+    {
+        out += indent +
+               "shadowLit = 0.28 * g100_bilinear_pcf(uv, texSize, invTex, centerTex, dRecv, baseBias, dzDtex, "
+               "maxPlane, softBand)\n" +
+               indent +
+               "          + 0.18 * g100_bilinear_pcf(uv + vec2( 0.65,  0.65) * rUV, texSize, invTex, centerTex, "
+               "dRecv, baseBias, dzDtex, maxPlane, softBand)\n" +
+               indent +
+               "          + 0.18 * g100_bilinear_pcf(uv + vec2(-0.65,  0.65) * rUV, texSize, invTex, centerTex, "
+               "dRecv, baseBias, dzDtex, maxPlane, softBand)\n" +
+               indent +
+               "          + 0.18 * g100_bilinear_pcf(uv + vec2( 0.65, -0.65) * rUV, texSize, invTex, centerTex, "
+               "dRecv, baseBias, dzDtex, maxPlane, softBand)\n" +
+               indent +
+               "          + 0.18 * g100_bilinear_pcf(uv + vec2(-0.65, -0.65) * rUV, texSize, invTex, centerTex, "
+               "dRecv, baseBias, dzDtex, maxPlane, softBand);\n";
+        return;
+    }
+    out += indent + "const vec2 kTaps[16] = vec2[16](\n" + indent +
+           "    vec2(-0.94201624, -0.39906216), vec2( 0.94558609, -0.76890725),\n" + indent +
+           "    vec2(-0.09418410, -0.92938870), vec2( 0.34495938,  0.29387760),\n" + indent +
+           "    vec2(-0.91588581,  0.45771432), vec2(-0.81544232, -0.87912464),\n" + indent +
+           "    vec2(-0.38277543,  0.27676845), vec2( 0.97484398,  0.75648379),\n" + indent +
+           "    vec2( 0.44323325, -0.97511554), vec2( 0.53742981, -0.47373420),\n" + indent +
+           "    vec2(-0.26496911, -0.41893023), vec2( 0.79197514,  0.19090188),\n" + indent +
+           "    vec2(-0.24188840,  0.99706507), vec2(-0.81409955,  0.91437590),\n" + indent +
+           "    vec2( 0.19984126,  0.78641367), vec2( 0.14383161, -0.14100790)\n" + indent + ");\n" + indent +
+           "const float kWeights[16] = float[16](\n" + indent +
+           "    0.04178030, 0.02467961, 0.05148231, 0.11465938,\n" + indent +
+           "    0.04169495, 0.02612863, 0.11224205, 0.02360109,\n" + indent +
+           "    0.03702643, 0.07924095, 0.10923982, 0.06615479,\n" + indent +
+           "    0.04148038, 0.02428331, 0.06657569, 0.13973031\n" + indent + ");\n" + indent + "float acc = 0.0;\n" +
+           indent + "for (int i = 0; i < 16; ++i) {\n" + indent +
+           "    acc += kWeights[i] * g100_bilinear_pcf(uv + kTaps[i] * rUV, texSize, invTex, centerTex, dRecv, "
+           "baseBias, dzDtex, maxPlane, softBand);\n" +
+           indent + "}\n" + indent + "shadowLit = acc;\n";
+}
+
+bool ApplyShadowRoleGlsl(DxsoShadowRole role, uint32_t major, std::string& glsl)
+{
+    if (role == DxsoShadowRole::None)
+        return false;
+    const size_t pos = glsl.find("void shader_main()");
+    const size_t mainPos = glsl.find("void main()", pos == std::string::npos ? 0 : pos);
+    if (pos == std::string::npos || mainPos == std::string::npos)
+        return false;
+
+    const bool ps3Regs = (major >= 3);
+    if (role == DxsoShadowRole::DepthCaster2x || role == DxsoShadowRole::DepthCaster2xAlpha ||
+        role == DxsoShadowRole::DepthCaster3x)
+    {
+        const bool sm3Depth = (role == DxsoShadowRole::DepthCaster3x);
+        const bool casterAlpha = sm3Depth || (role == DxsoShadowRole::DepthCaster2xAlpha);
+        const char* zExpr = sm3Depth ? (ps3Regs ? "v1.z" : "t1.z") : "t1.z";
+        const char* spanExpr = sm3Depth ? "max(psc.c[10].w, 100.0)" : "max(t1.w, 100.0)";
+        const char* alphaUv = (sm3Depth && ps3Regs) ? "v0.xy" : "t0.xy";
+        std::string caster = std::string("void shader_main() {\n") + "    float span = " + spanExpr + ";\n" +
+                             "    float d = clamp(" + zExpr + " / span, 0.0, 1.0);\n" +
+                             "    float slope = abs(dFdx(d)) + abs(dFdy(d));\n" +
+                             "    d = clamp(d + min(slope * 0.45, 2.2 / span), 0.0, 1.0);\n";
+        if (casterAlpha)
+            caster += std::string("    oC0 = vec4(d, d, d, texture(s0, ") + alphaUv + ").a);\n";
+        else
+            caster += "    oC0 = vec4(d, d, d, 1.0);\n";
+        caster += "}\n\n";
+        glsl.replace(pos, mainPos - pos, caster);
+        return true;
+    }
+
+    const bool grass = (role == DxsoShadowRole::ReceiverGrassOff || role == DxsoShadowRole::ReceiverGrassLow ||
+                        role == DxsoShadowRole::ReceiverGrassHigh);
+    const bool sm3Consts = (role == DxsoShadowRole::Receiver3x);
+    const char* samp = grass ? "s1" : (sm3Consts ? "s2" : "s6");
+
+    std::string repl;
+    repl += "float g100_cmp(float dm, float recvDepth, float softBand) {\n"
+            "    if (dm >= 0.9999 || dm >= recvDepth)\n"
+            "        return 1.0;\n"
+            "    return smoothstep(-softBand, 0.0, dm - recvDepth);\n"
+            "}\n"
+            "float g100_bilinear_pcf(vec2 sampleUV, vec2 texSize, vec2 invTex, vec2 centerTex, float dRecv,\n"
+            "                        float baseBias, vec2 dzDtex, float maxPlane, float softBand) {\n"
+            "    vec2 p = clamp(sampleUV * texSize - 0.5, vec2(0.0), texSize - 1.0);\n"
+            "    ivec2 p0 = min(ivec2(floor(p)), ivec2(texSize) - 2);\n"
+            "    vec2 f = p - vec2(p0);\n"
+            "    vec2 b00 = vec2(p0) + 0.5;\n"
+            "    vec2 gatherUV = (vec2(p0) + 1.0) * invTex;\n"
+            "    vec4 dm4 = textureGather(" +
+            std::string(samp) +
+            ", gatherUV, 0);\n"
+            "    float t00 = dRecv + clamp(dot(b00 - centerTex, dzDtex), -maxPlane, maxPlane) - baseBias;\n"
+            "    float t10 = dRecv + clamp(dot((b00 + vec2(1.0, 0.0)) - centerTex, dzDtex), -maxPlane, maxPlane) - "
+            "baseBias;\n"
+            "    float t01 = dRecv + clamp(dot((b00 + vec2(0.0, 1.0)) - centerTex, dzDtex), -maxPlane, maxPlane) - "
+            "baseBias;\n"
+            "    float t11 = dRecv + clamp(dot((b00 + vec2(1.0, 1.0)) - centerTex, dzDtex), -maxPlane, maxPlane) - "
+            "baseBias;\n"
+            "    float s00 = g100_cmp(dm4.w, t00, softBand);\n"
+            "    float s10 = g100_cmp(dm4.z, t10, softBand);\n"
+            "    float s01 = g100_cmp(dm4.x, t01, softBand);\n"
+            "    float s11 = g100_cmp(dm4.y, t11, softBand);\n"
+            "    return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);\n"
+            "}\n"
+            "void shader_main() {\n";
+
+    if (grass)
+    {
+        const int grassMode = (role == DxsoShadowRole::ReceiverGrassOff)   ? 0
+                              : (role == DxsoShadowRole::ReceiverGrassLow) ? 1
+                                                                           : 2;
+        repl += "    vec4 kClip = t1;\n"
+                "    vec2 ndc = kClip.xy / kClip.w;\n"
+                "    vec2 uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);\n"
+                "    bool inFrustum = (kClip.z >= 0.0 && uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0);\n"
+                "    if (!inFrustum) {\n"
+                "        oC0 = vec4(1.0, 1.0, 1.0, 0.0);\n"
+                "        return;\n"
+                "    }\n"
+                "    float texA = texture(s0, t0.xy).a;\n"
+                "    float alphaPass = (texA > psc.c[3].x) ? 1.0 : 0.0;\n"
+                "    float grassVis = alphaPass * clamp(t5.w, 0.0, 1.0);\n"
+                "    if (grassVis <= 0.0) {\n"
+                "        oC0 = vec4(1.0, 1.0, 1.0, 0.0);\n"
+                "        return;\n"
+                "    }\n"
+                "    vec4 kLight = psc.c[4];\n"
+                "    vec4 kColor = psc.c[2];\n"
+                "    float invSpan = 1.0 / max(kLight.w, 100.0);\n"
+                "    float dRecv = kClip.w * invSpan;\n"
+                "    vec2 texSize = vec2(textureSize(s1, 0));\n"
+                "    vec2 invTex = 1.0 / texSize;\n"
+                "    vec2 centerTex = uv * texSize;\n"
+                "    vec2 dzDtex = vec2(0.0);\n"
+                "    float maxPlane = 0.0;\n"
+                "    float baseBias = 0.45 * invSpan + 0.16 * invTex.x;\n"
+                "    float softBand = 0.65 * invSpan + 0.18 * invTex.x;\n"
+                "    float rTex = clamp(texSize.x * 0.0018, 1.0, 4.8);\n"
+                "    vec2 rUV = vec2(rTex) * invTex;\n"
+                "    float shadowLit = 1.0;\n";
+        AppendPcfEvalGlsl(repl, grassMode, "    ");
+        repl += "    float r0x = kColor.w * (shadowLit - 1.0) + 1.0;\n"
+                "    float r5w = 1.0 - r0x;\n"
+                "    float r6w = r5w * 0.600000024;\n"
+                "    float dist = length(t2.xyz - kLight.xyz);\n"
+                "    float atten = clamp(dist / (0.5 * kLight.w), 0.0, 1.0);\n"
+                "    vec3 litRgb = vec3(1.0) - r6w * kColor.rgb;\n"
+                "    litRgb = mix(litRgb, vec3(1.0), atten * atten);\n"
+                "    litRgb = mix(litRgb, vec3(1.0), v0.w);\n"
+                "    litRgb = mix(vec3(1.0), litRgb, grassVis);\n"
+                "    float outA = min(min(min(texA, 1.0), r5w), grassVis);\n"
+                "    oC0 = vec4(litRgb, outA);\n"
+                "}\n\n";
+        glsl.replace(pos, mainPos - pos, repl);
+        return true;
+    }
+
+    int fixedMode = -1;
+    bool alpha = false;
+    switch (role)
+    {
+        case DxsoShadowRole::Receiver2xOff: fixedMode = 0; break;
+        case DxsoShadowRole::Receiver2xOffAlpha:
+            fixedMode = 0;
+            alpha = true;
+            break;
+        case DxsoShadowRole::Receiver2xLow: fixedMode = 1; break;
+        case DxsoShadowRole::Receiver2xLowAlpha:
+            fixedMode = 1;
+            alpha = true;
+            break;
+        case DxsoShadowRole::Receiver2xHigh: fixedMode = 2; break;
+        case DxsoShadowRole::Receiver2xHighAlpha:
+            fixedMode = 2;
+            alpha = true;
+            break;
+        case DxsoShadowRole::Receiver3x: alpha = true; break;
+        default: return false;
+    }
+
+    if (ps3Regs)
+    {
+        repl += "    vec4 kClip = v2;\n"
+                "    vec3 kWorld = v1.xyz;\n"
+                "    vec2 kAlphaUV = v0.xy;\n"
+                "    float fFog = v3.w;\n";
+    }
+    else
+    {
+        repl += "    vec4 kClip = t1;\n"
+                "    vec3 kWorld = t6.xyz;\n"
+                "    vec2 kAlphaUV = " +
+                std::string(alpha ? "t0.xy" : "vec2(0.0)") +
+                ";\n"
+                "    float fFog = " +
+                std::string(sm3Consts ? "t2.w" : "t3.w") + ";\n";
+    }
+    if (sm3Consts)
+    {
+        repl += "    vec4 kLight = psc.c[10];\n"
+                "    vec4 kColor = psc.c[9];\n";
+    }
+    else
+    {
+        repl += "    vec4 kLight = t2;\n"
+                "    vec4 kColor = psc.c[2];\n";
+    }
+    repl += "    vec2 ndc = kClip.xy / kClip.w;\n"
+            "    vec2 uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);\n"
+            "    float dist = length(kWorld - kLight.xyz);\n"
+            "    float atten = clamp(dist / (0.5 * kLight.w), 0.0, 1.0);\n"
+            "    float invSpan = 1.0 / max(kLight.w, 100.0);\n"
+            "    float dRecv = kClip.w * invSpan;\n"
+            "    vec2 texSize = vec2(textureSize(" +
+            std::string(samp) +
+            ", 0));\n"
+            "    vec2 invTex = 1.0 / texSize;\n"
+            "    vec2 centerTex = uv * texSize;\n"
+            "    vec2 dtDx = dFdx(centerTex);\n"
+            "    vec2 dtDy = dFdy(centerTex);\n"
+            "    float dzDx = dFdx(dRecv);\n"
+            "    float dzDy = dFdy(dRecv);\n"
+            "    float detT = dtDx.x * dtDy.y - dtDy.x * dtDx.y;\n"
+            "    float areaBound = length(dtDx) * length(dtDy);\n"
+            "    float signDet = (detT >= 0.0) ? 1.0 : -1.0;\n"
+            "    float safeDet = signDet * max(abs(detT), max(1e-5, 0.08 * areaBound));\n"
+            "    vec2 dzDtex = vec2(dzDx * dtDy.y - dzDy * dtDx.y, dtDx.x * dzDy - dtDy.x * dzDx) / safeDet;\n"
+            "    float quadQuality = smoothstep(0.03, 0.18, abs(detT) / max(areaBound, 1e-6));\n"
+            "    dzDtex *= quadQuality;\n"
+            "    float maxSlope = 0.95 * invTex.x;\n"
+            "    float slopeLen = length(dzDtex);\n"
+            "    if (slopeLen > maxSlope)\n"
+            "        dzDtex *= maxSlope / slopeLen;\n"
+            "    float baseBias = 0.42 * invSpan + 0.16 * invTex.x;\n"
+            "    float rTex = clamp(texSize.x * 0.0018, 1.0, 4.8);\n"
+            "    float maxPlane = min(2.8 * invSpan + 0.5 * invTex.x, (rTex + 1.5) * maxSlope);\n"
+            "    float softBand = 0.65 * invSpan + 0.18 * invTex.x;\n"
+            "    vec2 rUV = vec2(rTex) * invTex;\n"
+            "    float shadowLit = 1.0;\n";
+
+    if (sm3Consts)
+    {
+        repl += "    int filterMode = (psc.c[7].x > 0.5) ? clamp(int(round(psc.c[7].x)) - 1, 0, 2) : 2;\n"
+                "    if (filterMode == 0) {\n";
+        AppendPcfEvalGlsl(repl, 0, "        ");
+        repl += "    } else if (filterMode == 1) {\n";
+        AppendPcfEvalGlsl(repl, 1, "        ");
+        repl += "    } else {\n";
+        AppendPcfEvalGlsl(repl, 2, "        ");
+        repl += "    }\n";
+    }
+    else
+    {
+        AppendPcfEvalGlsl(repl, fixedMode, "    ");
+    }
+
+    repl += "    float r0w = kColor.w * (shadowLit - 1.0) + 1.0;\n"
+            "    float r1w = 1.0 - r0w;\n"
+            "    float r3w = r1w * 0.600000024;\n"
+            "    vec3 r0xyz = r3w * (-kColor.rgb) + 1.0;\n"
+            "    vec3 r1xyz = mix(r0xyz, vec3(1.0), atten * atten);\n";
+    if (sm3Consts)
+    {
+        repl += "    oC0.xyz = mix(r1xyz, vec3(1.0), fFog);\n"
+                "    float aTex = (psc.c[5].w != 0.0) ? texture(s0, kAlphaUV).a : 1.0;\n"
+                "    oC0.w = min(min(aTex, 1.0), r1w);\n";
+    }
+    else if (alpha)
+    {
+        repl += "    oC0.xyz = mix(r1xyz, vec3(1.0), fFog);\n"
+                "    float aTex = texture(s0, kAlphaUV).a;\n"
+                "    oC0.w = min(min(aTex, 1.0), r1w);\n";
+    }
+    else
+    {
+        repl += "    oC0.xyz = mix(r1xyz, vec3(1.0), fFog);\n"
+                "    oC0.w = (-r0w >= 0.0) ? 1.0 : r1w;\n";
+    }
+    repl += "}\n\n";
+    glsl.replace(pos, mainPos - pos, repl);
+    return true;
+}
+
 }  // namespace
 
 size_t DxsoLength(const uint32_t* code, size_t maxDwords)
@@ -2174,6 +2516,94 @@ size_t DxsoLength(const uint32_t* code, size_t maxDwords)
     }
 }
 
+DxsoShadowRole ClassifyVanillaShadowPso(const char* name, const uint32_t* code, size_t maxDwords, bool* knownShadowName)
+{
+    if (knownShadowName)
+        *knownShadowName = false;
+    if (!name || !*name || !code || maxDwords < 2)
+        return DxsoShadowRole::None;
+
+    const char* base = name;
+    for (const char* p = name; *p; ++p)
+    {
+        if (*p == ':' || *p == '/' || *p == '\\')
+            base = p + 1;
+    }
+
+    struct Entry
+    {
+        const char* pso;
+        DxsoShadowRole role;
+        uint64_t hashA;
+        uint64_t hashB;
+    };
+    // Exact .pso table: SLS2062.pso (TESWater WATERDEPTH) shares 0x2804b015de96783c with SLS2058/2060.pso
+    // and is intentionally excluded here so water depth is never modified.
+    static const Entry kTable[] = {
+        {"SLS2058.pso", DxsoShadowRole::DepthCaster2x, 0x2804b015de96783cull, 0},
+        {"SLS2059.pso", DxsoShadowRole::DepthCaster2xAlpha, 0x9d25345f0e96d71full, 0},
+        {"SLS2060.pso", DxsoShadowRole::DepthCaster2x, 0x2804b015de96783cull, 0},
+        {"SLS2061.pso", DxsoShadowRole::DepthCaster2xAlpha, 0x9d25345f0e96d71full, 0},
+        {"SLS2076.pso", DxsoShadowRole::Receiver2xOff, 0xbef6ba980685e64cull, 0},
+        {"SLS2077.pso", DxsoShadowRole::Receiver2xOffAlpha, 0x99f8b180e6a71116ull, 0},
+        {"SLS2078.pso", DxsoShadowRole::Receiver2xLow, 0x00cd0bd89f22fd25ull, 0},
+        {"SLS2079.pso", DxsoShadowRole::Receiver2xLowAlpha, 0x5fa6a9c84e7a1f60ull, 0},
+        {"SLS2080.pso", DxsoShadowRole::Receiver2xHigh, 0x6348d1197b0a4c96ull, 0},
+        {"SLS2081.pso", DxsoShadowRole::Receiver2xHighAlpha, 0x01e6c03291ad740full, 0},
+        {"SM3023.pso", DxsoShadowRole::Receiver3x, 0xba37a3526e67b186ull, 0x4378ae149a7266e9ull},
+        {"SM3026.pso", DxsoShadowRole::DepthCaster3x, 0x8aecd35ba97cdf80ull, 0x3d6fcaa7096926a7ull},
+        {"SM3027.pso", DxsoShadowRole::DepthCaster3x, 0x8aecd35ba97cdf80ull, 0x3d6fcaa7096926a7ull},
+        {"GRASS2006.pso", DxsoShadowRole::ReceiverGrassOff, 0xa9c1e44c53daff06ull, 0xc0ba1214f392c69cull},
+        {"GRASS2007.pso", DxsoShadowRole::ReceiverGrassLow, 0xa9c1e44c53daff06ull, 0xc0ba1214f392c69cull},
+        {"GRASS2008.pso", DxsoShadowRole::ReceiverGrassHigh, 0xa9c1e44c53daff06ull, 0xc0ba1214f392c69cull},
+    };
+
+    const Entry* matched = nullptr;
+    for (const Entry& e : kTable)
+    {
+        if (EqualsIgnoreCaseAscii(base, e.pso))
+        {
+            matched = &e;
+            break;
+        }
+    }
+    if (!matched)
+        return DxsoShadowRole::None;
+    if (knownShadowName)
+        *knownShadowName = true;
+
+    const size_t len = DxsoLength(code, maxDwords);
+    if (!len)
+        return DxsoShadowRole::None;
+    std::vector<uint32_t> stripped;
+    const size_t baseLen = BaseDxsoDwordsWithoutShadowTag(code, len, stripped);
+    const uint32_t* basePtr = stripped.empty() ? code : stripped.data();
+    const uint64_t h = Fnva64(basePtr, baseLen * sizeof(uint32_t));
+    if (h == matched->hashA || (matched->hashB && h == matched->hashB))
+        return matched->role;
+    return DxsoShadowRole::None;
+}
+
+bool AppendDxsoShadowRoleTag(const uint32_t* code, size_t maxDwords, DxsoShadowRole role, std::vector<uint32_t>& out)
+{
+    out.clear();
+    if (role == DxsoShadowRole::None || !code)
+        return false;
+    const size_t len = DxsoLength(code, maxDwords);
+    if (len < 2 || (code[len - 1] & 0xFFFFu) != OpEnd)
+        return false;
+    std::vector<uint32_t> stripped;
+    const size_t baseLen = BaseDxsoDwordsWithoutShadowTag(code, len, stripped);
+    const uint32_t* basePtr = stripped.empty() ? code : stripped.data();
+    out.reserve(baseLen + 3);
+    out.insert(out.end(), basePtr, basePtr + (baseLen - 1));
+    out.push_back((2u << 16) | OpComment);
+    out.push_back(kShadowTagMagic);
+    out.push_back(static_cast<uint32_t>(role));
+    out.push_back(OpEnd);
+    return true;
+}
+
 bool TranslateDxso(const uint32_t* code, size_t maxDwords, const DxsoOptions& options, std::string& glsl,
                    DxsoShaderInfo& info, std::string& error)
 {
@@ -2185,6 +2615,12 @@ bool TranslateDxso(const uint32_t* code, size_t maxDwords, const DxsoOptions& op
         Program p;
         Decoder(code, maxDwords).Decode(p);
         glsl = Translator(p, options, info).Translate();
+        if (p.pixel && p.shadowRole != DxsoShadowRole::None)
+        {
+            const uint64_t vanillaHash = Fnva64(glsl.data(), glsl.size());
+            if (ApplyShadowRoleGlsl(p.shadowRole, p.major, glsl))
+                info.vanillaGlslHash = vanillaHash;
+        }
         return true;
     }
     catch (const std::exception& e)

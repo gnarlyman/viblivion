@@ -41,6 +41,24 @@ struct DxsoVertexInput
     uint32_t usageIndex;
 };
 
+enum class DxsoShadowRole : uint32_t
+{
+    None = 0,
+    DepthCaster2x,
+    DepthCaster2xAlpha,
+    DepthCaster3x,
+    Receiver2xOff,
+    Receiver2xOffAlpha,
+    Receiver2xLow,
+    Receiver2xLowAlpha,
+    Receiver2xHigh,
+    Receiver2xHighAlpha,
+    Receiver3x,
+    ReceiverGrassOff,
+    ReceiverGrassLow,
+    ReceiverGrassHigh,
+};
+
 struct DxsoShaderInfo
 {
     bool isPixel = false;
@@ -58,11 +76,24 @@ struct DxsoShaderInfo
     uint32_t outputMask = 0;
     bool writesDepth = false;
     uint32_t instructionCount = 0;
+    // Non-zero when a tagged vanilla shadow shader was upgraded: FNV-1a 64-bit hash of the unpatched GLSL so
+    // pipeline prewarm resolves manifests recorded before or without the shadow enhancement.
+    uint64_t vanillaGlslHash = 0;
 };
 
 // Number of DWORDs of the shader starting at code[0] (version token) up to and including the end token,
 // or 0 if no end token is found within maxDwords.
 size_t DxsoLength(const uint32_t* code, size_t maxDwords);
+
+// Classifies a pixel shader by its exact .pso basename (excluding non-shadow collisions such as SLS2062.pso)
+// and verifies that its base DXSO bytecode matches the vanilla Oblivion shader packages. Sets *knownShadowName
+// when pName names one of the 16 actor/frustum shadow .pso programs even if a mod replaced its bytecode.
+DxsoShadowRole ClassifyVanillaShadowPso(const char* name, const uint32_t* code, size_t maxDwords,
+                                        bool* knownShadowName = nullptr);
+
+// Copies a valid DXSO stream and inserts a D3DSIO_COMMENT ('VSHD', role) token before D3DSIO_END so TranslateDxso
+// upgrades only explicitly tagged shadow pixel shaders.
+bool AppendDxsoShadowRoleTag(const uint32_t* code, size_t maxDwords, DxsoShadowRole role, std::vector<uint32_t>& out);
 
 // Translates one shader. Returns false and fills error on unsupported or malformed input.
 bool TranslateDxso(const uint32_t* code, size_t maxDwords, const DxsoOptions& options, std::string& glsl,
