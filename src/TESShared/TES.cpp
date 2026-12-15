@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TES.cpp).
 #include <assert.h>
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCharacterListener.h"
@@ -2559,6 +2562,9 @@ void TES::CleanUpUnusedTextures(bool abWaitForCompletion)
 {
     if (!Renderer::QCanResume())
         return;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);   // before the palette lock (the render thread can purge under it): this clears the pass stages it binds
+#endif
     SetDeviceThreadMode(3);
     spTexturePalette->Lock();
     BSTreeManager::ClearModelCache(1);

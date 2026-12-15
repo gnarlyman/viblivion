@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/MiddleHighProcess.cpp).
 #include "Gamebryo2.0/CORELIBS/NiMain/NiPointLight.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #include "BSHavok/bhkBlendCollisionObject.h"
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
@@ -5712,7 +5715,14 @@ float MiddleHighProcess::CalculateLightValue(Actor* apActor, bool abIgnoreTorch)
         total = 0.0f;
         float ambient = 0.0f;
         float other = 0.0f;
+#ifdef VIBLIVION
+        // The player's value comes from the scene's lights below; its list only decides the refresh. That list and
+        // its iterator are the first person model's, which the render thread may be lighting: main leaves both alone.
+        bool bRtSkip = actor == pPlayer && RenderThreadBusyOnMain();
+        ShadowSceneLight* light = bRtSkip ? 0 : property->GetFirstLight();
+#else
         ShadowSceneLight* light = property->GetFirstLight();
+#endif
         NiLight* ownLight = 0;
         if ((UInt8)abIgnoreTorch)
         {
@@ -5720,7 +5730,11 @@ float MiddleHighProcess::CalculateLightValue(Actor* apActor, bool abIgnoreTorch)
             if (data)
                 ownLight = (NiPointLight*)data->spLight;
         }
+#ifdef VIBLIVION
+        if (!light && actor == pPlayer && !bRtSkip)
+#else
         if (!light && actor == pPlayer)
+#endif
         {
             NiNode* pPlayer3D = (NiNode*)pPlayer->Get3D(true);
             ShadowSceneNode::UpdateQueuedObjectLightingList(pPlayer3D, 0);

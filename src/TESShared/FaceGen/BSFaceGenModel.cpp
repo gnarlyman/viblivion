@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/FaceGen/BSFaceGenModel.cpp).
 #include "BSHavok/bhkBlendController.h"
+#ifdef VIBLIVION
+#include "FpsUnlock.h"
+#endif
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
 #include "BSHavok/bhkEntityListener.h"
@@ -1254,8 +1257,16 @@ bool BSFaceGenModel::LoadModelMesh(const char* apEGMFilename, const char* apNIFF
     if (pMeshData && pMeshData->spModel)
     {
         NiGeometryData* pData = ((NiGeometry*)(NiTriBasedGeom*)pMeshData->spModel)->GetModelData();
+#ifdef VIBLIVION
+        // As VOLATILE (retail) a morphing head part is rebuilt into the per-frame buffer on every draw, moving or
+        // not (~1 MB a frame in a fight). Every FaceGen vertex write marks the data changed, so as MUTABLE it keeps
+        // its own buffer and is repacked only when the face moves.
+        if (pMeshData->spMorph)
+            pData->SetConsistency(FpsUnlock::bOptFaceMut ? NiGeometryData::MUTABLE : NiGeometryData::VOLATILE);
+#else
         if (pMeshData->spMorph)
             pData->SetConsistency(NiGeometryData::VOLATILE);
+#endif
         else
             pData->SetConsistency(NiGeometryData::MUTABLE);
     }

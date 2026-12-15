@@ -2,6 +2,138 @@
 #ifdef VIBLIVION
 #include "FpsUnlock.h"
 #include "Repro.h"
+#include "AsyncFile.h"
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+#include <stdarg.h>
+
+// ---- AsyncFile (AsyncFile.h) ----------------------------------------------------------------------------------------
+
+struct AsyncFile
+{
+    FILE* pFile;
+    std::string kPending;  // s_kAsyncMutex
+    bool bBusy = false;  // s_kAsyncMutex; the writer is using pFile outside the lock
+};
+
+static std::mutex s_kAsyncMutex;
+static std::condition_variable s_kAsyncCv;
+static std::condition_variable s_kAsyncIdleCv;  // a file's bBusy cleared
+static std::vector<AsyncFile*> s_kAsyncFiles;  // s_kAsyncMutex
+static std::thread* s_pAsyncThread;
+static bool s_bAsyncStop;
+
+// Takes each file's pending text under the lock and writes it outside, every 250 ms.
+static void AsyncWriterMain()
+{
+    std::string kOut;
+    std::unique_lock<std::mutex> kLock(s_kAsyncMutex);
+    while (!s_bAsyncStop)
+    {
+        s_kAsyncCv.wait_for(kLock, std::chrono::milliseconds(250));
+        for (size_t i = 0; i < s_kAsyncFiles.size(); i++)
+        {
+            AsyncFile* f = s_kAsyncFiles[i];
+            if (f->kPending.empty())
+                continue;
+            kOut.swap(f->kPending);
+            f->bBusy = true;  // AsyncClose waits for this before it closes and deletes f
+            kLock.unlock();
+            fwrite(kOut.data(), 1, kOut.size(), f->pFile);
+            fflush(f->pFile);
+            kOut.clear();
+            kLock.lock();
+            f->bBusy = false;
+            s_kAsyncIdleCv.notify_all();
+        }
+    }
+}
+
+void AsyncShutdown()
+{
+    {
+        std::lock_guard<std::mutex> kLock(s_kAsyncMutex);
+        s_bAsyncStop = true;
+    }
+    s_kAsyncCv.notify_one();
+    if (s_pAsyncThread)
+    {
+        s_pAsyncThread->join();
+        delete s_pAsyncThread;
+        s_pAsyncThread = 0;
+    }
+    std::lock_guard<std::mutex> kLock(s_kAsyncMutex);
+    for (AsyncFile* f : s_kAsyncFiles)
+    {
+        fwrite(f->kPending.data(), 1, f->kPending.size(), f->pFile);
+        f->kPending.clear();
+        fflush(f->pFile);
+    }
+}
+
+AsyncFile* AsyncOpen(const char* apPath, const char* apMode)
+{
+    FILE* p = fopen(apPath, apMode);
+    if (!p)
+        return 0;
+    AsyncFile* f = new AsyncFile;
+    f->pFile = p;
+    std::lock_guard<std::mutex> kLock(s_kAsyncMutex);
+    s_kAsyncFiles.push_back(f);
+    if (!s_pAsyncThread && !s_bAsyncStop)
+    {
+        s_pAsyncThread = new std::thread(AsyncWriterMain);
+    }
+    return f;
+}
+
+void AsyncWrite(AsyncFile* apFile, const char* apData, size_t auiSize)
+{
+    if (!apFile)
+        return;
+    std::lock_guard<std::mutex> kLock(s_kAsyncMutex);
+    // after the writer stopped (exit), or 4 MB behind: write through, in order
+    if (s_bAsyncStop || apFile->kPending.size() + auiSize > (4u << 20))
+    {
+        fwrite(apFile->kPending.data(), 1, apFile->kPending.size(), apFile->pFile);
+        apFile->kPending.clear();
+        fwrite(apData, 1, auiSize, apFile->pFile);
+    }
+    else
+        apFile->kPending.append(apData, auiSize);
+}
+
+void AsyncPrintf(AsyncFile* apFile, const char* apFormat, ...)
+{
+    char ac[2048];
+    va_list kArgs;
+    va_start(kArgs, apFormat);
+    int n = vsnprintf(ac, sizeof(ac), apFormat, kArgs);
+    va_end(kArgs);
+    if (n > 0)
+        AsyncWrite(apFile, ac, (size_t)n < sizeof(ac) ? (size_t)n : sizeof(ac) - 1);
+}
+
+void AsyncClose(AsyncFile* apFile)
+{
+    if (!apFile)
+        return;
+    std::unique_lock<std::mutex> kLock(s_kAsyncMutex);
+    s_kAsyncIdleCv.wait(kLock, [apFile] { return !apFile->bBusy; });
+    for (size_t i = 0; i < s_kAsyncFiles.size(); i++)
+        if (s_kAsyncFiles[i] == apFile)
+        {
+            s_kAsyncFiles.erase(s_kAsyncFiles.begin() + i);
+            break;
+        }
+    fwrite(apFile->kPending.data(), 1, apFile->kPending.size(), apFile->pFile);
+    fclose(apFile->pFile);
+    delete apFile;
+}
 #include "TESShared/Settings/XINISetting.h"
 #include <windows.h>
 #include <intrin.h>
@@ -37,6 +169,7 @@ static LONGLONG Now()
 #include "TESShared/TESScriptCompiler.h"
 #include "TESShared/BSTimer.h"
 #include "Oblivion/Interface/FaderManager.h"
+#include "RenderThread.h"
 #include "BSHavok/bhkCharacterController.h"
 #ifdef VIBLIVION_OBSE
 #include "OBSE/Hooks.h"
@@ -84,9 +217,10 @@ SettingT<INISettingCollection> bHarnessPadTest("bHarnessPadTest:General", false)
 // Screenshot times (s, comma-separated) after the harness is running; iHarnessShotMethod 0 = game .bmp, 1 = RHI .png.
 SettingT<INISettingCollection> sHarnessShots("sHarnessShots:General", "");
 // "seconds:command;..." console commands run in world, e.g. "10:ShowRaceMenu" (menus and features without input).
-// Harness-only commands: OpenInventory, OpenVideoMenu, ScrollVideoMenu <rows>, WindowMode <0|1>, LogDisplay,
-// CloseMenus, Bloom <0|1>, Mark <label>, Heading <deg>, Face <x> <y>, RunScriptFile/Each/Loop <path>, LogPlayerStats,
-// TestCondition <func>, DumpObseCommands <path>, Repro <file> (Repro.h).
+// Harness-only commands: NextStop (later commands wait for the next tour stop), Shot <name>, Turn <deg>, OpenInventory,
+// OpenVideoMenu, ScrollVideoMenu <rows>, WindowMode <0|1>, LogDisplay, CloseMenus, Bloom <0|1>, Mark <label>, Heading
+// <deg>, Face <x> <y>, RunScriptFile/Each/Loop <path>, LogPlayerStats, TestCondition <func>, DumpObseCommands <path>,
+// Repro <file> (Repro.h).
 SettingT<INISettingCollection> sHarnessConsole("sHarnessConsole:General", "");
 static ScriptCompiler* s_pHarnessCompiler;
 SettingT<INISettingCollection> iHarnessShotMethod("iHarnessShotMethod:General", 0);
@@ -112,12 +246,28 @@ static void HarnessSetHour()
         pHour->SetValue(fHarnessGameHour.uValue.f);
 }
 
+extern SettingT<GameSettingCollection> fVanityModeAutoDelay;  // AIFormulas.cpp
+static int s_iTourStops;  // tour stops begun, for the NextStop console command
 static int s_bHarnessInWorld;     // 0 = not in the world, else the tour stop (1 = where the save loads)
 
 void FpsUnlock::Init()
 {
     timeBeginPeriod(1);
     QueryPerformanceFrequency(&s_kFreq);
+    // VIBLIVION_OPT=Name=0,Name=1: the kill switches, before anything loads
+    if (const char* pOpts = getenv("VIBLIVION_OPT"))
+    {
+        char acOpts[256];
+        strncpy(acOpts, pOpts, sizeof(acOpts) - 1);
+        acOpts[sizeof(acOpts) - 1] = 0;
+        for (char* pTok = strtok(acOpts, ","); pTok; pTok = strtok(0, ","))
+            if (char* pEq = strchr(pTok, '='))
+            {
+                *pEq = 0;
+                bool bSet = SetOpt(pTok, atoi(pEq + 1) != 0);
+                fprintf(stderr, "opt %s %d: %s\n", pTok, atoi(pEq + 1), bSet ? "set" : "unknown");
+            }
+    }
 }
 
 void FpsUnlock::ApplyPhysicsSettings() { bhkWorld::bFixedStepInterp = bPhysicsInterpolation.uValue.b; }
@@ -182,25 +332,21 @@ void FpsUnlock::FrameStats(float afGameDelta, UInt32 auiPhysicsSteps)
     static LONGLONG s_iWindowStart, s_iLast;
     static UInt32 s_uiFrames, s_uiSteps;
     static double s_fGameTime, s_fMaxFrameMs;
-    static FILE* s_pLog;
-    static FILE* s_pFrames;
+    static AsyncFile* s_pLog;
+    static AsyncFile* s_pFrames;
     static LONGLONG s_iFirst, s_iPrevF;
     if (bFPSLogFrames.uValue.b && s_kFreq.QuadPart)
     {
         LONGLONG inowF = Now();
         if (!s_pFrames)
         {
-            s_pFrames = fopen("FPSFrames.csv", "w");
-            if (s_pFrames)
-            {
-                setvbuf(s_pFrames, 0, _IOFBF, 1 << 20);
-                fputs("t_ms,frame_ms,in_world\n", s_pFrames);
-            }
+            s_pFrames = AsyncOpen("FPSFrames.csv", "w");
+            AsyncPrintf(s_pFrames, "t_ms,frame_ms,in_world\n");
             s_iFirst = inowF;
         }
         else if (s_iPrevF)
-            fprintf(s_pFrames, "%.3f,%.4f,%d\n", (double)(inowF - s_iFirst) * 1000.0 / (double)s_kFreq.QuadPart,
-                (double)(inowF - s_iPrevF) * 1000.0 / (double)s_kFreq.QuadPart, (int)s_bHarnessInWorld);
+            AsyncPrintf(s_pFrames, "%.3f,%.4f,%d\n", (double)(inowF - s_iFirst) * 1000.0 / (double)s_kFreq.QuadPart,
+                        (double)(inowF - s_iPrevF) * 1000.0 / (double)s_kFreq.QuadPart, (int)s_bHarnessInWorld);
         s_iPrevF = inowF;
     }
     if (!bFPSLog.uValue.b || !s_kFreq.QuadPart)
@@ -222,19 +368,18 @@ void FpsUnlock::FrameStats(float afGameDelta, UInt32 auiPhysicsSteps)
     if (freal < 2.0)
         return;
     if (!s_pLog)
-        s_pLog = fopen("FPSUnlock.log", "w");
+        s_pLog = AsyncOpen("FPSUnlock.log", "w");
     if (s_pLog)
     {
         PROCESS_MEMORY_COUNTERS_EX kMem = {sizeof(kMem)};
         GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&kMem, sizeof(kMem));
-        fprintf(s_pLog, "fps %7.1f | avg %6.2f ms max %7.2f ms | physics %6.1f steps/s (step %.4f s, interp %d) | game/real time %.3f"
-            " | mem %u MB private, %u MB peak working set\n",
-            s_uiFrames / freal, freal * 1000.0 / s_uiFrames, s_fMaxFrameMs, s_uiSteps / freal,
-            bhkWorld::QFixedStep(), (int)bhkWorld::bFixedStepInterp, s_fGameTime / freal,
-            (unsigned)(kMem.PrivateUsage >> 20), (unsigned)(kMem.PeakWorkingSetSize >> 20));
-        fflush(s_pLog);
-        if (s_pFrames)
-            fflush(s_pFrames);
+        AsyncPrintf(s_pLog,
+                    "fps %7.1f | avg %6.2f ms max %7.2f ms | physics %6.1f steps/s (step %.4f s, interp %d) | "
+                    "game/real time %.3f"
+                    " | mem %u MB private, %u MB peak working set\n",
+                    s_uiFrames / freal, freal * 1000.0 / s_uiFrames, s_fMaxFrameMs, s_uiSteps / freal,
+                    bhkWorld::QFixedStep(), (int)bhkWorld::bFixedStepInterp, s_fGameTime / freal,
+                    (unsigned)(kMem.PrivateUsage >> 20), (unsigned)(kMem.PeakWorkingSetSize >> 20));
     }
     s_iWindowStart = inow;
     s_uiFrames = s_uiSteps = 0;
@@ -243,6 +388,7 @@ void FpsUnlock::FrameStats(float afGameDelta, UInt32 auiPhysicsSteps)
 
 // ---- test harness ---------------------------------------------------------------------------------------------
 
+// Written at once, not through AsyncFile: the QA shim starts its input script when it reads "in world" here.
 static void HarnessLog(const char* apMessage)
 {
     FILE* pLog = fopen("Harness.log", "a");
@@ -408,26 +554,29 @@ void FpsUnlock::SubCount(int aiCounter)
 
 static void WriteSections(LONGLONG aiFrameEnd)
 {
-    static FILE* s_pFile;
+    static AsyncFile* s_pFile;
     if (!s_bSubUsed)
         return;
     s_bSubUsed = false;
     if (!s_pFile)
     {
-        s_pFile = fopen("FPSSections.csv", "w");
+        s_pFile = AsyncOpen("FPSSections.csv", "w");
         if (!s_pFile)
             return;
-        fputs("t_ms,postprocess,detach,distant,loadcell,attach,havok,quest,textures,water,lodterrain,celldata,land,pathgrid,extwater,cells_sync,cells_attach\n",
-              s_pFile);
+        AsyncPrintf(s_pFile, "%s",
+                    "t_ms,postprocess,detach,distant,loadcell,attach,havok,quest,textures,water,lodterrain,celldata,"
+                    "land,pathgrid,extwater,cells_sync,cells_attach\n");
     }
     double fscale = 1000.0 / (double)s_kFreq.QuadPart;
-    fprintf(s_pFile, "%.3f", (double)aiFrameEnd * fscale);
-    for (int i = 0; i < FpsUnlock::SUB_COUNT; i++)
-        fprintf(s_pFile, ",%.3f", (double)s_aiSub[i] * fscale);
-    for (int i = 0; i < FpsUnlock::SUBC_COUNTERS; i++)
-        fprintf(s_pFile, ",%u", s_auiSubCount[i]);
-    fputc('\n', s_pFile);
-    fflush(s_pFile);
+    char ac[1024];
+    int n = snprintf(ac, sizeof(ac), "%.3f", (double)aiFrameEnd * fscale);
+    for (int i = 0; i < FpsUnlock::SUB_COUNT && n < (int)sizeof(ac); i++)
+        n += snprintf(ac + n, sizeof(ac) - n, ",%.3f", (double)s_aiSub[i] * fscale);
+    for (int i = 0; i < FpsUnlock::SUBC_COUNTERS && n < (int)sizeof(ac); i++)
+        n += snprintf(ac + n, sizeof(ac) - n, ",%u", s_auiSubCount[i]);
+    if (n < (int)sizeof(ac) - 1)
+        ac[n++] = '\n';
+    AsyncWrite(s_pFile, ac, (size_t)(n < (int)sizeof(ac) ? n : (int)sizeof(ac) - 1));
     memset(s_aiSub, 0, sizeof(s_aiSub));
     memset(s_auiSubCount, 0, sizeof(s_auiSubCount));
     s_iSubLast = 0;
@@ -436,9 +585,38 @@ static void WriteSections(LONGLONG aiFrameEnd)
 SettingT<INISettingCollection> bShowStats("bShowStats:Display", false);
 // Stats go to the log only: the on-screen text rebuilds UI nodes each second, which skews scene-graph studies.
 SettingT<INISettingCollection> bStatsLogOnly("bStatsLogOnly:Display", false);
+bool FpsUnlock::QShowStats() { return bShowStats.uValue.b; }
+bool FpsUnlock::bOptRenderThread = true;
+bool FpsUnlock::bOptLandFuse = true;
+bool FpsUnlock::bOptLandFuseAlpha = true;
+bool FpsUnlock::bOptLandFusePoint = true;
+bool FpsUnlock::bOptPassCache = true;
+bool FpsUnlock::bOptSndPf = true;
+bool FpsUnlock::bOptFaceMut = true;
+static struct
+{
+    const char* pName;
+    bool* pFlag;
+} s_akOpts[] = {
+    {"RenderThread", &FpsUnlock::bOptRenderThread}, {"LandFuse", &FpsUnlock::bOptLandFuse},
+    {"LandFuseA", &FpsUnlock::bOptLandFuseAlpha},   {"LandFuseP", &FpsUnlock::bOptLandFusePoint},
+    {"PassCache", &FpsUnlock::bOptPassCache},       {"SndPf", &FpsUnlock::bOptSndPf},
+    {"FaceMut", &FpsUnlock::bOptFaceMut},
+};
+bool FpsUnlock::SetOpt(const char* apName, bool abOn)
+{
+    for (auto& k : s_akOpts)
+        if (!_stricmp(k.pName, apName))
+        {
+            *k.pFlag = abOn;
+            return true;
+        }
+    return false;
+}
 static LONGLONG s_aiStatPhase[8];
 static UInt32 s_uiStatFrames;
 static LONGLONG s_iSubmit, s_iSubmitStart;   // draw submission, main thread
+static LONGLONG s_iSubmitFrame;  // this frame's, for FPSPhases.csv
 static UInt32 s_uiSubmitViews;
 static int s_iSubmitDepth;
 static LONGLONG s_aiAiPart[6], s_iAiLast;   // "ai" phase parts since the phase began
@@ -466,13 +644,17 @@ void FpsUnlock::SubmitTime(bool abBegin)
         }
     }
     else if (s_iSubmitDepth > 0 && --s_iSubmitDepth == 0)
-        s_iSubmit += Now() - s_iSubmitStart;
+    {
+        LONGLONG i = Now() - s_iSubmitStart;
+        s_iSubmit += i;
+        s_iSubmitFrame += i;
+    }
 }
 
 void FpsUnlock::ProfMark(int aiMark)
 {
     static LONGLONG s_aiMarks[9];
-    static FILE* s_pPhases;
+    static AsyncFile* s_pPhases;
     if ((!bProfilePhases.uValue.b && !bShowStats.uValue.b) || !s_kFreq.QuadPart || aiMark < 0 || aiMark > 8)
         return;
     s_aiMarks[aiMark] = Now();
@@ -496,25 +678,25 @@ void FpsUnlock::ProfMark(int aiMark)
     }
     if (!s_pPhases)
     {
-        s_pPhases = fopen("FPSPhases.csv", "w");
+        s_pPhases = AsyncOpen("FPSPhases.csv", "w");
         if (!s_pPhases)
             return;
-        setvbuf(s_pPhases, 0, _IOFBF, 1 << 20);
-        fputs("t_ms,in_world,io,pre,ai,trees,grid,anim,ui,render\n", s_pPhases);
+        AsyncPrintf(s_pPhases, "t_ms,in_world,io,pre,ai,trees,grid,anim,ui,render,submit\n");
     }
     double fscale = 1000.0 / (double)s_kFreq.QuadPart;
-    fprintf(s_pPhases, "%.3f,%d", (double)s_aiMarks[8] * fscale, (int)s_bHarnessInWorld);
+    char ac[512];
+    int n = snprintf(ac, sizeof(ac), "%.3f,%d", (double)s_aiMarks[8] * fscale, (int)s_bHarnessInWorld);
     for (int i = 1; i <= 8; i++)
     {
         // start mark skipped this frame (early return): count from the previous mark
         LONGLONG iprev = s_aiMarks[i - 1] ? s_aiMarks[i - 1] : s_aiMarks[0];
         LONGLONG icur = s_aiMarks[i] ? s_aiMarks[i] : iprev;
-        fprintf(s_pPhases, ",%.3f", (double)(icur - iprev) * fscale);
+        n += snprintf(ac + n, sizeof(ac) - n, ",%.3f", (double)(icur - iprev) * fscale);
     }
-    fputc('\n', s_pPhases);
-    static UInt32 s_uiFlush;
-    if (++s_uiFlush % 256 == 0)
-        fflush(s_pPhases);
+    n += snprintf(ac + n, sizeof(ac) - n, ",%.3f\n",
+                  (double)s_iSubmitFrame * fscale);  // inside render; 0 without bShowStats
+    AsyncWrite(s_pPhases, ac, (size_t)(n < (int)sizeof(ac) ? n : (int)sizeof(ac) - 1));
+    s_iSubmitFrame = 0;
     WriteSections(s_aiMarks[8]);
     for (int i = 0; i <= 8; i++)
         s_aiMarks[i] = 0;
@@ -578,6 +760,7 @@ static void UpdateAdaptive()
     bool bScaling = bAdaptiveResolution.uValue.b;
     if (!bScaling && g_iSceneScaleDynamic)
     {
+        RenderThreadTouch(RT_TOUCH_GENERAL);  // the render thread reads the scale and uses the pool this trims
         int iOld = g_iSceneScaleDynamic;
         g_iSceneScaleDynamic = 0;
         FpsUnlock::FreeSceneTarget(iOld);
@@ -633,6 +816,7 @@ static void UpdateAdaptive()
         if (iNew != iScale)
         {
             // Not the setting, so the ini keeps the user's value; the old size's spare target is freed.
+            RenderThreadTouch(RT_TOUCH_GENERAL);  // the render thread reads the scale and uses the pool
             g_iSceneScaleDynamic = iNew;
             FpsUnlock::FreeSceneTarget(iScale);
         }
@@ -642,7 +826,10 @@ static void UpdateAdaptive()
 void FpsUnlock::DrawStats()
 {
     UpdateAdaptive();
-    enum { kLines = 4 };
+    enum
+    {
+        kLines = 5
+    };
     static char s_aacLine[kLines][160];
     static bool s_bShown;
     static LONGLONG s_iLast, s_iWindow;
@@ -718,8 +905,10 @@ void FpsUnlock::DrawStats()
                 af[i] = s_uiStatFrames ? (double)s_aiStatPhase[i] * fScale / s_uiStatFrames : 0.0;
             double fSubmit = s_uiStatFrames ? (double)s_iSubmit * fScale / s_uiStatFrames : 0.0;
             double fViews = s_uiStatFrames ? (double)s_uiSubmitViews / s_uiStatFrames : 0.0;
-            sprintf(s_aacLine[1], "cpu ms  io %.1f  pre %.1f  ai %.1f  trees %.1f  grid %.1f  anim %.1f  ui %.1f  render %.1f  submit %.1f in %.1f views",
-                af[0], af[1], af[2], af[3], af[4], af[5], af[6], af[7], fSubmit, fViews);
+            sprintf(s_aacLine[1],
+                    "cpu ms  io %.1f  pre %.1f  ai %.1f  trees %.1f  grid %.1f  anim %.1f  ui %.1f  render %.2f  "
+                    "submit %.2f in %.1f views",
+                    af[0], af[1], af[2], af[3], af[4], af[5], af[6], af[7], fSubmit, fViews);
             s_iSubmit = 0;
             s_uiSubmitViews = 0;
             if (s_bHarnessInWorld && s_uiStatFrames)
@@ -738,12 +927,30 @@ void FpsUnlock::DrawStats()
                 (UInt32)(k.uiTransitions / fN));
             if (k.uiGpuFrames)
                 sprintf(s_aacLine[2] + n, "  gpu busy %.1f ms", k.fGpuMs / k.uiGpuFrames);
+            // who waits on whom: the worker's frame split into waiting for the stream, acquiring and the rest, its
+            // CPU time (less than busy when another thread shares its core); the main thread blocked at iRHIQueueDepth
+            sprintf(s_aacLine[4],
+                    "threads ms  worker %.1f: idle %.1f acquire %.1f busy %.1f cpu %.2f  main cpu %.2f throttle %.1f  "
+                    "queued %.2f",
+                    k.fWorkerWallMs / fN, k.fWorkerIdleMs / fN, k.fAcquireMs / fN,
+                    (k.fWorkerWallMs - k.fWorkerIdleMs - k.fAcquireMs) / fN, k.fWorkerCpuMs / fN, k.fMainCpuMs / fN,
+                    k.fMainThrottleMs / fN, k.uiQueueDepthSum / fN);
 #ifdef VIBLIVION_SDL
             port::SystemStatsLine(s_aacLine[3], sizeof(s_aacLine[3]));
 #endif
-            if (s_bHarnessInWorld)   // benchmark runs report over the console (nxlink) as well
+            if (s_bHarnessInWorld ||
+                bStatsLogOnly.uValue.b)  // benchmark and log-only runs report over the console (nxlink)
+            {
+                // one write: each stderr write is a socket call over nxlink (~1 ms on the Switch)
+                std::string kOut;
                 for (int i = 0; i < kLines; i++)
-                    fprintf(stderr, "stats: %s\n", s_aacLine[i]);
+                {
+                    kOut += "stats: ";
+                    kOut += s_aacLine[i];
+                    kOut += '\n';
+                }
+                fwrite(kOut.data(), 1, kOut.size(), stderr);
+            }
         }
         memset(s_aiStatPhase, 0, sizeof(s_aiStatPhase));
         s_uiStatFrames = 0;
@@ -1222,7 +1429,16 @@ void FpsUnlock::HarnessTick()
                     memcpy(acCmd, pColon + 1, uiLen);
                     acCmd[uiLen] = 0;
                     InterfaceManager* pIM = InterfaceManager::Instance(false, true);
-                    if (!_stricmp(acCmd, "OpenInventory"))   // no console command for it: the Tab key path
+                    if (!_stricmp(acCmd, "NextStop"))  // the commands after it wait for the next tour stop
+                    {
+                        static int s_iWaitStop = -1;
+                        if (s_iWaitStop < 0)
+                            s_iWaitStop = s_iTourStops;
+                        if (s_iTourStops == s_iWaitStop)
+                            break;
+                        s_iWaitStop = -1;
+                    }
+                    else if (!_stricmp(acCmd, "OpenInventory"))  // no console command for it: the Tab key path
                     {
                         if (pIM && !Interface::GetMenuMode())
                         {
@@ -1237,6 +1453,11 @@ void FpsUnlock::HarnessTick()
                         pPlayer->SetHeading((float)atof(acCmd + 8) * 0.017453292f);
                         HarnessLogPos();
                     }
+                    else if (!_strnicmp(acCmd, "Turn ", 5) && pPlayer)  // relative to the current heading
+                    {
+                        pPlayer->SetHeading(pPlayer->GetHeading() + (float)atof(acCmd + 5) * 0.017453292f);
+                        HarnessLogPos();
+                    }
                     else if (!_strnicmp(acCmd, "Face ", 5) && pPlayer)
                     {
                         float fX = 0.0f, fY = 0.0f;
@@ -1245,12 +1466,32 @@ void FpsUnlock::HarnessTick()
                         pPlayer->SetHeading(atan2f(fX - kPos.x, fY - kPos.y));
                         HarnessLogPos();
                     }
+                    else if (!_strnicmp(acCmd, "FirstPerson ", 12) && pPlayer)  // FirstPerson 1: the first person view
+                        pPlayer->SetFirstPerson(atoi(acCmd + 12) != 0);
 #ifdef __SWITCH__
                     else if (!_strnicmp(acCmd, "Profile ", 8))   // limits the sampling profiler to part of a run
                         port::nx::ProfilerGate(atoi(acCmd + 8) != 0);
 #endif
+                    else if (!_strnicmp(acCmd, "Shot ", 5))  // the frame as HarnessShot_<name>.png (RHI capture)
+                    {
+                        char acPath[80];
+                        _snprintf(acPath, sizeof(acPath) - 1, "HarnessShot_%s.png", acCmd + 5);
+                        acPath[sizeof(acPath) - 1] = 0;
+                        rhi::RequestScreenshot(acPath);
+                    }
+                    else if (!_strnicmp(acCmd, "Opt ", 4))  // A/B tests: "Opt <name> <0|1>", the kill switches
+                    {
+                        char acName[32] = {};
+                        int iOn = 1;
+                        sscanf(acCmd + 4, "%31s %d", acName, &iOn);
+                        fprintf(stderr, "stats: opt %s %d (%s)\n", acName, iOn,
+                                SetOpt(acName, iOn != 0) ? "ok" : "unknown");
+                        fprintf(stderr, "stats: mark %s%d at %.3f\n", acName, iOn,
+                                (double)Now() * 1000.0 / (double)s_kFreq.QuadPart);
+                    }
                     else if (!_strnicmp(acCmd, "Mark ", 5))   // A/B tests: labels the stats that follow
-                        fprintf(stderr, "stats: mark %s\n", acCmd + 5);
+                        fprintf(stderr, "stats: mark %s at %.3f\n", acCmd + 5,
+                                (double)Now() * 1000.0 / (double)s_kFreq.QuadPart);  // QPC ms, as VkProfile.csv
                     else if (!_strnicmp(acCmd, "Bloom ", 6))   // A/B tests: the blur shader on or off, mid-run
                     {
                         BSShaderManager::bBlurShader = atoi(acCmd + 6) != 0 && !BSShaderManager::bHDR;
@@ -1369,6 +1610,10 @@ void FpsUnlock::HarnessTick()
                     p++;
             }
         }
+            if (s_bHarnessInWorld)  // the idle camera orbit (auto vanity) moves the view on fixed-pose A/B runs
+            {
+                *fVanityModeAutoDelay.GetFloatPtr() = 1e9f;
+            }
         if (s_bHarnessInWorld && fHarnessTurnRate.uValue.f != 0.0f && !Interface::GetMenuMode())
         {
             if (s_iLastTurn)
@@ -1466,6 +1711,7 @@ void FpsUnlock::HarnessTick()
 #endif
 
             s_bHarnessInWorld = 0;
+            s_iTourStops++;
             s_bTourSawLoad = false;
             s_pTourFromCell = pPlayer->GetParentCell();
             s_iTourStart = inow;
