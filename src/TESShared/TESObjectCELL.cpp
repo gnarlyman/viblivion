@@ -2856,6 +2856,16 @@ void TESObjectCELL::RemoveReference(TESObjectREFR* apRef)
     }
 }
 
+#ifdef VIBLIVION
+// Unlike RemoveReference, touches nothing else: the reference's data is already cleared.
+void TESObjectCELL::UnlinkReference(TESObjectREFR* apRef)
+{
+    CellRefLockEnter();
+    listReferences.Remove(apRef);
+    CellRefLockLeave();
+}
+#endif
+
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x004C9FB0 XB1.2.1 ? PC1.2 0x004C9FC0 PC1.1 0x004C16E0 PC1.0 0x004C15F0 XB1.0 ?.
 bool TESObjectCELL::GetLowestProcessMiddleLow()
@@ -4815,6 +4825,11 @@ void TESObjectCELL::ClearRefList()
         if (node->IsEmpty())
             break;
         TESObjectREFR* pref = node->m_item;
+#ifdef VIBLIVION
+        // Pop before deleting: during data clearing the reference unlinks itself
+        // from its persistent cell, which may be this list.
+        plist->RemoveHead();
+#endif
         if (pref != pPlayer)
         {
             bool bpersistentremoved = false;
@@ -4835,11 +4850,19 @@ void TESObjectCELL::ClearRefList()
                 pref->SetParentCell(0);
                 delete pref;
             }
+#ifndef VIBLIVION
             plist->RemoveHead();
+#endif
         }
         else
         {
+#ifdef VIBLIVION
+            // The player is deleted after this cell, so drop its link to it.
+            if (GetFormFlags() & 0x400)
+                pref->GetExtra()->SetPersistentCell(0);
+#else
             plist->RemoveHead();
+#endif
             pref->SetParentCell(0);
         }
     }

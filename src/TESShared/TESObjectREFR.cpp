@@ -3220,6 +3220,17 @@ TESObjectREFR::~TESObjectREFR()
         if (pSaveCell)
             pSaveCell->RemoveReference(this);
     }
+#ifdef VIBLIVION
+    // Data clearing skips the unlink above and leaves each persistent cell to delete
+    // its own references. Anything that deletes one first, such as demoting a fading
+    // summon, would leave it in that cell's list to be deleted again with its worldspace.
+    if (pDataHandler && pDataHandler->GetClearingData() && !GetTemporary())
+    {
+        TESObjectCELL* pPersistentCell = m_Extra.GetPersistentCell();
+        if (pPersistentCell)
+            pPersistentCell->UnlinkReference(this);
+    }
+#endif
     if (InterfaceManager::Instance(0, 1))
         InterfaceManager::Instance(0, 1)->ClearReferencePointers(this);
     if (Main::pDebugTextReference == this)

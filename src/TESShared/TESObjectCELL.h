@@ -826,6 +826,10 @@ public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004CECD0 XB1.2.1 0x822060E8 PC1.2 0x004CED20 PC1.1 0x004C3950 PC1.0 0x004C3940 XB1.0 ?.
     void RemoveReference(TESObjectREFR* ref);
+#ifdef VIBLIVION
+    // Takes a reference out of the list only, for one being destroyed while data is cleared.
+    void UnlinkReference(TESObjectREFR* apRef);
+#endif
 
     // Music type at a position, cached per cell and position.
     // Name & args src: OR PDB.
