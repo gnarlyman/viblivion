@@ -1015,6 +1015,13 @@ extern SettingT<INISettingCollection> iPostProcessMillisecondsLoadingQueuedPrior
 // FUNCTION PC1.2.1 0x00433590 XB1.2.1 0x82149918 PC1.2 0x00433370 PC1.1 - PC1.0 - XB1.0 ?.
 void IOManager::UpdateQueue()
 {
+#ifdef VIBLIVION
+    // Wait for the render thread's frame before the time budget starts: counted in it, the wait (up to a frame)
+    // leaves time for one finished load a frame, and the player's cell can still have loads queued on entry
+    // ("Loading area..." stall).
+    if (pPostProcessQueue->GetCount())
+        RenderThreadTouch(RT_TOUCH_LOADS);
+#endif
     LARGE_INTEGER imaxTime;
     QueryPerformanceCounter(&imaxTime);
     if (eLoadingQueuedPriority == IO_TASK_PRIORITY_COUNT)
