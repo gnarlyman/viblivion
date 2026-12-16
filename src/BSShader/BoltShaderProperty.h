@@ -99,6 +99,10 @@ public:
     SInt32 iBoltCurrentSegmentCount;                  // 190. Name src: FNV PDB
     SInt32 iTotalAddedSegments;                  // 194. Name src: FNV PDB
     float fAlpha;                    // 198. Name src: FNV PDB
+#ifdef VIBLIVION
+    // Frame time not yet spent on 1/60 s tail-cleanup steps (UpdateBolt, frames under 15 ms).
+    float fCleanupTime;
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 F0x00955880 XB1.2.1 ? PC1.2 F0x007ADBE0 PC1.1 F0x00848840 PC1.0 F0x008022D0 XB1.0 ?.
     virtual SInt32 GetShaderPropertyType();

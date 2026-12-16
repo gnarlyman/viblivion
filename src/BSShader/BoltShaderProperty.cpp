@@ -25,6 +25,32 @@ void BoltShaderProperty::UpdateBolt(float afTimeDelta, float afDesiredBoltDistan
         return;
     }
     float fStep = afTimeDelta * afSpeed;
+#ifdef VIBLIVION
+    // Vanilla removes max(1, (int)(frame time * segments added per second)) tail segments a frame. The shock bolt
+    // adds about 62 a second, so every frame removes one: the tail retracts at the frame rate (60 segments/s at
+    // 60 FPS, 240 at 240 FPS) and the bolt vanishes about 4x sooner at 240 FPS. For frames shorter than a 60 FPS
+    // frame, remove on whole 1/60 s steps instead, each the count vanilla removes in a 60 FPS frame; fCleanupTime
+    // keeps the part of a step not spent yet. Longer frames clean up as vanilla.
+    if (afTimeDelta < 0.015f)
+    {
+        const float kfStep = 1.0f / 60.0f;
+        fCleanupTime += afTimeDelta;
+        SInt32 iSteps = (SInt32)(fCleanupTime * 60.0f + 0.001f);
+        if (iSteps > 0)
+        {
+            fCleanupTime -= iSteps * kfStep;
+            if (fCleanupTime < 0.0f)
+                fCleanupTime = 0.0f;
+            SInt32 iPerStep = (SInt32)(kfStep * ((float)iTotalAddedSegments / fTimer));
+            if (iPerStep <= 0)
+                iPerStep = 1;
+            CleanupSegments(iSteps * iPerStep);
+        }
+        fDistanceShort += fStep;
+        return;
+    }
+    fCleanupTime = 0.0f;
+#endif
     SInt32 iCount = (SInt32)(afTimeDelta * ((float)iTotalAddedSegments / fTimer));
     if (iCount <= 0)
         iCount = 1;
@@ -109,6 +135,9 @@ BoltShaderProperty::BoltShaderProperty()
     ++g_uiBoltPropertyCount;
     iTotalAddedSegments = 0;
     fAlpha = 1.0f;
+#ifdef VIBLIVION
+    fCleanupTime = 0.0f;
+#endif
 }
 
 // FUNCTION PC1.2.1 0x007F2A30 XB1.2.1 0x8270EB18 PC1.2 0x00801CC0 PC1.1 0x008984B0 PC1.0 0x00898250 XB1.0 ?.
@@ -361,6 +390,9 @@ void BoltShaderProperty::InitSegmentData()
 {
     SInt32 iMax = BoltShader::GetMaxSegments();
     fTimer = 0.0f;
+#ifdef VIBLIVION
+    fCleanupTime = 0.0f;
+#endif
     bWrapped = 0;
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     SInt32 iCount = iSegmentsPerBolt;
