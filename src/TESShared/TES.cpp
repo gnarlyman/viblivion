@@ -1882,6 +1882,9 @@ TESLandTexture* TES::GetLandTexture(const NiPoint3& aCoord)
 
 // GLOBAL PC1.2.1 0x00B33A30 XB1.2.1 0x82AF1240 PC1.2 0x00B33A30 PC1.1 0x00AED360 PC1.0 0x00AD7308 XB1.0 ?. Name src: OR PDB
 float fCellAppTime;
+static double s_dCellAppTimeRemainder = 0.0;
+static float s_fPrevCellAppTime = 0.0f;
+static float s_fPreRevertCellAppTime = 0.0f;
 
 // Detaches the grids and frees the canopy shadow.
 // Name src: OR PDB.
@@ -2064,7 +2067,10 @@ void TES::Revert()
     ClearDeadCountList();
     iSaveGridX = 0x7FFFFFFF;
     iSaveGridY = 0x7FFFFFFF;
+    s_fPreRevertCellAppTime = fCellAppTime;
     fCellAppTime = 0.0f;
+    s_dCellAppTimeRemainder = 0.0;
+    s_fPrevCellAppTime = 0.0f;
     SetDeviceThreadMode(3);
     ClearAllCells(true, false);
     CleanUpUnusedTextures(false);
@@ -2384,7 +2390,23 @@ void TES::LoadGame()
         }
     }
     if (pSaveLoadGame->GetCurrentVersion() >= 0x32)
+    {
         pSaveLoadGame->LoadGameData(&fCellAppTime, 4);
+        if (!_finite(fCellAppTime) || fCellAppTime < 0.0f)
+            fCellAppTime = 64.0f;
+        else if (fCellAppTime >= 16384.0f)
+        {
+            fCellAppTime = 64.0f + fmodf(fCellAppTime, 4096.0f);
+            if (_finite(s_fPreRevertCellAppTime) && s_fPreRevertCellAppTime > fCellAppTime &&
+                s_fPreRevertCellAppTime < 16448.0f)
+            {
+                fCellAppTime += ceilf((s_fPreRevertCellAppTime - fCellAppTime) / 4096.0f) * 4096.0f;
+            }
+        }
+        s_fPreRevertCellAppTime = 0.0f;
+        s_dCellAppTimeRemainder = 0.0;
+        s_fPrevCellAppTime = fCellAppTime;
+    }
     LOAD_BLOCK_END(OBLIVION_SRC_LINE(0x16E4, 0x169F, 0x168B), "..\\TES Shared\\TES.cpp");
 }
 
@@ -4225,7 +4247,25 @@ void TES::UpdateCellAnimations(float afTime)
         BSWindModifier::SetWind(fwindSpeed, fwindAngle);
         bhkWindListener::SetWind(fwindSpeed, fwindAngle);
     }
-    fCellAppTime += afTime;
+    if (fCellAppTime != s_fPrevCellAppTime)
+        s_dCellAppTimeRemainder = 0.0;
+    if (_finite(afTime) && afTime > 0.0f)
+    {
+        if (!_finite(fCellAppTime) || fCellAppTime < 0.0f)
+        {
+            fCellAppTime = 64.0f;
+            s_dCellAppTimeRemainder = 0.0;
+        }
+        const double dTargetDelta = (double)afTime + s_dCellAppTimeRemainder;
+        const float fPrevCellTime = fCellAppTime;
+        const float fNextCellTime = (float)((double)fPrevCellTime + dTargetDelta);
+        if (_finite(fNextCellTime))
+        {
+            s_dCellAppTimeRemainder = dTargetDelta - ((double)fNextCellTime - (double)fPrevCellTime);
+            fCellAppTime = fNextCellTime;
+        }
+    }
+    s_fPrevCellAppTime = fCellAppTime;
     if (pcell)
         pcell->UpdateManagedNodes(fCellAppTime);
     else

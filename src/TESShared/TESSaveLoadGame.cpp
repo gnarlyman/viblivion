@@ -7468,6 +7468,24 @@ void TESSaveLoadGame::LoadGlobalData(BSFile* apFile)
         bvalidPlayerPosition = false;
     pPlayer->GetOffHorseQuick();
     GridDistantArray::UpdateCityFlag(0, pLocationWorld);
+    if (m_bLoadingFromMainMenu)
+        fCellAppTime = 0.0f;
+    else if (!_finite(fCellAppTime) || fCellAppTime < 0.0f || fCellAppTime >= 16384.0f)
+    {
+        NiAVObject* p3d = pPlayer ? pPlayer->Get3D(false) : 0;
+        if (p3d && p3d->GetParent())
+            p3d->GetParent()->DetachChild(p3d);
+        if (pPlayer && pPlayer->GetParentCell())
+            pPlayer->GetParentCell()->RemoveReference(pPlayer);
+        if (pPlayer)
+            pPlayer->TESObjectREFR::SetParentCell(0);
+        SetDeviceThreadMode(3);
+        tes->ClearAllCells(false, false);
+        SetDeviceThreadMode(2);
+        tes->SetCurrentGridX(0x7FFFFFFF);
+        tes->SetCurrentGridY(0x7FFFFFFF);
+        fCellAppTime = 0.0f;
+    }
     if (CheckShouldReconstructAllObjects(loc, pcell, pLocationWorld))
     {
         pDataHandler->SetMasterFileLargeBuffer(-3);
