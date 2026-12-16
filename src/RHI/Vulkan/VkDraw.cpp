@@ -919,28 +919,41 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
     k = m_kKeyState;
     k.vs = db.vs->module;
     k.noClip = 0;
+    // VK_RHI_SYNC_VARIANTS=1: build the no-clip / trimmed variant on the draw thread, as #113 did (A/B for G-119).
+    static const bool s_bSyncVariants = [] {
+        const char* p = getenv("VK_RHI_SYNC_VARIANTS");
+        return p && *p == '1';
+    }();
+    VkShaderModule hNoClipWant = VK_NULL_HANDLE;  // the no-clip variant this draw wants, once it is built
+    uint32_t uiTrimMask = 0xFFFF;
     if (db.vs->moduleNoClip && !(m_adwRS[D3DRS_CLIPPLANEENABLE] & 0x3F))
     {
-        k.vs = db.vs->moduleNoClip;
-        k.noClip = 1;
-        // ...trimmed to the varyings this pixel shader reads
-        uint32_t uiMask = db.ps->psInMask;
-        if (uiMask != 0xFFFF)
+        uiTrimMask = db.ps->psInMask;
+        if (!s_bSyncVariants)
+            hNoClipWant = db.vs->moduleNoClip;
+        else
         {
-            struct TrimSlot
+            k.vs = db.vs->moduleNoClip;
+            k.noClip = 1;
+            // ...trimmed to the varyings this pixel shader reads
+            uint32_t uiMask = uiTrimMask;
+            if (uiMask != 0xFFFF)
             {
-                VkShaderModule nc, out;
-                uint32_t mask, gen;
-            };
-            static thread_local TrimSlot s_akTrim[64];
-            uint32_t uiGen = m_aTrimGen.load(std::memory_order_acquire);
-            TrimSlot& t = s_akTrim[((uintptr_t)k.vs * 31 + (uintptr_t)uiMask * 7) & 63];
-            if (t.nc != k.vs || t.mask != uiMask || t.gen != uiGen)
-                t = {k.vs, TrimmedOf(k.vs, uiMask), uiMask, uiGen};
-            if (t.out != k.vs)
-            {
-                k.vs = t.out;
-                k.noClip = 2;
+                struct TrimSlot
+                {
+                    VkShaderModule nc, out;
+                    uint32_t mask, gen;
+                };
+                static thread_local TrimSlot s_akTrim[64];
+                uint32_t uiGen = m_aTrimGen.load(std::memory_order_acquire);
+                TrimSlot& t = s_akTrim[((uintptr_t)k.vs * 31 + (uintptr_t)uiMask * 7) & 63];
+                if (t.nc != k.vs || t.mask != uiMask || t.gen != uiGen)
+                    t = {k.vs, TrimmedOf(k.vs, uiMask), uiMask, uiGen};
+                if (t.out != k.vs)
+                {
+                    k.vs = t.out;
+                    k.noClip = 2;
+                }
             }
         }
     }
@@ -1007,6 +1020,49 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
         memcpy(s_akAttr, k.attribs, sizeof(s_akAttr));
     }
     k.topology = (uint8_t)Topology(eType);
+
+    // G-119: switch to the no-clip (trimmed) variant only once its pipeline exists; the first draws of a new
+    // shader pair keep the clip variant (the pipeline main draws) while the variant is built off this thread.
+    if (hNoClipWant)
+    {
+        PipelineKey kv = k;
+        kv.vs = hNoClipWant;
+        kv.noClip = 1;
+        bool bBuilt = true;
+        if (uiTrimMask != 0xFFFF)
+        {
+            struct TrimSlot
+            {
+                VkShaderModule nc, out;
+                uint32_t mask, gen;
+            };
+            static thread_local TrimSlot s_akTrimBuilt[64];
+            uint32_t uiGen = m_aTrimGen.load(std::memory_order_acquire);
+            TrimSlot& t = s_akTrimBuilt[((uintptr_t)hNoClipWant * 31 + (uintptr_t)uiTrimMask * 7) & 63];
+            if (t.nc != hNoClipWant || t.mask != uiTrimMask || t.gen != uiGen)
+            {
+                VkShaderModule hBuilt = TrimmedIfBuilt(hNoClipWant, uiTrimMask);
+                if (hBuilt)
+                    t = {hNoClipWant, hBuilt, uiTrimMask, uiGen};
+                else
+                    bBuilt = false;
+            }
+            if (bBuilt && t.out != hNoClipWant)
+            {
+                kv.vs = t.out;
+                kv.noClip = 2;
+            }
+        }
+        if (bBuilt && ((m_hLastKeyPipeline && !memcmp(&kv, &m_kLastKey, sizeof(kv))) || m_kPipelines.count(kv)))
+            k = kv;
+        else
+        {
+            PipelineKey kWant = k;
+            kWant.vs = hNoClipWant;
+            kWant.noClip = uiTrimMask != 0xFFFF ? 2 : 1;
+            RequestVariant(kWant, uiTrimMask, db.vs, db.ps);
+        }
+    }
 
     VkPipeline hPipeline;
     auto it = m_kPipelines.end();
