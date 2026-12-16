@@ -1031,14 +1031,23 @@ void NiDX9Renderer::CalculateBoneMatrices(const NiSkinInstance* skin,
         return;
 
 #ifdef VIBLIVION
-    if (WorldSnap::bOn && WorldSnap::bFrozen && boneMatrixRegisters == 3 && bPalettizedBones
-        && skin->GetBoneMatrices() != 0 && skin->GetSkinData() != 0
-        && skin->GetNumBoneMatrices() >= skin->GetSkinData()->GetBoneCount()
-        && skin->GetBoneMatrixRegisters() == boneMatrixRegisters)
+    // The scene's matrices are made while the snapshot is taken, before the render thread releases main; the last
+    // such compute gives this frame's snapshot VB frame and camera origin. After the release an offscreen pass
+    // (refraction, RenderNormals) ends its own VB frame, so a skin made in the snapshot looks stale and would be
+    // recomputed from bones main is already animating for the next frame. Keep the snapshot's matrices only for a
+    // skin made in this frame's snapshot and drawn from the same camera origin. Any other skin (not made in this
+    // snapshot, or another origin) is computed as before, rather than reusing matrices from an older frame.
+    static UInt32 s_uiSnapVBFrame;
+    static NiPoint3 s_kSnapOrigin;
+    if (WorldSnap::bOn && !WorldSnap::bFrozen)
     {
-        ((NiSkinInstance*)skin)->SetFrameID(m_pkVBManager->GetFrameID());
-        return;
+        s_uiSnapVBFrame = m_pkVBManager->GetFrameID();
+        s_kSnapOrigin = NiRenderer::PosAdjust;
     }
+    else if (WorldSnap::bOn && boneMatrixRegisters == 3 && bPalettizedBones && skin->GetBoneMatrices() != 0
+        && skin->GetBoneMatrixRegisters() == boneMatrixRegisters && skin->GetFrameID() == s_uiSnapVBFrame
+        && NiRenderer::PosAdjust == s_kSnapOrigin)
+        return;  // the skin keeps its snapshot frame stamp, so later passes this frame find it too
 #endif
 
     ((NiSkinInstance*)skin)->SetFrameID(m_pkVBManager->GetFrameID());
