@@ -476,8 +476,35 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
     float fDelta = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0f;
 #endif
     afTime[0] = fDelta;
+#ifdef VIBLIVION
+    // The rain pass and the wading pass both add the frame time to afUpdateTimer, so how its fixed
+    // simulation steps split between them depends on the frame rate (rain: 63 steps/s at 60 FPS, 80 at
+    // 240), and at 240 FPS the rain rings fade almost at once. The rain drop count,
+    // (int)(iNumRipplesPerSecond * afTime[3]), also drops its fraction every frame, so light rain spawns
+    // no drops at all at high frame rates.
+    // Frames shorter than 15 ms therefore feed both timers in whole 1/60 s ticks, kept per pass, so each
+    // tick runs the drops and steps of a 60 FPS frame. Longer frames keep the original timing, so 60 FPS
+    // is unchanged.
+    float fAdvance = fDelta;
+    if (fDelta > 0.0f && fDelta < 0.015f)
+    {
+        static float s_afTick[2] = { 0.0f, 0.0f };  // [0] rain pass, [1] wading pass
+        const float fTick = 1.0f / 60.0f;
+        float& rTick = s_afTick[WaterShaderDisplacement::bIsMoving ? 1 : 0];
+        rTick += fDelta;
+        fAdvance = 0.0f;
+        if (rTick >= fTick)
+        {
+            rTick -= fTick;
+            fAdvance = fTick;
+        }
+    }
+    afTime[3] += fAdvance;
+    afUpdateTimer[1] += fAdvance;
+#else
     afTime[3] += fDelta;
     afUpdateTimer[1] += fDelta;
+#endif
     if (bIsMoving)
     {
         WaterShaderDisplacement::pSource = *appSource;
