@@ -99,6 +99,11 @@ public:
     NiTArray<NiPointer<NiAVObject> > TargetArray; // 110. Name src: FNV PDB
     NiGeometry* pMyGeometry;        // 120. Name src: FNV PDB
     float fAlpha;                    // 124. Name src: FNV PDB
+#ifdef VIBLIVION
+    // Effect time up to which new particles have been spawned, for frames shorter than a 60 FPS frame
+    // (UpdateParticles).
+    float fSpawnTime;
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 F0x007E56E0 XB1.2.1 ? PC1.2 F0x007BFF20 PC1.1 F0x008171E0 PC1.0 F0x00814F30 XB1.0 ?.
     virtual SInt32 GetShaderPropertyType();

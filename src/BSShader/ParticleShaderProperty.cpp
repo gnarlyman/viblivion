@@ -207,6 +207,9 @@ ParticleShaderProperty::ParticleShaderProperty() : spBaseTexture(0), TargetArray
     iParticleCount = 0;
     fMaxParticleRatio = 1.0f;
     fTimer = 0.0f;
+#ifdef VIBLIVION
+    fSpawnTime = 0.0f;
+#endif
     fLifetime = 0.0f;
     fLifeVar = 0.0f;
     fNormalSpeed = 0.0f;
@@ -251,6 +254,9 @@ void ParticleShaderProperty::RewindTimer(float afNewTime)
         if (pInstanceData[i].fXPos != 3.402823466e+38F)
             pInstanceData[i].fBirthTime += fDelta;
     }
+#ifdef VIBLIVION
+    fSpawnTime += fDelta;
+#endif
     fTimer = afNewTime;
 }
 
@@ -262,6 +268,9 @@ void ParticleShaderProperty::InitParticleData(float afTime)
     float fRange = (fLifeVar + fLifeVar) / fLifetime;
     float fBase = (fLifetime - fLifeVar) / fLifetime;
     fTimer = afTime;
+#ifdef VIBLIVION
+    fSpawnTime = afTime;
+#endif
     for (UInt32 i = 0; i < uiCount; i++)
     {
         pInstanceData[i].fXPos = 3.402823466e+38f;
@@ -575,6 +584,24 @@ void ParticleShaderProperty::UpdateParticles(float afTime, bool abNeedsOffset, b
     if (iCount >= iMax)
         iLimit = iMax;
     SInt32 iSpawn = (SInt32)(iLimit * (fDelta / fLifetime));
+#ifdef VIBLIVION
+    // A frame's share of the spawn budget is truncated and the rest is not kept, so above about 66 FPS most frames
+    // spawn nothing and the effect thins out or stops (fire above ~216 FPS, frost above ~72). For frames shorter
+    // than a 60 FPS frame, spawn on whole 1/60 s steps of the effect clock instead, each the count vanilla spawns in
+    // a 60 FPS frame; fSpawnTime keeps the part of a step not spawned yet. Longer frames spawn as vanilla.
+    // fTimer still moves every frame: the shader animates the particles from it.
+    const float kfStep = 1.0f / 60.0f;
+    if (afTime >= fTimer && fDelta < 0.015f)
+    {
+        if (fSpawnTime > fTimer || fSpawnTime < fTimer - kfStep)
+            fSpawnTime = fTimer;
+        SInt32 iSteps = (SInt32)((afTime - fSpawnTime) * 60.0f + 0.001f);
+        iSpawn = iSteps * (SInt32)(iLimit * (kfStep / fLifetime));
+        fSpawnTime += iSteps * kfStep;
+    }
+    else
+        fSpawnTime = afTime;
+#endif
     NiPoint3 offset = *(const NiPoint3*)((float*)&NiPoint3::ZERO.x);
     if ((UInt8)abNeedsOffset)
     {
