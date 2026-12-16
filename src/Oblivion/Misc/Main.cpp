@@ -3442,7 +3442,10 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
 #ifdef VIBLIVION
     RenderThreadTouch(RT_TOUCH_GENERAL);  // draws on main (menu backgrounds, captures) wait for the render thread; on it, no-op
     if (std::this_thread::get_id() != g_kRtThreadId)
+    {
         WorldSnap::Clear();  // else this draw reuses the render thread's frozen snapshot of last frame's transforms
+        SpeedTreeShader::PublishWindMatrices();
+    }
 #endif
     // Refraction and reflection of the water the camera sees.
     TESObjectCELL* pInterior = tes->GetInterior();
@@ -3807,6 +3810,7 @@ void Main::Swap()
         RenderThreadSync();
     WorldSnap::bOn = FpsUnlock::bOptRenderThread;
     WorldSnap::Clear();
+    SpeedTreeShader::PublishWindMatrices();  // main is waiting (or this is main): the frame's trees get one wind
 #endif
     SetDeviceThreadMode(3);
     ResetAccumulatorStats();

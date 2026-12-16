@@ -171,6 +171,11 @@ public:
     // Name src: FNV PDB.
     // FUNCTION PC1.2.1 0x007F16F0 XB1.2.1 0x8270A558 PC1.2 0x00800950 PC1.1 0x00895A60 PC1.0 0x008957C0 XB1.0 ?.
     static void SetShaderConstants(NiD3DShaderConstantMap* apMap, UInt32 auiRegister);
+#ifdef VIBLIVION
+    // Render thread: main sets the next frame's wind matrices while the render thread still draws this frame's tree
+    // passes; they reach the shader constants only here, at the start of a frame's Swap, while main waits.
+    static void PublishWindMatrices();
+#endif
 };
 
 class NiRefObject;
