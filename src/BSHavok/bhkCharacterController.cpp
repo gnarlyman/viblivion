@@ -1608,7 +1608,21 @@ float bhkCharacterController::ApplyRotationModifier(float afOldRotation, float a
     {
         float fStep = (afDeltaTime < fRotModTime) ? afDeltaTime : fRotModTime;
         frot += fRotMod * fStep;
+#ifdef VIBLIVION
+        float fTimeBefore = fRotModTime;
+#endif
         fRotModTime -= afDeltaTime;
+#ifdef VIBLIVION
+        // The decay is 0.05 per call, i.e. per frame at the 60 fps the game was made for. Faster frames take it once
+        // per 1/60 s of the push time instead, so a pushed creature turns as far at any frame rate as at 60 fps.
+        if (afDeltaTime < (1.0f / 60.0f) * 0.999f)
+        {
+            float fTicks = ceilf(fTimeBefore * 60.0f - 0.01f) - ceilf(fRotModTime * 60.0f - 0.01f);
+            if (fTicks > 0.0f)
+                fRotMod -= 0.05f * fTicks;
+        }
+        else
+#endif
         fRotMod -= 0.05f;
     }
     else
