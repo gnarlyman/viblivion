@@ -778,6 +778,9 @@ class NiAVObject;
 #include "BSShader/SkyShader.h"
 #include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/SimInterp.h"
+#ifdef VIBLIVION
+#include "BSShader/PrecipitationShader.h"
+#endif
 #include "TESShared/TESTerrainLODManager.h"
 #include "TESShared/MenuGameSettings.h"
 #include "Port/Platform.h"
@@ -2345,6 +2348,91 @@ void Main::PopulateSimPlayerState(SimInterp::PlayerState& arState)
     arState.firstPersonFollowPct = PlayerCharacter::QFirstPersonArmFollowPercent();
     arState.renderDeltaSeconds = appTimer.GetSeconds();
 }
+
+namespace
+{
+// G-134: the rain fall timer and the cloud scroll advance only in Sky::Update, which runs inside the fixed 60 Hz
+// simulation tick (TES::UpdateCellAnimations). Above 60 FPS the frames between ticks drew them unchanged, so rain
+// and clouds moved at 60 Hz. The draw now leads both by the clock time banked since the last tick, at the rate of
+// the last tick, and puts the simulation values back afterwards. Nothing the simulation reads changes, and a frame
+// drawn right on a tick (every frame at 60 FPS) is left exactly as before.
+struct SkyVisualClock
+{
+    float fPrecipPerTick;
+    float afCloudPerTick[2];
+    float fFramePrecip;
+    float afFrameCloud[2];
+};
+SkyVisualClock g_kSkyVisualClock;
+
+// Before the frame's simulation ticks: note where the sky clocks start.
+void SkyVisualClock_BeginTicks()
+{
+    g_kSkyVisualClock.fFramePrecip = g_fPrecipitationTimer;
+    g_kSkyVisualClock.afFrameCloud[0] = g_afCloudScroll[0];
+    g_kSkyVisualClock.afFrameCloud[1] = g_afCloudScroll[1];
+}
+
+// After the frame's simulation ticks: keep the average step of one tick (zero if no tick ran or the world was
+// replaced).
+void SkyVisualClock_EndTicks(UInt32 auiTicksRun)
+{
+    SkyVisualClock& k = g_kSkyVisualClock;
+    if (!auiTicksRun)
+    {
+        k.fPrecipPerTick = 0.0f;
+        k.afCloudPerTick[0] = 0.0f;
+        k.afCloudPerTick[1] = 0.0f;
+        return;
+    }
+    const float fInv = 1.0f / (float)auiTicksRun;
+    k.fPrecipPerTick = (g_fPrecipitationTimer - k.fFramePrecip) * fInv;
+    k.afCloudPerTick[0] = (g_afCloudScroll[0] - k.afFrameCloud[0]) * fInv;
+    k.afCloudPerTick[1] = (g_afCloudScroll[1] - k.afFrameCloud[1]) * fInv;
+}
+
+void SkyVisualClock_Reset()
+{
+    g_kSkyVisualClock.fPrecipPerTick = 0.0f;
+    g_kSkyVisualClock.afCloudPerTick[0] = 0.0f;
+    g_kSkyVisualClock.afCloudPerTick[1] = 0.0f;
+}
+
+// Leads the sky clocks for one world draw and restores the simulation values when the draw ends.
+class ScopedSkyVisualClock
+{
+public:
+    explicit ScopedSkyVisualClock(bool abEnable) : m_bActive(false)
+    {
+        float fAlpha = bhkWorld::fInterpAlpha;
+        if (!abEnable || !(fAlpha > 0.0f))
+            return;
+        if (fAlpha > 1.0f)
+            fAlpha = 1.0f;
+        const SkyVisualClock& k = g_kSkyVisualClock;
+        m_bActive = true;
+        m_fPrecip = g_fPrecipitationTimer;
+        m_afCloud[0] = g_afCloudScroll[0];
+        m_afCloud[1] = g_afCloudScroll[1];
+        g_fPrecipitationTimer = m_fPrecip + k.fPrecipPerTick * fAlpha;
+        g_afCloudScroll[0] = m_afCloud[0] + k.afCloudPerTick[0] * fAlpha;
+        g_afCloudScroll[1] = m_afCloud[1] + k.afCloudPerTick[1] * fAlpha;
+    }
+    ~ScopedSkyVisualClock()
+    {
+        if (!m_bActive)
+            return;
+        g_fPrecipitationTimer = m_fPrecip;
+        g_afCloudScroll[0] = m_afCloud[0];
+        g_afCloudScroll[1] = m_afCloud[1];
+    }
+
+private:
+    bool m_bActive;
+    float m_fPrecip;
+    float m_afCloud[2];
+};
+}  // namespace
 #endif
 
 #ifdef XENON
@@ -2604,6 +2692,7 @@ void Main::OnIdle()
     if (bhkWorld::ConsumeWorldReplaced())
     {
         SimInterp::Reset();
+        SkyVisualClock_Reset();
         bhkWorld::ResetClock();
         ResetPhysicsInput();
         const float fMaxLoadStep = bhkWorld::QFixedStep();
@@ -2620,6 +2709,8 @@ void Main::OnIdle()
         bhkWorld::SetInSimulationTick(true);
         static UInt32 s_uiSimFaceGenMs;
         static float s_fSimFaceGenRem;
+        SkyVisualClock_BeginTicks();
+        UInt32 uiSkyTicksRun = 0;
         for (UInt32 uiTick = 0; uiTick < uiSimTicks; ++uiTick)
         {
             appTimer.fDelta = fFixedStep;
@@ -2721,6 +2812,7 @@ void Main::OnIdle()
                 Main::PopulateSimPlayerState(kPostLoadState);
                 SimInterp::CaptureTick(kPostLoadState);
                 s_bClampNextFrameStep = true;
+                uiSkyTicksRun = 0;
                 break;
             }
 
@@ -2729,7 +2821,9 @@ void Main::OnIdle()
             SimInterp::PlayerState kSimState;
             Main::PopulateSimPlayerState(kSimState);
             SimInterp::CaptureTick(kSimState);
+            ++uiSkyTicksRun;
         }
+        SkyVisualClock_EndTicks(uiSkyTicksRun);
         bhkWorld::SetClockStep(false);
         bhkWorld::SetInSimulationTick(false);
         appTimer.fDelta = fFrameSeconds;
@@ -3298,6 +3392,7 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         kSimDrawState = {};
     {
         SimInterp::ScopedPresentation kInterpScope(!apDestination, kSimDrawState);
+        ScopedSkyVisualClock kSkyClockScope(!apDestination);
 #endif
     // Refraction and reflection of the water the camera sees.
     if (rhi::g_pActiveDevice)
