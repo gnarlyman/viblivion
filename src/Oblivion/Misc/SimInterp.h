@@ -13,6 +13,7 @@
 #include "BSHavok/bhkUtilFunctions.h"
 #include "BSHavok/bhkWorld.h"
 #include "BSShader/BSShaderManager.h"
+#include "Gamebryo2.0/CORELIBS/NiAnimation/NiControllerManager.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiAVObject.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiBound.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiCamera.h"
@@ -33,6 +34,7 @@
 #include "Oblivion/Misc/SceneGraph.h"
 #include "Oblivion/Misc/controls.h"
 #include "TESShared/FaceGen/BSFaceGenNiNode.h"
+#include "TESShared/GridCell.h"
 #include "TESShared/TES.h"
 #include "TESShared/TESObjectCELL.h"
 #include <float.h>
@@ -708,6 +710,73 @@ namespace SimInterp
                 kState.entityPool.push_back(std::move(kPose));
         }
 
+        template <class Fn> inline void ForEachActiveAnimatedCellCell(TESObjectCELL* apCell, Fn& arFn)
+        {
+            if (!apCell || !apCell->GetAttached())
+                return;
+            for (UInt32 uiQuad = 0; uiQuad < 4u; ++uiQuad)
+            {
+                NiNode* pActiveQuad = apCell->QuadNodeChild(uiQuad, TESObjectCELL::QNC_ACTIVE);
+                if (!pActiveQuad || pActiveQuad->GetAppCulled())
+                    continue;
+                const UInt32 uiCount = pActiveQuad->GetArrayCount();
+                for (UInt32 i = 0; i < uiCount; ++i)
+                {
+                    NiAVObject* pRefRoot = pActiveQuad->GetAt(i);
+                    if (!pRefRoot || pRefRoot->GetAppCulled())
+                        continue;
+                    NiNode* pRefNode = pRefRoot->IsNode();
+                    if (!pRefNode || pRefNode->GetArrayCount() == 0)
+                        continue;
+                    NiAVObject* pChild0 = pRefNode->GetAt(0);
+                    if (!pChild0 || !pChild0->GetControllers())
+                        continue;
+                    NiControllerManager* pMgr = NiDynamicCast(NiControllerManager, pChild0->GetControllers());
+                    if (!pMgr || !pMgr->GetActive())
+                        continue;
+                    TESObjectREFR* pRef = TESObjectREFR::FindReferenceFor3D(pRefRoot);
+                    if (!pRef || pRef->IsActor() || pRef->IsMobileObject() || pRef->GetDeleted() || pRef->GetDisabled())
+                        continue;
+                    if (pRef->Get3D() != pRefRoot)
+                        continue;
+                    TESBoundObject* pBase = pRef->GetObjectReference();
+                    if (!pBase)
+                        continue;
+                    const ENUM_FORM_ID eFormType = (ENUM_FORM_ID)pBase->GetFormType();
+                    if (eFormType != DOOR_ID && eFormType != CONT_ID && eFormType != ACTI_ID)
+                        continue;
+                    arFn(pRef, pRefRoot);
+                }
+            }
+        }
+
+        template <class Fn> inline void ForEachActiveAnimatedCellRef(Fn arFn)
+        {
+            if (!tes)
+                return;
+            TESObjectCELL* pIntCell = tes->GetInterior();
+            if (pIntCell)
+            {
+                ForEachActiveAnimatedCellCell(pIntCell, arFn);
+                return;
+            }
+            GridCellArray* pGrid = tes->GetGridCellA();
+            if (!pGrid)
+                return;
+            const UInt32 uiDim = pGrid->GetDimension();
+            const UInt32 uiBegin = uiDim > 2u ? 1u : 0u;
+            const UInt32 uiEnd = uiDim > 2u ? (uiDim - 1u) : uiDim;
+            for (UInt32 x = uiBegin; x < uiEnd; ++x)
+            {
+                for (UInt32 y = uiBegin; y < uiEnd; ++y)
+                {
+                    GridCell* pSlot = pGrid->Get(x, y);
+                    if (pSlot && pSlot->pCell)
+                        ForEachActiveAnimatedCellCell(pSlot->pCell, arFn);
+                }
+            }
+        }
+
         inline bool SameCellContext(const Snapshot& arA, const Snapshot& arB)
         {
             if (arA.cellIsInterior != arB.cellIsInterior)
@@ -1020,6 +1089,11 @@ namespace SimInterp
             }
         }
 
+        // Capture actively animating doors, containers, and activators under QNC_ACTIVE.
+        detail::ForEachActiveAnimatedCellRef([&kSnap](TESObjectREFR* pRef, NiAVObject* pRefRoot) {
+            detail::CaptureEntity(kSnap, pRef, pRefRoot, false);
+        });
+
         if (kState.hasCurr)
             kState.hasPrev = true;
         kState.currIdx = uiNextIdx;
@@ -1167,6 +1241,12 @@ namespace SimInterp
                                     0.0f);
                         }
                     }
+
+                    detail::ForEachActiveAnimatedCellRef([this, fAlpha, bHavePair, &kPrevSnap, &kCurrSnap](
+                                                             TESObjectREFR* pRef, NiAVObject* pRefRoot) {
+                        PresentEntity(pRef, pRefRoot, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f,
+                            0.0f);
+                    });
                 }
             }
 
