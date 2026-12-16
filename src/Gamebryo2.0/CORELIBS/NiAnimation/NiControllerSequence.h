@@ -576,9 +576,25 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetKeyTimeAt(const char* pcTextKey) const;
     static const float INVALID_TIME;
+    // Not in the exe. Moves the app-time bases of an active sequence by afDelta, so that it keeps its pose and
+    // timing when the clock that drives it is moved by afDelta (TES::LoadGame rebasing fCellAppTime). m_fLastTime
+    // and m_fDestFrame are sequence-local and stay; m_fStartTime/m_fEndTime are app times only while easing or
+    // transitioning, and m_fEndTime is still a duration while m_fStartTime is unset.
+    void ShiftTimeBase(float afDelta)
+    {
+        if (m_eState == INACTIVE)
+            return;
+        if (m_fOffset != -3.402823466e+38F)
+            m_fOffset -= afDelta;
+        if (m_eState != ANIMATING && m_fStartTime != -3.402823466e+38F)
+        {
+            m_fStartTime += afDelta;
+            m_fEndTime += afDelta;
+        }
+    }
 
 protected:
-    char* m_pcName;                                      // 08. Name src: Gamebryo 1.2.2.6
+    char* m_pcName;                                     // 08. Name src: Gamebryo 1.2.2.6
     UInt32 m_uiArraySize;                                // 0C. Name src: Gamebryo 1.2.2.6
     UInt32 m_uiArrayGrowBy;                              // 10. Name src: Gamebryo 1.2.2.6
     InterpArrayItem* m_pkInterpArray;                    // 14. Name src: Gamebryo 1.2.2.6
