@@ -4801,6 +4801,11 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     PathBuilder::Release();
     PathHigh::ClearCachedStraightPaths();
     PathHigh::ClearCachedStandPoints();
+#ifdef VIBLIVION
+    // The fader roots live in the menu scene graph freed below; a menu still open at quit removes its fader later.
+    if (pFaderManager)
+        pFaderManager->ReleaseFaders();
+#endif
     Main::FreeMenuRootNode();
     Main::FreeMenuRootNode3D();
     SpectatorEventsRunning.RemoveAllSpectatorEvents();
