@@ -2369,6 +2369,79 @@ MATERIAL_TYPE TES::GetLandMaterialType(const NiPoint3& aCoord)
     return (MATERIAL_TYPE)uiMaterial;
 }
 
+// Not in the exe. Moves the app-time bases of every controller and controller-manager sequence of a scene graph
+// (objects, their properties and their children, walked like NiTimeController::StartAnimations) by afDelta.
+static void ShiftAnimationTimes(NiObjectNET* apObject, float afDelta)
+{
+    for (NiTimeController* pcontroller = apObject->GetControllers(); pcontroller; pcontroller = pcontroller->GetNext())
+    {
+        pcontroller->ShiftTimeBase(afDelta);
+        NiControllerManager* pmanager =
+            (NiControllerManager*)NiObject::DynamicCast(&NiControllerManager::ms_RTTI, pcontroller);
+        if (pmanager)
+        {
+            for (UInt32 i = 0; i < pmanager->GetSequenceCount(); i++)
+            {
+                NiControllerSequence* psequence = pmanager->GetSequenceAt(i);
+                if (psequence)
+                    psequence->ShiftTimeBase(afDelta);
+            }
+        }
+    }
+    if (NiAVObject::IsKindOf(&NiAVObject::ms_RTTI, apObject))
+    {
+        NiAVObject* pobject = (NiAVObject*)apObject;
+        NiTListIterator kPos = pobject->GetPropertyList().GetHeadPos();
+        while (kPos)
+        {
+            NiProperty* pproperty = pobject->GetPropertyList().GetNext(kPos);
+            if (pproperty && pproperty->GetControllers())
+                ShiftAnimationTimes(pproperty, afDelta);
+        }
+    }
+    if (apObject->IsNode())
+    {
+        NiNode* pnode = (NiNode*)apObject;
+        for (UInt32 i = 0; i < pnode->GetArrayCount(); i++)
+        {
+            NiAVObject* pchild = pnode->GetAt(i);
+            if (pchild)
+                ShiftAnimationTimes(pchild, afDelta);
+        }
+    }
+}
+
+// Not in the exe. Moves the app-time bases of everything TES::UpdateCellAnimations drives with fCellAppTime (the
+// active nodes of the current interior or of the loaded grid, and the temp node manager) by afDelta.
+static void ShiftCellAnimationTimes(TESObjectCELL* apCell, float afDelta)
+{
+    if (!apCell)
+        return;
+    for (UInt32 n = 0; n < 4; n++)
+    {
+        NiNode* pactivenode = apCell->QuadNodeChild(n, TESObjectCELL::QNC_ACTIVE);
+        if (pactivenode)
+            ShiftAnimationTimes(pactivenode, afDelta);
+    }
+}
+
+static void ShiftLoadedCellAnimationTimes(float afDelta)
+{
+    if (tes->GetInterior())
+        ShiftCellAnimationTimes(tes->GetInterior(), afDelta);
+    else if (tes->GetGridCellA())
+    {
+        GridCellArray* pgrid = tes->GetGridCellA();
+        for (UInt32 x = 0; x < pgrid->GetDimension(); x++)
+        {
+            for (UInt32 y = 0; y < pgrid->GetDimension(); y++)
+                ShiftCellAnimationTimes(pgrid->Get(x, y)->pCell, afDelta);
+        }
+    }
+    if (tes->GetTempNodeManager())
+        ShiftAnimationTimes(tes->GetTempNodeManager(), afDelta);
+}
+
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00441280 XB1.2.1 0x82162028 PC1.2 0x00441520 PC1.1 0x0043DA00 PC1.0 0x0043DA10 XB1.0 ?.
 void TES::LoadGame()
@@ -2399,11 +2472,20 @@ void TES::LoadGame()
             fCellAppTime = 64.0f;
         else if (fCellAppTime >= 16384.0f)
         {
+            const float fSavedCellAppTime = fCellAppTime;
             fCellAppTime = 64.0f + fmodf(fCellAppTime, 4096.0f);
-            if (_finite(s_fPreRevertCellAppTime) && s_fPreRevertCellAppTime > fCellAppTime &&
-                s_fPreRevertCellAppTime < 16448.0f)
+            if (_finite(s_fPreRevertCellAppTime) && s_fPreRevertCellAppTime > fCellAppTime)
             {
-                fCellAppTime += ceilf((s_fPreRevertCellAppTime - fCellAppTime) / 4096.0f) * 4096.0f;
+                if (s_fPreRevertCellAppTime < 16448.0f)
+                    fCellAppTime += ceilf((s_fPreRevertCellAppTime - fCellAppTime) / 4096.0f) * 4096.0f;
+                else
+                {
+                    // The cells that stay loaded (a same-cell load keeps their 3D, as in Retail) were animated
+                    // by the old clock. Move their time bases by the rebase offset (a multiple of 4096 s less
+                    // 64 s, so the sums are exact), so they see the same time step as with the saved clock
+                    // instead of a jump back of many hours.
+                    ShiftLoadedCellAnimationTimes(fCellAppTime - fSavedCellAppTime);
+                }
             }
         }
         s_fPreRevertCellAppTime = 0.0f;
