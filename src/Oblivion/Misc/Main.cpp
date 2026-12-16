@@ -781,6 +781,10 @@ class NiAVObject;
 #include "BSShader/SkyShader.h"
 #include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/SimInterp.h"
+#ifdef VIBLIVION
+#include "BSShader/ParticleShader.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysUpdateCtlr.h"
+#endif
 #include "TESShared/TESTerrainLODManager.h"
 #include "TESShared/MenuGameSettings.h"
 #include "Port/Platform.h"
@@ -2980,6 +2984,7 @@ void Main::OnIdle()
     {
         RenderThreadSync();
         SimInterp::Reset();
+        PSysFrameLead::Reset();
         bhkWorld::ResetClock();
         ResetPhysicsInput();
         const float fMaxLoadStep = bhkWorld::QFixedStep();
@@ -2996,6 +3001,7 @@ void Main::OnIdle()
         bhkWorld::SetInSimulationTick(true);
         static UInt32 s_uiSimFaceGenMs;
         static float s_fSimFaceGenRem;
+        PSysFrameLead::BeginTicks();
         for (UInt32 uiTick = 0; uiTick < uiSimTicks; ++uiTick)
         {
             appTimer.fDelta = fFixedStep;
@@ -3092,6 +3098,7 @@ void Main::OnIdle()
                 EndPhysicsInput();
                 RenderThreadSync();
                 SimInterp::Reset();
+                PSysFrameLead::Reset();
                 bhkWorld::ResetClock();
                 ResetPhysicsInput();
                 SimInterp::PlayerState kPostLoadState;
@@ -3107,6 +3114,7 @@ void Main::OnIdle()
             Main::PopulateSimPlayerState(kSimState);
             SimInterp::CaptureTick(kSimState);
         }
+        PSysFrameLead::EndTicks();
         bhkWorld::SetClockStep(false);
         bhkWorld::SetInSimulationTick(false);
         appTimer.fDelta = fFrameSeconds;
@@ -3257,6 +3265,17 @@ void Main::OnIdle()
     }
     FpsUnlock::ProfMark(7);  // ui: debug text, Interface idle, loading-after-wait
     RenderThreadSync();
+    {
+        // G-127: above 60 FPS (frames under 15 ms), particles and effect-shader particles drawn between fixed ticks
+        // lead by the share of a tick banked since the last, as the scene they run in (tick updates: cell animations
+        // unless in a menu; temp effects also in dialogue or a fade). At 60 FPS or below every frame runs a tick and
+        // is left as before, whatever share a past hitch left banked.
+        const float fAlpha
+            = fFrameSeconds < 0.015f && bhkWorld::fInterpAlpha > 0.01f ? bhkWorld::fInterpAlpha : 0.0f;
+        PSysFrameLead::Lead(Interface::GetMenuMode() ? 0.0f : fAlpha);
+        ParticleShader::fTimerLead = !Interface::GetMenuMode() || Interface::InDialog()
+                || pFaderManager->IsFaderVisible(FADER_TO_BLACK) ? fAlpha * bhkWorld::QFixedStep() : 0.0f;
+    }
     if (bhkWorld::bFixedStepInterp && tes && pPlayer && !pPlayer->GetLoadingFromMainMenu() && !Interface::GetMenuMode())
     {
         TESObjectCELL* pIntCell = tes->GetInterior();
