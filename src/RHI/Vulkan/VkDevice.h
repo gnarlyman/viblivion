@@ -1018,6 +1018,27 @@ public:
     VkShaderModule TrimmedOf(VkShaderModule hNoClip, uint32_t uiPsMask);
     uint32_t PsInMaskOf(VkShaderModule hPS);
     void DropTrimmed(VkShaderModule hNoClip);  // on the worker, in stream order, before hNoClip is destroyed
+    // The trimmed module if it is built (the no-clip module if nothing could be trimmed), else VK_NULL_HANDLE.
+    VkShaderModule TrimmedIfBuilt(VkShaderModule hNoClip, uint32_t uiPsMask);
+    // No-clip / trimmed variants a draw wants, built off the draw thread (G-119): the trim compile and the pipeline
+    // would otherwise stall the draw. Until the variant's pipeline is merged (MergePrewarmed) the draw uses the
+    // clip variant, as before #113. key: the variant key with vs = the no-clip module, noClip 1 or 2 (trim wanted).
+    struct VariantJob
+    {
+        PipelineKey key;
+        uint32_t psMask, gen;
+        Unknown* vsOwner;  // pinned until the job is done (null for fixed-function modules, which live on)
+        Unknown* psOwner;
+    };
+    std::mutex m_kVariantMutex;
+    std::condition_variable m_kVariantCv;
+    std::deque<VariantJob> m_kVariantQueue;
+    PipelineMap m_kVariantAsked;  // keys already queued (value unused)
+    bool m_bVariantStop = false;
+    std::thread m_kVariantWorker;
+    std::atomic<uint32_t> m_aPurgeGen{0};  // bumps under m_kPrewarmMutex when PurgeModule drops a module
+    void RequestVariant(const PipelineKey& kWant, uint32_t uiPsMask, const ShaderModule* vs, const ShaderModule* ps);
+    void VariantThread();
     std::unordered_map<uint64_t, ShaderModule*> m_kModuleByHash;
     std::recursive_mutex m_kFFMutex;
     std::thread m_kPrewarm;
