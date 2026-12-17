@@ -67,8 +67,16 @@ void BSTimer::UpdateHiRes()
     s_kLast = know;
 
     UInt32 iscaleTime = GetTickCount() - iFirstTime;
-    iLastFaceGenTime = iCurrentFaceGenTime;
-    iCurrentFaceGenTime = iscaleTime;
+    static UInt32 s_uiHiResFaceGenMs;
+    static float s_fHiResFaceGenRem;
+    static bool s_bHiResFaceGenInit;
+    if (!s_bHiResFaceGenInit)
+    {
+        s_uiHiResFaceGenMs = iscaleTime;
+        iLastFaceGenTime = iscaleTime;
+        iCurrentFaceGenTime = iscaleTime;
+        s_bHiResFaceGenInit = true;
+    }
     if (QEnabled())
     {
         if (fClamp != 0.0f)
@@ -92,6 +100,12 @@ void BSTimer::UpdateHiRes()
     }
     else
         fDelta = 0.0f;
+    s_fHiResFaceGenRem += fDelta * 1000.0f;
+    UInt32 uiFaceStep = (UInt32)s_fHiResFaceGenRem;
+    s_fHiResFaceGenRem -= (float)uiFaceStep;
+    iLastFaceGenTime = s_uiHiResFaceGenMs;
+    s_uiHiResFaceGenMs += uiFaceStep;
+    iCurrentFaceGenTime = s_uiHiResFaceGenMs;
 }
 #endif
 

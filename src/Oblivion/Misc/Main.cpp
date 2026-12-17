@@ -777,6 +777,7 @@ class NiAVObject;
 #include "Oblivion/Misc/XGamerProfile.h"
 #include "BSShader/SkyShader.h"
 #include "Oblivion/Misc/Main.h"
+#include "Oblivion/Misc/SimInterp.h"
 #include "TESShared/TESTerrainLODManager.h"
 #include "TESShared/MenuGameSettings.h"
 #include "Port/Platform.h"
@@ -2309,6 +2310,43 @@ inline NiCamera* Main::WorldRootCamera()
     return spWorldRoot->GetCamera();
 }
 
+#ifdef VIBLIVION
+void Main::PopulateSimPlayerState(SimInterp::PlayerState& arState)
+{
+    arState = {};
+    if (!tes || !pPlayer || !Main::spWorldRoot)
+        return;
+    BaseProcess* pProc = pPlayer->GetCurrentAIProcess();
+    TESObjectCELL* pIntCell = tes->GetInterior();
+    arState.worldRoot = Main::spWorldRoot;
+    arState.cameraRoot = Main::spWorldRoot->GetCameraRoot();
+    arState.worldCamera = Main::WorldRootCamera();
+    arState.firstPerson3D = pPlayer->Get3D(true);
+    arState.thirdPerson3D = pPlayer->Get3D(false);
+    arState.horse = pPlayer->GetHorse();
+    arState.activeWorld = pIntCell ? (bhkWorld*)pIntCell->GetBHKWorld()
+                                   : (bhkWorld*)TESObjectCELL::ExteriorWorld();
+    arState.isUFOMode = pPlayer->bUFOMode;
+    arState.is3rdPerson = pPlayer->Is3rdPerson();
+    const bool bPendingVanityExit = IsPhysicsManualVanityExitPending();
+    arState.pendingManualVanityExit = bPendingVanityExit;
+    arState.isVanityMode = (GetVanityMode() != 0) && !(bPendingVanityExit && arState.is3rdPerson);
+    arState.isAutoVanityMode = PlayerCharacter::QAutoVanityMode();
+    arState.isDead = pPlayer->IsDead(false);
+    arState.isInDialogue = pPlayer->IsInDialoguewithPlayer();
+    arState.controlsDisabled = pPlayer->GetControlsDisabled();
+    arState.underAIControl = pPlayer->GetUnderAIControl() != 0;
+    arState.animBlockLook = pPlayer->GetLifeState() != 0 || pPlayer->GetAnimAction() == ANIM_ACTION_STAGGER;
+    arState.fadeState = pProc && pProc->GetFadeState() != 0;
+    arState.sitSleepState = pProc ? pProc->GetSitSleepState() : 0;
+    arState.chaseSnapSeq = PlayerCharacter::QChaseSnapSeq();
+    arState.frameCount = Main::QFrameCount();
+    arState.sitHeadingDelta = pPlayer->fSitHeadingDelta;
+    arState.firstPersonFollowPct = PlayerCharacter::QFirstPersonArmFollowPercent();
+    arState.renderDeltaSeconds = appTimer.GetSeconds();
+}
+#endif
+
 #ifdef XENON
 // Exit to the dashboard: requested, and launched once the confirmation finishes. Names unknown.
 // GLOBAL PC1.2.1 - XB1.2.1 0x82AF12BB PC1.2 - PC1.1 - PC1.0 - XB1.0 ?. Name src: inferred
@@ -2382,6 +2420,10 @@ void Main::OnIdle()
     SleepManager::RunSleep();
 #endif
     Main::iFrameCounter++;
+#ifdef VIBLIVION
+    float fFrameSeconds = 0.0f;
+    static bool s_bClampNextFrameStep = false;
+#endif
 #ifdef XENON // the game clock stops while system UI is up
     if (!XNotifyListener::Instance()->XUIIsUp())
 #endif
@@ -2389,8 +2431,28 @@ void Main::OnIdle()
 #ifdef VIBLIVION
         FpsUnlock::LimitFrame();
         appTimer.UpdateHiRes();
-        bhkWorld::SetDeltaTime(appTimer.fDelta, Main::bSceneIsComplex);
-        FpsUnlock::FrameStats(appTimer.fDelta, bhkWorld::QSteps());
+        fFrameSeconds = appTimer.fDelta;
+        if (bhkWorld::ConsumeWorldReplaced())
+        {
+            SimInterp::Reset();
+            bhkWorld::ResetClock();
+            ResetPhysicsInput();
+            s_bClampNextFrameStep = true;
+        }
+        static bool s_bWasMenuMode = false;
+        const bool bNowMenuMode = Interface::GetMenuMode() != 0;
+        if (s_bClampNextFrameStep || (s_bWasMenuMode && !bNowMenuMode))
+        {
+            s_bClampNextFrameStep = false;
+            const float fMaxMenuExitStep = bhkWorld::QFixedStep();
+            if (fFrameSeconds > fMaxMenuExitStep)
+                fFrameSeconds = fMaxMenuExitStep;
+            bhkWorld::ResetTimeRemainder();
+            SimInterp::Reset();
+        }
+        s_bWasMenuMode = bNowMenuMode;
+        bhkWorld::SetDeltaTime(fFrameSeconds, Main::bSceneIsComplex);
+        FpsUnlock::FrameStats(fFrameSeconds, bhkWorld::QSteps());
         FpsUnlock::HarnessTick();
         FpsUnlock::ProfMark(0);  // frame start
 #else
@@ -2408,6 +2470,9 @@ void Main::OnIdle()
     pControls->Poll(appTimer.fDelta, false, true);
 #else
     pControls->Poll();
+#endif
+#ifdef VIBLIVION
+    CapturePhysicsInput(!Interface::GetMenuMode() && pPlayer && !pPlayer->GetLoadingFromMainMenu());
 #endif
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     pModelLoader->PumpQueue();
@@ -2535,6 +2600,169 @@ void Main::OnIdle()
 #endif
     SetDeviceThreadMode(2);
     pFaderManager->UpdateFaders(true);
+#ifdef VIBLIVION
+    if (bhkWorld::ConsumeWorldReplaced())
+    {
+        SimInterp::Reset();
+        bhkWorld::ResetClock();
+        ResetPhysicsInput();
+        const float fMaxLoadStep = bhkWorld::QFixedStep();
+        if (fFrameSeconds > fMaxLoadStep)
+            fFrameSeconds = fMaxLoadStep;
+        bhkWorld::SetDeltaTime(fFrameSeconds, Main::bSceneIsComplex);
+    }
+    const UInt32 uiSimTicks = bhkWorld::QSteps();
+    const float fFixedStep = bhkWorld::QFixedStep();
+    if (uiSimTicks > 0)
+    {
+        if (NiParallelUpdateTaskManager::ms_pkManager)
+            NiParallelUpdateTaskManager::BeginUpdate_WaitRenderSema();
+        bhkWorld::SetInSimulationTick(true);
+        static UInt32 s_uiSimFaceGenMs;
+        static float s_fSimFaceGenRem;
+        for (UInt32 uiTick = 0; uiTick < uiSimTicks; ++uiTick)
+        {
+            appTimer.fDelta = fFixedStep;
+            bhkWorld::SetClockStep(true);
+            BeginPhysicsInput(uiTick, uiSimTicks);
+
+            if (!Interface::GetMenuMode())
+            {
+                s_fSimFaceGenRem += fFixedStep * 1000.0f;
+                const UInt32 uiSimFaceStep = (UInt32)s_fSimFaceGenRem;
+                s_fSimFaceGenRem -= (float)uiSimFaceStep;
+                iLastFaceGenTime = s_uiSimFaceGenMs;
+                s_uiSimFaceGenMs += uiSimFaceStep;
+                iCurrentFaceGenTime = s_uiSimFaceGenMs;
+                if ((tes->bRunningCellTests || tes->CellTestRunning2()) && !tes->CellTestRunning2())
+                    tes->TestAllCells(0, 0);
+                appCalendar.Update(appTimer.fDelta);
+                tes->RunAnimations();
+            }
+            if (uiTick == 0)
+                FpsUnlock::AiMark(1);
+            bhkAvoidBox::bNoAvoidance = false;
+            PathHigh::bAllPointsReachable = false;
+            Actor::bAllPointsVisible = false;
+            Main::bSceneIsComplex = false;
+            Script::ClearCachedValues();
+            tes->RunScripts();
+            if (uiTick == 0)
+                FpsUnlock::AiMark(3);
+            iAiStage = 0;
+            g_processManager.ChangeProcessLevelTempList();
+            iAiStage = 50;
+            if (!Interface::GetMenuMode() || pFaderManager->IsFaderVisible(FADER_TO_BLACK))
+            {
+                Main::iNumberLOSPicks = 0;
+                iAiStage = 100;
+                g_processManager.UpdateProcessLists();
+                iAiStage = 200;
+                g_processManager.ChangeProcessLevelTempList();
+                iAiStage = 300;
+                g_processManager.UpdateFollowerTempList();
+                iAiStage = 400;
+            }
+            if (uiTick == 0)
+                FpsUnlock::AiMark(4);
+
+            if (Interface::GetMenuMode())
+                pPlayer->ForceBowHold();
+            else
+            {
+                if (pPlayer->Get3D())
+                    pPlayer->Update(appTimer.fDelta);
+                TESObjectCELL* pcurrentcell = pPlayer->GetParentCell();
+                NiPoint3 point = pPlayer->GetData()->Location;
+                if (pcurrentcell && !pcurrentcell->GetInterior() && !pcurrentcell->IsPointInCellExterior(point))
+                {
+                    TESObjectCELL* pnewcell
+                        = pDataHandler->GetCellFromWorldCoord(point.x, point.y, pcurrentcell->GetWorldSpace(), 1);
+                    if (pnewcell)
+                    {
+                        if (!pnewcell->GetLoaded() && !pnewcell->GetAttached())
+                            tes->UpdateCurrentGridCell(&point, true);
+                        pnewcell->AddReference(pPlayer);
+                        BSShaderAccumulator* pAccumulator = BSShaderManager::GetAccumulator();
+                        if (pAccumulator)
+                            pAccumulator->ClearAllBoundVolumes();
+                    }
+                }
+            }
+            if (!Interface::GetMenuMode() && !pPlayer->GetLoadingFromMainMenu())
+            {
+                tes->UpdateCurrentGridCell(&pPlayer->GetData()->Location, true);
+                TESWorldSpace* pWorld;
+                if ((tes->bRunningCellTests || tes->CellTestRunning2()) && !tes->GetInterior()
+                    && (pWorld = tes->GetWorldSpace(), pPlayer->GetWorldSpace() != pWorld))
+                {
+                    NiPoint3* pRot = &pPlayer->GetData()->Angle;
+                    NiPoint3* pPos = (NiPoint3*)&pPlayer->GetLocationOnReference();
+                    pPlayer->PositionPlayer(*pPos, *pRot,
+                        tes->GetWorldSpace()->GetCellFromWorldCoord(pPlayer->GetLocationOnReference()), 0);
+                }
+            }
+            if (!Interface::GetMenuMode() || Interface::InDialog() || pFaderManager->IsFaderVisible(FADER_TO_BLACK))
+            {
+                g_processManager.UpdateTempEffects(appTimer.fDelta);
+                float fDelta = Interface::GetMenuMode() ? 0.0f : fAnimationMult.uValue.f * appTimer.fDelta;
+                tes->UpdateCellAnimations(fDelta);
+            }
+            if (!Interface::GetMenuMode())
+                Main::pMagicProjectile->Update(appTimer.fDelta, true);
+
+            if (bhkWorld::ConsumeWorldReplaced())
+            {
+                EndPhysicsInput();
+                SimInterp::Reset();
+                bhkWorld::ResetClock();
+                ResetPhysicsInput();
+                SimInterp::PlayerState kPostLoadState;
+                Main::PopulateSimPlayerState(kPostLoadState);
+                SimInterp::CaptureTick(kPostLoadState);
+                s_bClampNextFrameStep = true;
+                break;
+            }
+
+            EndPhysicsInput();
+
+            SimInterp::PlayerState kSimState;
+            Main::PopulateSimPlayerState(kSimState);
+            SimInterp::CaptureTick(kSimState);
+        }
+        bhkWorld::SetClockStep(false);
+        bhkWorld::SetInSimulationTick(false);
+        appTimer.fDelta = fFrameSeconds;
+        if (NiParallelUpdateTaskManager::ms_pkManager && NiParallelUpdateTaskManager::ms_pkManager->IsActive())
+            NiParallelUpdateTaskManager::EndUpdate_AddSignalRenderSemaTask();
+    }
+    else
+    {
+        bhkWorld::SetClockStep(false);
+        bhkWorld::SetInSimulationTick(false);
+        appTimer.fDelta = fFrameSeconds;
+        FpsUnlock::AiMark(1);
+        FpsUnlock::AiMark(3);
+        FpsUnlock::AiMark(4);
+    }
+    if (!Interface::GetMenuMode())
+        Main::spWorldRoot->SetViewDistanceBasedOnFrameRate();
+    pAudioManager->UpdateAudio(Interface::GetMenuMode(), 0);
+    FpsUnlock::AiMark(2);
+    FpsUnlock::AiMark(5);
+    FpsUnlock::ProfMark(3);  // ai: faders, calendar, scripts, process lists
+    pCamera = Main::WorldRootCamera();
+    BSTreeManager::Update(pCamera, Interface::GetMenuMode());
+    FpsUnlock::ProfMark(4);  // trees: BSTreeManager::Update
+    FpsUnlock::ProfMark(5);  // grid: UpdateCurrentGridCell (cell attach)
+    if (bhkWorld::bFixedStepInterp && tes && pPlayer && !pPlayer->GetLoadingFromMainMenu() && !Interface::GetMenuMode())
+    {
+        TESObjectCELL* pIntCell = tes->GetInterior();
+        bhkWorld* pActiveWorld = pIntCell ? (bhkWorld*)pIntCell->GetBHKWorld()
+                                          : (bhkWorld*)TESObjectCELL::ExteriorWorld();
+        bhkWorld::SyncInterpolatedBodies(pActiveWorld);
+    }
+#else
     if (NiParallelUpdateTaskManager::ms_pkManager)
         NiParallelUpdateTaskManager::BeginUpdate_WaitRenderSema();
 
@@ -2546,22 +2774,13 @@ void Main::OnIdle()
         appCalendar.Update(appTimer.fDelta);
         tes->RunAnimations();
     }
-#ifdef VIBLIVION
-    FpsUnlock::AiMark(1);
-#endif
     pAudioManager->UpdateAudio(Interface::GetMenuMode(), 0);
-#ifdef VIBLIVION
-    FpsUnlock::AiMark(2);
-#endif
     bhkAvoidBox::bNoAvoidance = false;
     PathHigh::bAllPointsReachable = false;
     Actor::bAllPointsVisible = false;
     Main::bSceneIsComplex = false;
     Script::ClearCachedValues();
     tes->RunScripts();
-#ifdef VIBLIVION
-    FpsUnlock::AiMark(3);
-#endif
     iAiStage = 0;
     g_processManager.ChangeProcessLevelTempList();
     iAiStage = 50;
@@ -2576,9 +2795,6 @@ void Main::OnIdle()
         g_processManager.UpdateFollowerTempList();
         iAiStage = 400;
     }
-#ifdef VIBLIVION
-    FpsUnlock::AiMark(4);
-#endif
 
     if (Interface::GetMenuMode())
         pPlayer->ForceBowHold();
@@ -2602,15 +2818,8 @@ void Main::OnIdle()
             }
         }
     }
-#ifdef VIBLIVION
-    FpsUnlock::AiMark(5);
-    FpsUnlock::ProfMark(3);  // ai: faders, calendar, scripts, process lists
-#endif
     pCamera = Main::WorldRootCamera();
     BSTreeManager::Update(pCamera, Interface::GetMenuMode());
-#ifdef VIBLIVION
-    FpsUnlock::ProfMark(4);  // trees: BSTreeManager::Update
-#endif
     if (!Interface::GetMenuMode() && !pPlayer->GetLoadingFromMainMenu())
     {
         tes->UpdateCurrentGridCell(&pPlayer->GetData()->Location, true);
@@ -2623,9 +2832,6 @@ void Main::OnIdle()
             pPlayer->PositionPlayer(*pPos, *pRot, tes->GetWorldSpace()->GetCellFromWorldCoord(pPlayer->GetLocationOnReference()), 0);
         }
     }
-#ifdef VIBLIVION
-    FpsUnlock::ProfMark(5);  // grid: UpdateCurrentGridCell (cell attach)
-#endif
     if (!Interface::GetMenuMode() || Interface::InDialog() || pFaderManager->IsFaderVisible(FADER_TO_BLACK))
     {
         g_processManager.UpdateTempEffects(appTimer.fDelta);
@@ -2636,6 +2842,7 @@ void Main::OnIdle()
         Main::pMagicProjectile->Update(appTimer.fDelta, true);
     if (NiParallelUpdateTaskManager::ms_pkManager && NiParallelUpdateTaskManager::ms_pkManager->IsActive())
         NiParallelUpdateTaskManager::EndUpdate_AddSignalRenderSemaTask();
+#endif
     if (Interface::GetTopMenuID() == 0x3F4 && SleepWaitMenu::UpdateSleeping())
         RenderMenuBackground();
 #ifdef XENON // no debug text; the system notifications and the profile are serviced here
@@ -2663,6 +2870,13 @@ void Main::OnIdle()
         pFaderManager->CreateFader(FADER_TO_BLACK, fFadeToBlackFadeSeconds.uValue.f);
     }
 #ifdef VIBLIVION
+    if (bhkWorld::ConsumeWorldReplaced())
+    {
+        SimInterp::Reset();
+        bhkWorld::ResetClock();
+        ResetPhysicsInput();
+        s_bClampNextFrameStep = true;
+    }
     FpsUnlock::ProfMark(7);  // ui: debug text, Interface idle, loading-after-wait
 #endif
     Swap();
@@ -3064,11 +3278,28 @@ class ShadowSceneNode;
 // FUNCTION PC1.2.1 0x0040C830 XB1.2.1 0x821184B8 PC1.2 0x0040C800 PC1.1 0x004077A0 PC1.0 0x004078D0 XB1.0 ?.
 void Main::DrawWorld(BSRenderedTexture* apDestination)
 {
-    // Refraction and reflection of the water the camera sees.
     TESObjectCELL* pInterior = tes->GetInterior();
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 addition
     g_bRenderingWorld = true;
 #endif
+#ifdef VIBLIVION
+    bool bWaitedRenderSema = false;
+    if (!apDestination && NiParallelUpdateTaskManager::ms_pkManager)
+    {
+        if (NiParallelUpdateTaskManager::ms_pkManager->IsActive())
+            NiParallelUpdateTaskManager::EndUpdate_AddSignalRenderSemaTask();
+        NiParallelUpdateTaskManager::WaitRenderSema(3);
+        bWaitedRenderSema = true;
+    }
+    SimInterp::PlayerState kSimDrawState;
+    if (!apDestination)
+        Main::PopulateSimPlayerState(kSimDrawState);
+    else
+        kSimDrawState = {};
+    {
+        SimInterp::ScopedPresentation kInterpScope(!apDestination, kSimDrawState);
+#endif
+    // Refraction and reflection of the water the camera sees.
     if (rhi::g_pActiveDevice)
         rhi::g_pActiveDevice->BeginEvent("water");  // RHI profiler/debug-label passes
     if (!pInterior || pInterior->HasWater())
@@ -3087,7 +3318,11 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         pWaterSystem->UpdateWaterSystem(Main::WorldRootCamera(), pShadowScene);
         pShadowScene->bDisableLightUpdate = ucSaved;
     }
+#ifdef VIBLIVION
+    if (!bWaitedRenderSema && NiParallelUpdateTaskManager::ms_pkManager)
+#else
     if (NiParallelUpdateTaskManager::ms_pkManager)
+#endif
     {
         if (NiParallelUpdateTaskManager::ms_pkManager->IsActive())
             NiParallelUpdateTaskManager::EndUpdate_AddSignalRenderSemaTask();
@@ -3298,6 +3533,9 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         rhi::g_pActiveDevice->EndEvent();
     if (pTarget)
         BSShaderManager::pTextureManager->ReturnRenderedTexture(pTarget);
+#ifdef VIBLIVION
+    }
+#endif
     if (NiParallelUpdateTaskManager::ms_pkManager)
         NiParallelUpdateTaskManager::ms_pkManager->m_kRenderSema.Signal();
 
@@ -4761,6 +4999,11 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
 
         // Back to the main menu: unload the world and restore the player's starting state.
         Repro::OnWorldReplaced();
+#ifdef VIBLIVION
+        SimInterp::Reset();
+        bhkWorld::ResetClock();
+        ResetPhysicsInput();
+#endif
         appMain->GetAudioManager()->MediaClose();
         if (pPlayer->GetParentCell())
             pPlayer->GetParentCell()->RemoveReference(pPlayer);
@@ -5543,6 +5786,11 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
             continue;
 
         // Back to the main menu: unload the world and restore the player's starting state.
+#ifdef VIBLIVION
+        SimInterp::Reset();
+        bhkWorld::ResetClock();
+        ResetPhysicsInput();
+#endif
         Interface::LoadingPercent(Interface::eLoadingCellModels, 5.0f);
         appMain->GetAudioManager()->MediaClose();
         appMain->GetAudioManager()->KillAllOfType((UInt32)-1);

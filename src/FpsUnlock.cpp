@@ -120,10 +120,7 @@ void FpsUnlock::Init()
     QueryPerformanceFrequency(&s_kFreq);
 }
 
-void FpsUnlock::ApplyPhysicsSettings()
-{
-    bhkWorld::bFixedStepInterp = bhkWorld::QUpdateType() == 0 && bPhysicsInterpolation.uValue.b;
-}
+void FpsUnlock::ApplyPhysicsSettings() { bhkWorld::bFixedStepInterp = bPhysicsInterpolation.uValue.b; }
 
 UInt32 FpsUnlock::QRefreshRate(UInt32 auiWidth, UInt32 auiHeight)
 {
