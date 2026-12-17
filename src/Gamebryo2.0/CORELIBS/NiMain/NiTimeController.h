@@ -247,6 +247,15 @@ public:
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006C36B0 XB1.2.1 0x826494B0 PC1.2 0x00914EE0 PC1.1 0x006FF090 PC1.0 0x006FF2A0 XB1.0 ?.
     bool DontDoUpdate(float fTime);
+    // Not in the exe. Moves the app-time bases (start and last update time) by afDelta, so that the controller
+    // keeps its phase when the clock that drives it is moved by afDelta (TES::LoadGame rebasing fCellAppTime).
+    void ShiftTimeBase(float afDelta)
+    {
+        if (m_fStartTime != -3.402823466e+38F)
+            m_fStartTime += afDelta;
+        if (m_fLastTime != -3.402823466e+38F)
+            m_fLastTime += afDelta;
+    }
 
     // Name & args & locals src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x007158A0 XB1.2.1 0x826087C0 PC1.2 0x008E0EA0 PC1.1 0x00724D70 PC1.0 0x00724FD0 XB1.0 ?.
