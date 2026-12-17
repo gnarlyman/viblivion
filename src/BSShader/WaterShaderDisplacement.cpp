@@ -119,10 +119,6 @@ NiColorA WaterShaderDisplacement::TransMatrixRowTwo;
 
 // GLOBAL PC1.2.1 0x00B45FAC XB1.2.1 ? PC1.2 0x00BA1B2C PC1.1 0x00B6BFEC PC1.0 0x00B5290C XB1.0 ?. Name src: OR PDB
 NiPoint2 WaterShaderDisplacement::fTextureOffset;
-#ifdef VIBLIVION
-// Override for the fixed-timestep rain-ripple simulation accumulators in Render() (< 0 uses ShaderTimer delta).
-float WaterShaderDisplacement::fSimStepOverride = -1.0f;
-#endif
 
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 0x007DD6B0 XB1.2.1 0x826F8780 PC1.2 0x007EC6B0 PC1.1 0x00884650 PC1.0 0x008861C0 XB1.0 ?.
@@ -163,6 +159,11 @@ WaterShaderDisplacement::WaterShaderDisplacement()
     afTime[3] = 0.1f;
     afUpdateTimer[0] = 1.0f;
     afUpdateTimer[1] = 0.05f;
+#ifdef VIBLIVION
+    fRainDropTime = 0.0f;
+    fRainUpdateTimer = 0.05f;
+    fWadingUpdateTimer = 0.05f;
+#endif
     fBlendAmount = 0.0f;
     RainVariables.r = 0.1f;
     RainVariables.g = 0.6f;
@@ -195,6 +196,11 @@ void WaterShaderDisplacement::FreeUpTextureMemory()
     WaterShaderDisplacement::spRenderToNormalMap = 0;
     delete (NiRefObject*)pImpulseQuad;
     pImpulseQuad = 0;
+#ifdef VIBLIVION
+    fRainDropTime = 0.0f;
+    fRainUpdateTimer = 0.05f;
+    fWadingUpdateTimer = 0.05f;
+#endif
 }
 
 // Sets the sampler states 1 and 2 of a texture stage to one value.
@@ -481,14 +487,22 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
 #endif
     afTime[0] = fDelta;
 #ifdef VIBLIVION
-    const float fAdvance = WaterShaderDisplacement::fSimStepOverride >= 0.0f
-        ? WaterShaderDisplacement::fSimStepOverride
-        : fDelta;
-    // Wading passes (bIsMoving) run after rain and never consume afTime[3]; avoid carrying fractional rain time over
-    // into subsequent zero-step or offscreen frames.
-    if (!bIsMoving || WaterShaderDisplacement::fSimStepOverride < 0.0f)
-        afTime[3] += fAdvance;
-    afUpdateTimer[1] += fAdvance;
+    // Keep rain (40 Hz) and wading (30 Hz) on independent display-rate accumulators so wading passes cannot speed
+    // up rain simulation or drop fractional rain impulses at high FPS.
+    float fStepDelta = fDelta;
+    if (!(fStepDelta >= 0.0f))
+        fStepDelta = 0.0f;
+    else if (fStepDelta > 0.1f)
+        fStepDelta = 0.1f;
+    float& rfPassTimer = bIsMoving ? fWadingUpdateTimer : fRainUpdateTimer;
+    rfPassTimer += fStepDelta;
+    if (!bIsMoving)
+    {
+        fRainDropTime += fStepDelta;
+        if (fRainDropTime > 0.1f)
+            fRainDropTime = 0.1f;
+    }
+    afUpdateTimer[1] = rfPassTimer;
 #else
     afTime[3] += fDelta;
     afUpdateTimer[1] += fDelta;
@@ -572,8 +586,24 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
         uiMode = 1;
         afTexRatio0[1] = WaterShaderDisplacement::RainVariables.a;
         afTexRatio0[0] = WaterShaderDisplacement::RainVariables.a;
+#ifdef VIBLIVION
+        // Spawn raindrops only when a 40 Hz rain wave step will run this frame so impulses are immediately smoothed
+        // into concentric rings and fractional drops carry cleanly across display rates.
+        SInt32 iDrops = 0;
+        if (afUpdateTimer[1] > afUpdateTimer[0] && WaterShaderDisplacement::iNumRipplesPerSecond > 0)
+        {
+            iDrops = (SInt32)((float)WaterShaderDisplacement::iNumRipplesPerSecond * fRainDropTime);
+            if (iDrops > 0)
+            {
+                fRainDropTime -= (float)iDrops / (float)WaterShaderDisplacement::iNumRipplesPerSecond;
+                if (fRainDropTime < 0.0f)
+                    fRainDropTime = 0.0f;
+            }
+        }
+#else
         SInt32 iDrops = (SInt32)((float)WaterShaderDisplacement::iNumRipplesPerSecond * afTime[3]);
         afTime[3] = 0.0f;
+#endif
 #ifdef XENON // the rain pass first copies the source through image space shader 0xC
         BSShaderManager::RenderImageSpaceEffect((BSImageSpaceShader*)(NiD3DShader*)BSShaderManager::GetSDInfo(0xC)->spShader,
             BSShaderManager::pRenderer, *appSource, *appSource);
@@ -600,7 +630,12 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
         uiMode = 3;
     // Fixed simulation steps, ping-ponging the source slot with a work texture.
     bool bFirst = true;
+#ifdef VIBLIVION
+    UInt32 uiSteps = 0;
+    while (afUpdateTimer[1] > afUpdateTimer[0] && uiSteps < 4)
+#else
     while (afUpdateTimer[1] > afUpdateTimer[0])
+#endif
     {
         if (!bFirst && bIsMoving)
         {
@@ -617,10 +652,16 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
         else
             bFirst = false;
         afUpdateTimer[1] -= afUpdateTimer[0];
+#ifdef VIBLIVION
+        ++uiSteps;
+#endif
         BSRenderedTexture::StartOffscreen(0, (*appSource)->GetRenderTargetGroup());
         ((NiScreenElements*)apGeometry)->Draw(NiRenderer::GetRenderer());
         BSRenderedTexture::StopOffscreen();
     }
+#ifdef VIBLIVION
+    rfPassTimer = afUpdateTimer[1];
+#endif
     spTextureFC = *appSource;
     float fBlend = WaterShaderDisplacement::fBlendAmount;
     if (!bIsMoving && fBlend > 0.0f && fBlend < 1.0f)
