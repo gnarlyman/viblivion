@@ -499,6 +499,22 @@ void TESObjectREFR::MoveRefToNewSpace(TESObjectREFR* apRef, TESObjectCELL* apInt
         prefcell = apRef->GetSaveParentCell();
     if (prefcell)
         pOldWorld = prefcell->GetWorldSpace();
+#ifdef VIBLIVION
+    // The persistent list a reference is on can belong to another worldspace than its parent cell. Loading a
+    // save rebuilds each reference from the master file: a persistent actor goes back onto its own worldspace's
+    // persistent list, but keeps the parent cell of the worldspace it had walked into. Comparing worlds by the
+    // parent cell then removes it from the wrong list and adds it to its own list a second time, so the
+    // worldspace deletes it twice when the game quits. Use the world of the list it is actually on.
+    TESWorldSpace* pOldPersistWorld = pOldWorld;
+    if (apRef->GetRefPersists())
+    {
+        TESObjectCELL* pPersistCell = apRef->m_Extra.GetPersistentCell();
+        if (pPersistCell)
+            pOldPersistWorld = pPersistCell->GetWorldSpace();
+    }
+#else
+    TESWorldSpace* pOldPersistWorld = pOldWorld;
+#endif
     TESObjectCELL* pnewcell = apRef->pParentCell;
     if (apRef->IsDead(false))
     {
@@ -510,8 +526,8 @@ void TESObjectREFR::MoveRefToNewSpace(TESObjectREFR* apRef, TESObjectCELL* apInt
         if (pnewcell != apInterior)
         {
             bdetachhavok = true;
-            if (pOldWorld && apRef->GetRefPersists())
-                pOldWorld->RemovePersistentRef(apRef);
+            if (pOldPersistWorld && apRef->GetRefPersists())
+                pOldPersistWorld->RemovePersistentRef(apRef);
             apInterior->AddReference(apRef);
         }
         else
@@ -531,10 +547,10 @@ void TESObjectREFR::MoveRefToNewSpace(TESObjectREFR* apRef, TESObjectCELL* apInt
     {
         if (pnewcell && pnewcell->GetInterior())
             bdetachhavok = true;
-        if (apRef->GetRefPersists() && pOldWorld != apWorld)
+        if (apRef->GetRefPersists() && pOldPersistWorld != apWorld)
         {
-            if (pOldWorld)
-                pOldWorld->RemovePersistentRef(apRef);
+            if (pOldPersistWorld)
+                pOldPersistWorld->RemovePersistentRef(apRef);
             apWorld->AddPersistentRef(apRef);
         }
         SInt32 icellx = FastFloatToInt(apRef->GetLocationOnReference().x);
