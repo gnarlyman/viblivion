@@ -29,6 +29,7 @@
 #include "Oblivion/AI/ProcessLists.h"
 #include "Oblivion/Interface/Interface.h"
 #include "Oblivion/Interface/Tile.h"
+#include "Oblivion/Magic/MagicModelHitEffect.h"
 #include "Oblivion/Magic/MagicProjectile.h"
 #include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/SceneGraph.h"
@@ -37,6 +38,7 @@
 #include "TESShared/GridCell.h"
 #include "TESShared/TES.h"
 #include "TESShared/TESObjectCELL.h"
+#include "TESShared/TempEffects/BSTempEffectParticle.h"
 #include <float.h>
 #include <hkcollide/agent/hkCollidable.h>
 #include <hkcollide/agent/hkLinearCastCollisionInput.h>
@@ -115,6 +117,8 @@ namespace SimInterp
         {
             TESObjectREFR* ref;
             UInt32 formID;
+            const void* effectOwner;
+            float effectAge;
             NiAVObject* root;
             bool is1stPerson;
             NiPoint3 rootWorldT;
@@ -671,6 +675,87 @@ namespace SimInterp
             return false;
         }
 
+        inline bool HasCapturedTempEffect(const Snapshot& arSnap, NiAVObject* apRoot)
+        {
+            for (size_t i = 0; i < arSnap.entities.size(); ++i)
+            {
+                if (!arSnap.entities[i].ref && arSnap.entities[i].root == apRoot)
+                    return true;
+            }
+            return false;
+        }
+
+        inline bool IsDescendantOfCapturedEntity(const Snapshot& arSnap, NiAVObject* apRoot)
+        {
+            for (NiNode* pParent = apRoot ? apRoot->GetParent() : 0; pParent; pParent = pParent->GetParent())
+            {
+                for (size_t i = 0; i < arSnap.entities.size(); ++i)
+                {
+                    if (arSnap.entities[i].root == pParent)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        inline void CaptureTempEffect(Snapshot& arSnap, BSTempEffect* apEffect, NiAVObject* apRoot)
+        {
+            if (!apEffect || !apRoot || apRoot->GetAppCulled())
+                return;
+            if (HasCapturedTempEffect(arSnap, apRoot) || IsDescendantOfCapturedEntity(arSnap, apRoot))
+                return;
+
+            State& kState = GetState();
+            EntityPose kPose;
+            if (!kState.entityPool.empty())
+            {
+                kPose = std::move(kState.entityPool.back());
+                kState.entityPool.pop_back();
+            }
+            kPose.ref = 0;
+            kPose.formID = 0;
+            kPose.effectOwner = apEffect;
+            kPose.effectAge = apEffect->GetAge();
+            kPose.root = apRoot;
+            kPose.is1stPerson = false;
+            kPose.rootWorldT = apRoot->GetWorldTransform().m_Translate;
+            FlattenTree(apRoot, kPose.nodes);
+            if (!kPose.nodes.empty())
+                arSnap.entities.push_back(std::move(kPose));
+            else
+                kState.entityPool.push_back(std::move(kPose));
+        }
+
+        template <class Fn> inline void ForEachActiveTempEffect3D(Fn arFn)
+        {
+            const BSSimpleList<NiPointer<BSTempEffect> >& rMagicList = g_processManager.GetMagicEffectList();
+            if (!rMagicList.IsEmpty())
+            {
+                for (const BSSimpleList<NiPointer<BSTempEffect> >* pNode = &rMagicList; pNode; pNode = pNode->m_pkNext)
+                {
+                    BSTempEffect* pEff = pNode->m_item;
+                    if (!pEff || pEff->GetType() != MAGIC_HIT_EFFECT_MODEL)
+                        continue;
+                    NiAVObject* pObj = static_cast<MagicModelHitEffect*>(pEff)->GetObject();
+                    if (pObj && !pObj->GetAppCulled())
+                        arFn(pEff, pObj);
+                }
+            }
+            const BSSimpleList<NiPointer<BSTempEffect> >& rTempList = g_processManager.GetGlobalTempEffectList();
+            if (!rTempList.IsEmpty())
+            {
+                for (const BSSimpleList<NiPointer<BSTempEffect> >* pNode = &rTempList; pNode; pNode = pNode->m_pkNext)
+                {
+                    BSTempEffect* pEff = pNode->m_item;
+                    if (!pEff || pEff->GetType() != TEMP_EFFECT_PARTICLE)
+                        continue;
+                    NiAVObject* pObj = static_cast<BSTempEffectParticle*>(pEff)->GetParticleObject();
+                    if (pObj && !pObj->GetAppCulled())
+                        arFn(pEff, pObj);
+                }
+            }
+        }
+
         inline const EntityPose* FindEntityPose(const Snapshot& arSnap, TESObjectREFR* apRef, UInt32 uiFormID,
             NiAVObject* apRoot, bool ab1stPerson)
         {
@@ -700,6 +785,8 @@ namespace SimInterp
             }
             kPose.ref = apRef;
             kPose.formID = apRef->GetFormID();
+            kPose.effectOwner = 0;
+            kPose.effectAge = 0.0f;
             kPose.root = apRoot;
             kPose.is1stPerson = ab1stPerson;
             kPose.rootWorldT = apRoot->GetWorldTransform().m_Translate;
@@ -1094,6 +1181,11 @@ namespace SimInterp
             detail::CaptureEntity(kSnap, pRef, pRefRoot, false);
         });
 
+        // Capture active spell hit/cast model effects and temporary particle/portal NIFs.
+        detail::ForEachActiveTempEffect3D([&kSnap](BSTempEffect* pEff, NiAVObject* pEffectRoot) {
+            detail::CaptureTempEffect(kSnap, pEff, pEffectRoot);
+        });
+
         if (kState.hasCurr)
             kState.hasPrev = true;
         kState.currIdx = uiNextIdx;
@@ -1247,6 +1339,12 @@ namespace SimInterp
                         PresentEntity(pRef, pRefRoot, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f,
                             0.0f);
                     });
+
+                    detail::ForEachActiveTempEffect3D([this, fAlpha, bHavePair, &kPrevSnap, &kCurrSnap](
+                                                          BSTempEffect*, NiAVObject* pEffectRoot) {
+                        PresentEntity(0, pEffectRoot, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f,
+                            0.0f);
+                    });
                 }
             }
 
@@ -1353,7 +1451,7 @@ namespace SimInterp
             const NiMatrix3* apOverrideRootRot, float fAlpha, bool abHavePair, const detail::Snapshot& arPrevSnap,
             const detail::Snapshot& arCurrSnap, float fYawDelta, float fPitchDelta)
         {
-            const UInt32 uiFormID = apRef->GetFormID();
+            const UInt32 uiFormID = apRef ? apRef->GetFormID() : 0u;
             const detail::EntityPose* pCurrPose = abHavePair
                 ? detail::FindEntityPose(arCurrSnap, apRef, uiFormID, apRoot, ab1stPerson)
                 : 0;
@@ -1363,6 +1461,9 @@ namespace SimInterp
 
             float fUseAlpha = fAlpha;
             if (!pPrevPose || !pCurrPose)
+                fUseAlpha = 1.0f;
+            else if (!apRef && (pPrevPose->effectOwner != pCurrPose->effectOwner
+                                   || pCurrPose->effectAge < pPrevPose->effectAge))
                 fUseAlpha = 1.0f;
             else if (detail::DistSq(pPrevPose->rootWorldT, pCurrPose->rootWorldT) > detail::kSnapDistSq)
                 fUseAlpha = 1.0f;
