@@ -6988,6 +6988,16 @@ void TESSaveLoadGame::InitForms(NiTLargeArray<FormAndFlags*>* apInitArray, FormA
     if (abForceLoadModels)
         pIOManager->eLoadingQueuedPriority = IO_TASK_PRIORITY_VERY_LOW;
 #endif
+#ifdef VIBLIVION
+    // G-104: while the save's references load, the background clone thread attaches each new light to the scene
+    // (TESObjectLIGH::GenDynamic -> ShadowSceneNode::AddLight, which edits every shader property's light list) and the
+    // main thread attaches the finished models (TES::AttachModel -> ShadowSceneNode::AddObject), which edits the same
+    // lists. Both only take SSNCrit when bEnableSSNCrit is set, and only LoadInterior / LeaveInterior set it, so a save
+    // load ran both unlocked and could corrupt a light list (crash in BSShaderLightingProperty::IsAttachedToLight).
+    bool bOldSSNCrit = ShadowSceneNode::bEnableSSNCrit;
+    if (abForceLoadModels)
+        ShadowSceneNode::bEnableSSNCrit = true;
+#endif
     bool bOwnArray = true;
     if (!apInitArray)
     {
@@ -7170,6 +7180,10 @@ void TESSaveLoadGame::InitForms(NiTLargeArray<FormAndFlags*>* apInitArray, FormA
         if (TESObjectCELL::ExteriorWorld())
             ((bhkWorld*)TESObjectCELL::spExteriorWorld)->StopBatchingAdds(false);
     }
+#ifdef VIBLIVION
+    if (abForceLoadModels)
+        ShadowSceneNode::bEnableSSNCrit = bOldSSNCrit; // G-104: the clone queue is drained, back to the original flag
+#endif
     SetIniting(false);
 }
 
