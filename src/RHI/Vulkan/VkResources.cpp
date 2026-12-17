@@ -2256,6 +2256,15 @@ VkShaderModule VulkanDevice::TrimmedOrQueue(VkShaderModule hNoClip, uint32_t uiP
     return h;
 }
 
+VkShaderModule VulkanDevice::TrimmedIfBuilt(VkShaderModule hNoClip, uint32_t uiPsMask)
+{
+    std::lock_guard<std::mutex> kLock(m_kModuleMapMutex);
+    auto it = m_kTrimOf.find(std::make_pair(hNoClip, uiPsMask));
+    if (it != m_kTrimOf.end())
+        return it->second;
+    return m_kNoClipSrc.count(hNoClip) ? VK_NULL_HANDLE : hNoClip;  // no source: TrimmedOf returns the no-clip one
+}
+
 void VulkanDevice::DropTrimmed(VkShaderModule hNoClip)
 {
     std::vector<VkShaderModule> kDead;

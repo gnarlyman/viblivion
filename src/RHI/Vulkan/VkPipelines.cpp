@@ -421,6 +421,9 @@ void VulkanDevice::PurgeModule(VkShaderModule hModule)
     }
     {
         std::lock_guard<std::mutex> kPrewarmLock(m_kPrewarmMutex);
+        m_aPurgeGen++;  // variant jobs started before this drop what they built (VariantThread)
+        std::lock_guard<std::mutex> kVariantLock(m_kVariantMutex);
+        m_kVariantAsked.clear();  // handles may be reused: every variant may be asked for again
         for (auto it = m_kPrewarmed.begin(); it != m_kPrewarmed.end();)
             if (it->first.vs == hModule || it->first.ps == hModule)
             {
@@ -437,14 +440,126 @@ void VulkanDevice::PurgeModule(VkShaderModule hModule)
         it = (it->key.vs == hModule || it->key.ps == hModule) ? m_kOptimizeQueue.erase(it) : it + 1;
 }
 
+void VulkanDevice::RequestVariant(const PipelineKey& kWant, uint32_t uiPsMask, const ShaderModule* vs,
+                                  const ShaderModule* ps)
+{
+    {
+        std::lock_guard<std::mutex> kLock(m_kVariantMutex);
+        if (m_bVariantStop || !m_kVariantWorker.joinable() || m_kVariantAsked.count(kWant))
+            return;
+    }
+    // Pin both shaders so their modules outlive the job; one being released already is left to the clip variant.
+    // (Releases happen outside m_kVariantMutex: a last release purges the module, and PurgeModule takes it.)
+    Unknown* pVS = 0;
+    Unknown* pPS = 0;
+    if (vs->owner && vs->ownerTryAddRef)
+    {
+        if (!vs->ownerTryAddRef(vs->owner))
+            return;
+        pVS = vs->owner;
+    }
+    if (ps->owner && ps->ownerTryAddRef)
+    {
+        if (!ps->ownerTryAddRef(ps->owner))
+        {
+            if (pVS)
+                pVS->Release();
+            return;
+        }
+        pPS = ps->owner;
+    }
+    bool bQueued = false;
+    {
+        std::lock_guard<std::mutex> kLock(m_kVariantMutex);
+        if (m_kVariantAsked.size() > 65536)
+            m_kVariantAsked.clear();
+        if (!m_bVariantStop && m_kVariantAsked.emplace(kWant, VK_NULL_HANDLE).second)
+        {
+            VariantJob j;
+            j.key = kWant;
+            j.psMask = uiPsMask;
+            j.gen = m_aPurgeGen.load();
+            j.vsOwner = pVS;
+            j.psOwner = pPS;
+            m_kVariantQueue.push_back(j);
+            bQueued = true;
+        }
+    }
+    if (bQueued)
+        m_kVariantCv.notify_one();
+    else
+    {
+        if (pVS)
+            pVS->Release();
+        if (pPS)
+            pPS->Release();
+    }
+}
+
+void VulkanDevice::VariantThread()
+{
+    for (;;)
+    {
+        VariantJob j;
+        {
+            std::unique_lock<std::mutex> kLock(m_kVariantMutex);
+            m_kVariantCv.wait(kLock, [this] { return m_bVariantStop || !m_kVariantQueue.empty(); });
+            if (m_bVariantStop)
+                return;
+            j = m_kVariantQueue.front();
+            m_kVariantQueue.pop_front();
+        }
+        PipelineKey k = j.key;
+        if (k.noClip == 2)
+        {
+            k.vs = TrimmedOf(j.key.vs, j.psMask);  // the shaderc compile, here instead of on the draw thread
+            if (k.vs == j.key.vs)
+                k.noClip = 1;
+        }
+        VkPipeline h = k.vs ? CreatePrewarmPipeline(k) : VK_NULL_HANDLE;
+        if (h)
+        {
+            std::lock_guard<std::mutex> kLock(m_kPrewarmMutex);
+            if (m_aPurgeGen.load() == j.gen)
+            {
+                m_kPrewarmed.push_back(std::make_pair(k, h));
+                h = VK_NULL_HANDLE;
+            }
+        }
+        if (h)  // a module was purged meanwhile: the key may name a dead handle (PurgeModule forgot the asks)
+            vkDestroyPipeline(m_hDevice, h, 0);
+        if (j.vsOwner)
+            j.vsOwner->Release();
+        if (j.psOwner)
+            j.psOwner->Release();
+    }
+}
+
 void VulkanDevice::StartPipelineWorker()
 {
     if (m_bGPL)
         m_kOptimizer = std::thread([this] { OptimizerThread(); });
+    m_kVariantWorker = std::thread([this] { VariantThread(); });
 }
 
 void VulkanDevice::StopPipelineWorker()
 {
+    {
+        std::lock_guard<std::mutex> kLock(m_kVariantMutex);
+        m_bVariantStop = true;
+    }
+    m_kVariantCv.notify_all();
+    if (m_kVariantWorker.joinable())
+        m_kVariantWorker.join();
+    for (VariantJob& j : m_kVariantQueue)
+    {
+        if (j.vsOwner)
+            j.vsOwner->Release();
+        if (j.psOwner)
+            j.psOwner->Release();
+    }
+    m_kVariantQueue.clear();
+    m_kVariantAsked.clear();
     {
         std::lock_guard<std::mutex> kLock(m_kOptimizeMutex);
         m_bOptimizerStop = true;
