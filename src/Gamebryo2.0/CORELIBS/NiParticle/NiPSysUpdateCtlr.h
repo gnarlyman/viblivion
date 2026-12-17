@@ -57,4 +57,18 @@ protected:
     void CopyMembers(NiPSysUpdateCtlr* pkDest, NiCloningProcess& kCloning);
 };
 
+#ifdef VIBLIVION
+// G-127: under the fixed 60 Hz simulation tick (Main::OnIdle) particle systems moved only on frames that ran a tick.
+// The tick notes each system it updated; before each draw, main leads them by the share of a tick banked since, at the
+// rate of the last tick. Only the particles move: emission (NiPSysEmitterCtlr) stays on the tick, so spawn counts
+// are the tick's.
+namespace PSysFrameLead
+{
+    void BeginTicks();         // main, before a frame's ticks: notes this frame's ticks from now (the last list retires)
+    void EndTicks();           // main, after them
+    void Lead(float afAlpha);  // main, render thread idle: frees the retired, leads the noted (0: none)
+    void Reset();              // the world was replaced: forget the noted systems
+}
+#endif
+
 #endif
