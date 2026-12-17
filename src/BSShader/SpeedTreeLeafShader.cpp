@@ -1,5 +1,8 @@
 // File src: FNV PDB (d:/_fallout3/platforms/common/code/bsshader/speedtreeleafshader.cpp).
 #include "BSShader/BlurShader.h"
+#ifdef VIBLIVION
+#include "Gamebryo2.0/CORELIBS/NiMain/WorldSnap.h"
+#endif
 #include "BSShader/BlurShader_P20.h"
 #include "BSShader/BoltShader.h"
 #include "BSShader/ImageSpaceManager.h"
@@ -376,7 +379,11 @@ void SpeedTreeLeafShader::UpdatePipelineForInstance(NiGeometry* apGeometry, cons
         kEye.x = BSShaderLightingProperty::pShaderLightConstants[28].r;
         kEye.y = BSShaderLightingProperty::pShaderLightConstants[28].g;
         kEye.z = BSShaderLightingProperty::pShaderLightConstants[28].b;
+#ifdef VIBLIVION
+        NiPoint3 kDelta = SnapWorld(apGeometry).m_Translate - kEye;
+#else
         NiPoint3 kDelta = apGeometry->GetWorldTranslate() - kEye;
+#endif
         float fDist = kDelta.Length();
         if (fDist > fNear || fDist + aWorldBound.GetRadius() > fNear)
         {
