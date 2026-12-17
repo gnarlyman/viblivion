@@ -1,4 +1,5 @@
 // File src: inferred.
+#include "Oblivion/Misc/Main.h"
 #include "BSShader/BlurShader.h"
 #include "BSShader/BlurShader_P20.h"
 #include "BSShader/BoltShader.h"
@@ -477,27 +478,30 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
 #endif
     afTime[0] = fDelta;
 #ifdef VIBLIVION
-    // The rain pass and the wading pass both add the frame time to afUpdateTimer, so how its fixed
-    // simulation steps split between them depends on the frame rate (rain: 63 steps/s at 60 FPS, 80 at
-    // 240), and at 240 FPS the rain rings fade almost at once. The rain drop count,
-    // (int)(iNumRipplesPerSecond * afTime[3]), also drops its fraction every frame, so light rain spawns
-    // no drops at all at high frame rates.
-    // Frames shorter than 15 ms therefore feed both timers in whole 1/60 s ticks, kept per pass, so each
-    // tick runs the drops and steps of a 60 FPS frame. Longer frames keep the original timing, so 60 FPS
-    // is unchanged.
+    // Render runs more than once a frame (the rain pass and one or more wading passes), and every call adds
+    // the frame time to the shared afUpdateTimer, so how its fixed simulation steps split between the passes
+    // depends on the frame rate (rain: 63 steps/s at 60 FPS, 80 at 240), and at 240 FPS the rain rings fade
+    // almost at once. The rain drop count, (int)(iNumRipplesPerSecond * afTime[3]), also drops its fraction
+    // every frame, so light rain spawns no drops at all at high frame rates.
+    // Frames shorter than 15 ms therefore decide once per frame whether a 1/60 s tick is due. In a tick
+    // frame every call adds a whole tick, exactly what each call adds in a 60 FPS frame, and in the other
+    // frames no call adds anything. Longer frames keep the original timing, so 60 FPS is unchanged.
     float fAdvance = fDelta;
     if (fDelta > 0.0f && fDelta < 0.015f)
     {
-        static float s_afTick[2] = { 0.0f, 0.0f };  // [0] rain pass, [1] wading pass
+        static UInt32 s_uiLastFrame = 0;
+        static float s_fTickTimer = 0.0f;
+        static bool s_bTickFrame = false;
         const float fTick = 1.0f / 60.0f;
-        float& rTick = s_afTick[WaterShaderDisplacement::bIsMoving ? 1 : 0];
-        rTick += fDelta;
-        fAdvance = 0.0f;
-        if (rTick >= fTick)
+        if (s_uiLastFrame != Main::iFrameCounter)
         {
-            rTick -= fTick;
-            fAdvance = fTick;
+            s_uiLastFrame = Main::iFrameCounter;
+            s_fTickTimer += fDelta;
+            s_bTickFrame = s_fTickTimer >= fTick;
+            if (s_bTickFrame)
+                s_fTickTimer -= fTick;
         }
+        fAdvance = s_bTickFrame ? fTick : 0.0f;
     }
     afTime[3] += fAdvance;
     afUpdateTimer[1] += fAdvance;

@@ -55,6 +55,9 @@ class Main
     friend class XNotifyListener;
 #endif
     friend class TESWaterSystem;
+#ifdef VIBLIVION
+    friend class WaterShaderDisplacement;
+#endif
     friend class Actor;
     friend class Animation;
     friend class Atmosphere;
