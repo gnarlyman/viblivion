@@ -171,6 +171,10 @@ UInt32 PrecipitationShader::SetupTransformations(NiGeometry* geometry, const NiS
 // Precipitation fall parameter.
 // GLOBAL PC1.2.1 0x00B2DAEC XB1.2.1 ? PC1.2 0x00B2899C PC1.1 0x00AE7BB4 PC1.0 0x00AD25A4 XB1.0 ?. Name src: inferred
 float g_fPrecipitationTimer = 10.0f;
+#ifdef VIBLIVION
+// G-134: the timer the rain is drawn with, set for each frame at the start of Swap (Main.cpp, SkyVisualClock).
+float g_fPrecipitationTimerDraw = 10.0f;
+#endif
 
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x007EF6B0 XB1.2.1 0x82709AC8 PC1.2 0x007FE910 PC1.1 0x00893950 PC1.0 0x008936C0 XB1.0 ?.
@@ -210,7 +214,11 @@ UInt32 PrecipitationShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinI
                     spPass->SetVertexShader(PrecipitationShader::spVertexShader[0]);
                 spPass->SetPixelShader(PrecipitationShader::spPixelShader[0]);
             }
+#ifdef VIBLIVION
+            fParams.x = g_fPrecipitationTimerDraw;
+#else
             fParams.x = g_fPrecipitationTimer;
+#endif
             pProperty->GetParameters(kVelocity, kMin, kMax, fParams.z);
             m_kPasses.SetAt(m_uiPassCount, spPass);
             ++m_uiPassCount;

@@ -133,7 +133,11 @@ UInt32 SkyShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInstance* a
             }
             else if (uiType == 3)
             {
+#ifdef VIBLIVION
+                pVSParam = g_afCloudScrollDraw[pProperty->GetCloudLayer()];
+#else
                 pVSParam = g_afCloudScroll[pProperty->GetCloudLayer()];
+#endif
                 if (bUnderWater)
                 {
                     pPass->SetVertexShader(spSkyCloudsFadeVertexShader);

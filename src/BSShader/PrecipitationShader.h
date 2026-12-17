@@ -77,5 +77,8 @@ public:
 };
 
 extern float g_fPrecipitationTimer;
+#ifdef VIBLIVION
+extern float g_fPrecipitationTimerDraw;  // G-134: the frame's draw value (Main.cpp, SkyVisualClock)
+#endif
 
 #endif

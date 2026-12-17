@@ -57,5 +57,8 @@ inline void Clouds::ZeroGeo()
 }
 
 extern float g_afCloudScroll[2];
+#ifdef VIBLIVION
+extern float g_afCloudScrollDraw[2];  // G-134: the frame's draw values (Main.cpp, SkyVisualClock)
+#endif
 
 #endif

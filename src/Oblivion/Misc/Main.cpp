@@ -785,6 +785,10 @@ class NiAVObject;
 #include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/SimInterp.h"
 #ifdef VIBLIVION
+#include "BSShader/PrecipitationShader.h"
+#include "TESShared/Sky/Clouds.h"
+#endif
+#ifdef VIBLIVION
 #include "BSShader/ParticleShader.h"
 #include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysUpdateCtlr.h"
 #endif
@@ -2725,6 +2729,72 @@ void Main::PopulateSimPlayerState(SimInterp::PlayerState& arState)
     arState.firstPersonFollowPct = PlayerCharacter::QFirstPersonArmFollowPercent();
     arState.renderDeltaSeconds = appTimer.GetSeconds();
 }
+
+namespace
+{
+// G-134: the rain fall timer and the cloud scroll advance only in Sky::Update, which runs inside the fixed 60 Hz
+// simulation tick (TES::UpdateCellAnimations). Above 60 FPS the frames between ticks drew them unchanged, so rain
+// and clouds moved at 60 Hz. The draw reads copies (g_fPrecipitationTimerDraw, g_afCloudScrollDraw) that lead the
+// simulation values by the clock time banked since the last tick, at the rate of the last tick. The copies are set
+// at the start of Swap, while main waits for the render thread's release (or is the one drawing), so the render
+// thread never reads values main's next tick is changing, and the simulation never reads the led values. A frame
+// drawn right on a tick (alpha 0, every frame at 60 FPS) draws the simulation values.
+struct SkyVisualClock
+{
+    float fPrecipPerTick;
+    float afCloudPerTick[2];
+    float fFramePrecip;
+    float afFrameCloud[2];
+};
+SkyVisualClock g_kSkyVisualClock;
+
+// Before the frame's simulation ticks: note where the sky clocks start.
+void SkyVisualClock_BeginTicks()
+{
+    g_kSkyVisualClock.fFramePrecip = g_fPrecipitationTimer;
+    g_kSkyVisualClock.afFrameCloud[0] = g_afCloudScroll[0];
+    g_kSkyVisualClock.afFrameCloud[1] = g_afCloudScroll[1];
+}
+
+// After the frame's simulation ticks: keep the average step of one tick (zero if no tick ran or the world was
+// replaced).
+void SkyVisualClock_EndTicks(UInt32 auiTicksRun)
+{
+    SkyVisualClock& k = g_kSkyVisualClock;
+    if (!auiTicksRun)
+    {
+        k.fPrecipPerTick = 0.0f;
+        k.afCloudPerTick[0] = 0.0f;
+        k.afCloudPerTick[1] = 0.0f;
+        return;
+    }
+    const float fInv = 1.0f / (float)auiTicksRun;
+    k.fPrecipPerTick = (g_fPrecipitationTimer - k.fFramePrecip) * fInv;
+    k.afCloudPerTick[0] = (g_afCloudScroll[0] - k.afFrameCloud[0]) * fInv;
+    k.afCloudPerTick[1] = (g_afCloudScroll[1] - k.afFrameCloud[1]) * fInv;
+}
+
+void SkyVisualClock_Reset()
+{
+    g_kSkyVisualClock.fPrecipPerTick = 0.0f;
+    g_kSkyVisualClock.afCloudPerTick[0] = 0.0f;
+    g_kSkyVisualClock.afCloudPerTick[1] = 0.0f;
+}
+
+// Sets the values this frame's sky and rain are drawn with: main is waiting for the render thread, or is drawing.
+void SkyVisualClock_Publish()
+{
+    float fAlpha = bhkWorld::fInterpAlpha;
+    if (!(fAlpha > 0.0f))
+        fAlpha = 0.0f;
+    else if (fAlpha > 1.0f)
+        fAlpha = 1.0f;
+    const SkyVisualClock& k = g_kSkyVisualClock;
+    g_fPrecipitationTimerDraw = g_fPrecipitationTimer + k.fPrecipPerTick * fAlpha;
+    g_afCloudScrollDraw[0] = g_afCloudScroll[0] + k.afCloudPerTick[0] * fAlpha;
+    g_afCloudScrollDraw[1] = g_afCloudScroll[1] + k.afCloudPerTick[1] * fAlpha;
+}
+}  // namespace
 #endif
 
 #ifdef XENON
@@ -2994,6 +3064,7 @@ void Main::OnIdle()
         RenderThreadSync();
         SimInterp::Reset();
         PSysFrameLead::Reset();
+        SkyVisualClock_Reset();
         bhkWorld::ResetClock();
         ResetPhysicsInput();
         const float fMaxLoadStep = bhkWorld::QFixedStep();
@@ -3011,6 +3082,8 @@ void Main::OnIdle()
         static UInt32 s_uiSimFaceGenMs;
         static float s_fSimFaceGenRem;
         PSysFrameLead::BeginTicks();
+        SkyVisualClock_BeginTicks();
+        UInt32 uiSkyTicksRun = 0;
         for (UInt32 uiTick = 0; uiTick < uiSimTicks; ++uiTick)
         {
             appTimer.fDelta = fFixedStep;
@@ -3122,7 +3195,9 @@ void Main::OnIdle()
             SimInterp::PlayerState kSimState;
             Main::PopulateSimPlayerState(kSimState);
             SimInterp::CaptureTick(kSimState);
+            ++uiSkyTicksRun;
         }
+        SkyVisualClock_EndTicks(uiSkyTicksRun);
         PSysFrameLead::EndTicks();
         bhkWorld::SetClockStep(false);
         bhkWorld::SetInSimulationTick(false);
@@ -3715,6 +3790,7 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
     {
         WorldSnap::Clear();  // else this draw reuses the render thread's frozen snapshot of last frame's transforms
         SpeedTreeShader::PublishWindMatrices();
+        SkyVisualClock_Publish();
     }
 #endif
     TESObjectCELL* pInterior = tes->GetInterior();
@@ -4106,6 +4182,7 @@ void Main::Swap()
     WorldSnap::bOn = FpsUnlock::bOptRenderThread;
     WorldSnap::Clear();
     SpeedTreeShader::PublishWindMatrices();  // main waits or is drawing: the frame's trees get one wind
+    SkyVisualClock_Publish();  // the same for the rain and cloud clocks (G-134)
 #endif
     SetDeviceThreadMode(3);
     ResetAccumulatorStats();
