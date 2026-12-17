@@ -4335,6 +4335,9 @@ void Main::Swap()
 // FUNCTION PC1.2.1 0x00411B70 XB1.2.1 - PC1.2 0x00411B40 PC1.1 0x00411480 PC1.0 0x004115E0 XB1.0 -.
 NiPixelData* TakeSaveGameScreenShot(UInt32* apHeight, UInt32* apWidth)
 {
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);  // reads the back buffer the render thread may still be drawing
+#endif
     NiD3DRenderer* pRenderer = Renderer::GetNIRenderer();
     rhi::Device* pDevice = pRenderer->GetD3DDevice();
     NiPixelFormat kFormat(*pRenderer->GetDefaultBackBuffer()->GetPixelFormat());
@@ -5592,6 +5595,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
             Sleep(50);
         else if (((NiD3DRenderer*)NiRenderer::GetRenderer())->GetD3DDevice()->TestCooperativeLevel() < 0)
         {
+#ifdef VIBLIVION
+            RenderThreadSync();  // the device reset below must not run under a frame in flight
+#endif
             NiD3DRenderer* pRenderer = ((NiD3DRenderer*)NiRenderer::GetRenderer());
             if (pRenderer->GetOffScreenFrameState() == NiRenderer::FRAMESTATE_OUTSIDE_FRAME && pRenderer->GetFrameState() == NiRenderer::FRAMESTATE_OUTSIDE_FRAME && pRenderer->Do_BeginFrame())
                 pRenderer->m_eOffScreenFrameState = NiRenderer::FRAMESTATE_INSIDE_FRAME;
