@@ -119,6 +119,10 @@ NiColorA WaterShaderDisplacement::TransMatrixRowTwo;
 
 // GLOBAL PC1.2.1 0x00B45FAC XB1.2.1 ? PC1.2 0x00BA1B2C PC1.1 0x00B6BFEC PC1.0 0x00B5290C XB1.0 ?. Name src: OR PDB
 NiPoint2 WaterShaderDisplacement::fTextureOffset;
+#ifdef VIBLIVION
+// Override for the fixed-timestep rain-ripple simulation accumulators in Render() (< 0 uses ShaderTimer delta).
+float WaterShaderDisplacement::fSimStepOverride = -1.0f;
+#endif
 
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 0x007DD6B0 XB1.2.1 0x826F8780 PC1.2 0x007EC6B0 PC1.1 0x00884650 PC1.0 0x008861C0 XB1.0 ?.
@@ -476,8 +480,19 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
     float fDelta = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0f;
 #endif
     afTime[0] = fDelta;
+#ifdef VIBLIVION
+    const float fAdvance = WaterShaderDisplacement::fSimStepOverride >= 0.0f
+        ? WaterShaderDisplacement::fSimStepOverride
+        : fDelta;
+    // Wading passes (bIsMoving) run after rain and never consume afTime[3]; avoid carrying fractional rain time over
+    // into subsequent zero-step or offscreen frames.
+    if (!bIsMoving || WaterShaderDisplacement::fSimStepOverride < 0.0f)
+        afTime[3] += fAdvance;
+    afUpdateTimer[1] += fAdvance;
+#else
     afTime[3] += fDelta;
     afUpdateTimer[1] += fDelta;
+#endif
     if (bIsMoving)
     {
         WaterShaderDisplacement::pSource = *appSource;

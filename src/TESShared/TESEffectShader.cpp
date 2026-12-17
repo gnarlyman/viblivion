@@ -706,6 +706,10 @@ void TESEffectShader::AnimateTextureEffect(BSShaderPPLightingProperty::TextureEf
     pData->CurrentRimColor.a = EFFECT_CLAMP(pData->CurrentRimColor.a);
     pData->fTextureUOffset += afTimeDelta * Data.fFillTextureUAnimSpeed;
     pData->fTextureVOffset += afTimeDelta * Data.fFillTextureVAnimSpeed;
+#ifdef VIBLIVION
+    pData->fTextureUSpeed = Data.fFillTextureUAnimSpeed;
+    pData->fTextureVSpeed = Data.fFillTextureVAnimSpeed;
+#endif
 }
 
 // Whether a shade property is a lighting shader property.

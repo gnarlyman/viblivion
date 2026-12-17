@@ -1015,8 +1015,13 @@ void Lighting30Shader::UpdateTexEffectConstants(NiGeometry* apGeometry, BSShader
     {
         *(NiColorA*)&g_afL30FillColor[0] = pData->CurrentFillColor;
         *(NiColorA*)&g_afL30RimColor[0] = pData->CurrentRimColor;
+#ifdef VIBLIVION
+        g_fL30UOffset = pData->fTextureUOffset + pData->fTextureUSpeed * ParticleShader::fTimerLead;
+        g_fL30VOffset = pData->fTextureVOffset + pData->fTextureVSpeed * ParticleShader::fTimerLead;
+#else
         g_fL30UOffset = pData->fTextureUOffset;
         g_fL30VOffset = pData->fTextureVOffset;
+#endif
         g_afL30Vars[0] = pData->fEdgeExponent;
         g_afL30Vars[1] = 1.0f;
     }

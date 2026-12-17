@@ -49,6 +49,9 @@ public:
     static bool bIsMoving;
     // GLOBAL PC1.2.1 0x00B45F98 XB1.2.1 ? PC1.2 0x00BA1B18 PC1.1 0x00B6BFD4 PC1.0 0x00B528F4 XB1.0 ?. Name src: OR PDB
     static NiPoint2 fLastDisplaceOffset;
+#ifdef VIBLIVION
+    static float fSimStepOverride;
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 F0x00977C50 XB1.2.1 ? PC1.2 F0x004B20C0 PC1.1 F0x004A0610 PC1.0 F0x00775F20 XB1.0 ?.
     virtual bool IsActive() const;

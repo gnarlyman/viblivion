@@ -14,6 +14,21 @@
 #include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysUpdateCtlr.h"
 #include <new>
 #include "SDK/BSMemory/MemoryHeap.h"
+#ifdef VIBLIVION
+#include "Gamebryo2.0/CORELIBS/NiMain/NiMatrix3.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiNode.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiMeshPSysData.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysColorModifier.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysData.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysGrowFadeModifier.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysMeshUpdateModifier.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysPositionModifier.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysRotationModifier.h"
+#include <math.h>
+#include <string.h>
+#include <thread>
+#include <vector>
+#endif
 
 // INIT PC1.2.1 0x00A0C310 XB1.2.1 ? PC1.2 0x00A08330 PC1.1 0x009E4F20 PC1.0 0x009D38F0 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B40DFC XB1.2.1 0x82A86298 PC1.2 0x00BA5780 PC1.1 0x00B65AB4 PC1.0 0x00B4BE34 XB1.0 ?. Name src: Gamebryo 1.2.2.6
@@ -27,6 +42,354 @@ NiPSysUpdateCtlr::NiPSysUpdateCtlr()
 
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
 NiPSysUpdateCtlr::~NiPSysUpdateCtlr() {}
+
+#ifdef VIBLIVION
+namespace
+{
+struct PSysLeadEntry
+{
+    NiParticleSystem* pSystem;  // a reference held until the list retires
+    float fTickTime;            // the system time the tick updated it to
+    float fStep;                // clamped simulation step from that tick
+};
+
+struct PSysSavedBuffers
+{
+    NiParticleSystem* pSystem;
+    bool bRestoreMeshes;
+    UInt16 usCount;
+    UInt16 usDirtyMask;
+    std::vector<NiPoint3> vertices;
+    std::vector<float> ages;
+    std::vector<float> rotAngles;
+    std::vector<float> sizes;
+    std::vector<NiColorA> colors;
+};
+
+std::thread::id g_kPSysNoteThread;
+bool g_bPSysNoting = false;
+bool g_bPSysLeadActive = false;
+float g_fPSysMaxBaseTickStep = 1.0f / 60.0f;
+std::vector<PSysLeadEntry> g_kPSysNoted;
+std::vector<NiParticleSystem*> g_kPSysRetired;  // released when worker tasks are idle
+std::vector<PSysSavedBuffers> g_kPSysSaved;
+
+void PSysFrameLead_Note(NiParticleSystem* apSystem, float afTime, float afStep, float afFrequency)
+{
+    if (!g_bPSysNoting || !apSystem || !(afStep > 0.0f) || std::this_thread::get_id() != g_kPSysNoteThread)
+        return;
+
+    const float fFreq = afFrequency != 0.0f ? fabsf(afFrequency) : 1.0f;
+    float fMaxStep = fFreq * g_fPSysMaxBaseTickStep;
+    if (fMaxStep > 0.1f)
+        fMaxStep = 0.1f;
+    float fClampedStep = afStep;
+    if (fMaxStep > 0.0f && fClampedStep > fMaxStep)
+        fClampedStep = fMaxStep;
+
+    for (PSysLeadEntry& rExisting : g_kPSysNoted)
+    {
+        if (rExisting.pSystem == apSystem)
+        {
+            rExisting.fTickTime = afTime;
+            rExisting.fStep = fClampedStep;
+            return;
+        }
+    }
+
+    apSystem->IncRefCount();
+    g_kPSysNoted.push_back({apSystem, afTime, fClampedStep});
+}
+
+bool PSysCanUpdateMeshes(NiPSysData* apData, UInt16 ausCount)
+{
+    if (!NiObject::IsKindOf(&NiMeshPSysData::ms_RTTI, apData))
+        return false;
+    if (!apData->GetSizes() || !apData->GetRadii())
+        return false;
+    NiMeshPSysData* pkMeshData = (NiMeshPSysData*)apData;
+    NiNode* pkContainer = pkMeshData->GetContainerNode();
+    if (!pkContainer || pkContainer->GetArrayCount() < ausCount)
+        return false;
+    for (UInt16 us = 0; us < ausCount; ++us)
+    {
+        if (!pkContainer->GetAt(us))
+            return false;
+    }
+    return true;
+}
+
+void PSysApplyMeshTransforms(NiPSysData* apData, UInt16 ausCount)
+{
+    NiMeshPSysData* pkMeshData = (NiMeshPSysData*)apData;
+    NiNode* pkContainer = pkMeshData->GetContainerNode();
+    NiPoint3* pkVerts = apData->GetVertices();
+    float* pfRotationAngles = apData->GetRotationAngles();
+    NiPoint3* pkRotationAxes = apData->GetRotationAxes();
+    float* pfSizes = apData->GetSizes();
+    float* pfRadii = apData->GetRadii();
+    for (UInt16 us = 0; us < ausCount; ++us)
+    {
+        NiAVObject* pkParticleMesh = pkContainer->GetAt(us);
+        pkParticleMesh->SetTranslate(pkVerts[us]);
+        if (pfRotationAngles && pkRotationAxes)
+        {
+            NiMatrix3 kRotate;
+            kRotate.MakeRotation(
+                pfRotationAngles[us], pkRotationAxes[us].x, pkRotationAxes[us].y, pkRotationAxes[us].z);
+            pkParticleMesh->SetRotate(kRotate);
+        }
+        pkParticleMesh->SetScale(pfSizes[us] * pfRadii[us]);
+        pkParticleMesh->UpdateDownwardPass(0.0f, false);
+    }
+}
+}  // namespace
+
+void PSysFrameLead::BeginTicks(float afMaxBaseTickStep)
+{
+    Reset();
+    g_fPSysMaxBaseTickStep = afMaxBaseTickStep > 0.0f ? afMaxBaseTickStep : (1.0f / 60.0f);
+    g_kPSysNoteThread = std::this_thread::get_id();
+    g_bPSysNoting = true;
+}
+
+void PSysFrameLead::EndTicks() { g_bPSysNoting = false; }
+
+void PSysFrameLead::Retire()
+{
+    if (g_kPSysRetired.empty())
+        return;
+    for (NiParticleSystem* pSystem : g_kPSysRetired)
+        pSystem->DecRefCount();
+    g_kPSysRetired.clear();
+}
+
+void PSysFrameLead::Reset()
+{
+    for (const PSysLeadEntry& rEntry : g_kPSysNoted)
+        g_kPSysRetired.push_back(rEntry.pSystem);
+    g_kPSysNoted.clear();
+}
+
+PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bActive(false)
+{
+    if (abAllowRetire)
+        Retire();
+    if (g_bPSysLeadActive || !(afAlpha > 0.01f))
+        return;
+    if (afAlpha > 1.0f)
+        afAlpha = 1.0f;
+
+    g_bPSysLeadActive = true;
+    m_bActive = true;
+
+    for (const PSysLeadEntry& rEntry : g_kPSysNoted)
+    {
+        NiParticleSystem* pSystem = rEntry.pSystem;
+        if (!pSystem || pSystem->GetRefCount() <= 1 || pSystem->GetLastUpdateTime() != rEntry.fTickTime)
+            continue;
+
+        NiPSysData* pkData = NiSmartPointerCast(NiPSysData, pSystem->GetModelData());
+        if (!pkData)
+            continue;
+        const UInt16 usNum = pkData->GetNumParticles();
+        NiPoint3* pkVerts = pkData->GetVertices();
+        NiParticleInfo* pkInfo = pkData->GetParticleInfo();
+        if (usNum == 0 || !pkVerts || !pkInfo)
+            continue;
+
+        bool bNeedPositions = false;
+        bool bNeedAges = false;
+        bool bNeedRotAngles = false;
+        bool bNeedSizes = false;
+        bool bNeedColors = false;
+        bool bCanMeshUpdate = false;
+        NiPSysMeshUpdateModifier* pMeshMod = 0;
+
+        const unsigned int uiModCount = pSystem->GetModifierCount();
+        for (unsigned int ui = 0; ui < uiModCount; ++ui)
+        {
+            NiPSysModifier* pkMod = pSystem->GetModifierAt(ui);
+            if (!pkMod || !pkMod->GetActive())
+                continue;
+            if (NiObject::IsKindOf(&NiPSysPositionModifier::ms_RTTI, pkMod))
+            {
+                bNeedPositions = true;
+            }
+            else if (NiObject::IsKindOf(&NiPSysRotationModifier::ms_RTTI, pkMod))
+            {
+                if (pkData->GetRotationAngles() && pkData->GetRotationSpeeds())
+                    bNeedRotAngles = true;
+            }
+            else if (NiObject::IsKindOf(&NiPSysGrowFadeModifier::ms_RTTI, pkMod))
+            {
+                bNeedAges = true;
+                if (pkData->GetSizes())
+                    bNeedSizes = true;
+            }
+            else if (NiObject::IsKindOf(&NiPSysColorModifier::ms_RTTI, pkMod))
+            {
+                NiPSysColorModifier* pkColorMod = (NiPSysColorModifier*)pkMod;
+                if (pkColorMod->GetColorData() && pkData->GetColors())
+                {
+                    bNeedAges = true;
+                    bNeedColors = true;
+                }
+            }
+            else if (NiObject::IsKindOf(&NiPSysMeshUpdateModifier::ms_RTTI, pkMod))
+            {
+                if (PSysCanUpdateMeshes(pkData, usNum))
+                {
+                    bCanMeshUpdate = true;
+                    pMeshMod = (NiPSysMeshUpdateModifier*)pkMod;
+                }
+            }
+        }
+
+        if (!bNeedPositions && !bNeedRotAngles && !bNeedSizes && !bNeedColors && !bCanMeshUpdate)
+            continue;
+
+        g_kPSysSaved.push_back({});
+        PSysSavedBuffers& kSaved = g_kPSysSaved.back();
+        pSystem->IncRefCount();
+        kSaved.pSystem = pSystem;
+        kSaved.bRestoreMeshes = false;
+        kSaved.usCount = usNum;
+        kSaved.usDirtyMask = (bNeedPositions || bNeedRotAngles || bNeedSizes) ? NiGeometryData::VERTEX_MASK : 0;
+
+        if (bNeedPositions)
+        {
+            kSaved.vertices.resize(usNum);
+            memcpy(kSaved.vertices.data(), pkVerts, sizeof(NiPoint3) * usNum);
+        }
+
+        if (bNeedAges)
+        {
+            kSaved.ages.resize(usNum);
+            for (UInt16 us = 0; us < usNum; ++us)
+                kSaved.ages[us] = pkInfo[us].m_fAge;
+        }
+        float* pfRotAngles = bNeedRotAngles ? pkData->GetRotationAngles() : 0;
+        const float* pfRotSpeeds = bNeedRotAngles ? pkData->GetRotationSpeeds() : 0;
+        if (bNeedRotAngles)
+        {
+            kSaved.rotAngles.resize(usNum);
+            memcpy(kSaved.rotAngles.data(), pfRotAngles, sizeof(float) * usNum);
+        }
+        if (bNeedSizes)
+        {
+            kSaved.sizes.resize(usNum);
+            memcpy(kSaved.sizes.data(), pkData->GetSizes(), sizeof(float) * usNum);
+        }
+        if (bNeedColors)
+        {
+            kSaved.colors.resize(usNum);
+            memcpy(kSaved.colors.data(), pkData->GetColors(), sizeof(NiColorA) * usNum);
+            kSaved.usDirtyMask |= NiGeometryData::COLOR_MASK;
+        }
+
+        const float fLead = rEntry.fStep * afAlpha;
+        const float fLeadTime = rEntry.fTickTime + fLead;
+        if (bNeedPositions || bNeedAges)
+        {
+            for (UInt16 us = 0; us < usNum; ++us)
+            {
+                if (bNeedPositions)
+                    pkVerts[us] += pkInfo[us].m_kVelocity * fLead;
+                if (bNeedAges)
+                {
+                    float fNewAge = pkInfo[us].m_fAge + fLead;
+                    if (pkInfo[us].m_fLifeSpan > 0.0f && fNewAge > pkInfo[us].m_fLifeSpan)
+                        fNewAge = pkInfo[us].m_fLifeSpan;
+                    pkInfo[us].m_fAge = fNewAge;
+                }
+            }
+        }
+
+        for (unsigned int ui = 0; ui < uiModCount; ++ui)
+        {
+            NiPSysModifier* pkMod = pSystem->GetModifierAt(ui);
+            if (!pkMod || !pkMod->GetActive())
+                continue;
+            if (bNeedRotAngles && NiObject::IsKindOf(&NiPSysRotationModifier::ms_RTTI, pkMod))
+            {
+                static const float fTenPi = 10.0f * NI_PI;
+                for (UInt16 us = 0; us < usNum; ++us)
+                {
+                    float fAngle = pfRotAngles[us] + fLead * pfRotSpeeds[us];
+                    if (fAngle > fTenPi)
+                        fAngle = 0.0f;
+                    else
+                    {
+                        while (fAngle > NI_TWO_PI)
+                            fAngle -= NI_TWO_PI;
+                    }
+                    pfRotAngles[us] = fAngle;
+                }
+            }
+            else if (bNeedSizes && NiObject::IsKindOf(&NiPSysGrowFadeModifier::ms_RTTI, pkMod))
+            {
+                pkMod->Update(fLeadTime, pkData);
+            }
+            else if (bNeedColors && NiObject::IsKindOf(&NiPSysColorModifier::ms_RTTI, pkMod))
+            {
+                pkMod->Update(fLeadTime, pkData);
+            }
+            else if (bCanMeshUpdate && pkMod == pMeshMod)
+            {
+                PSysApplyMeshTransforms(pkData, usNum);
+                kSaved.bRestoreMeshes = true;
+            }
+        }
+
+        if (kSaved.usDirtyMask)
+            pkData->MarkAsChanged(kSaved.usDirtyMask);
+    }
+}
+
+PSysFrameLead::ScopedLead::~ScopedLead()
+{
+    if (!m_bActive)
+        return;
+
+    for (size_t uIdx = g_kPSysSaved.size(); uIdx > 0; --uIdx)
+    {
+        const PSysSavedBuffers& kSaved = g_kPSysSaved[uIdx - 1];
+        NiParticleSystem* pSystem = kSaved.pSystem;
+        if (!pSystem)
+            continue;
+
+        NiPSysData* pkData = NiSmartPointerCast(NiPSysData, pSystem->GetModelData());
+        if (pkData && pkData->GetNumParticles() >= kSaved.usCount)
+        {
+            const UInt16 usNum = kSaved.usCount;
+            if (!kSaved.vertices.empty() && pkData->GetVertices())
+                memcpy(pkData->GetVertices(), kSaved.vertices.data(), sizeof(NiPoint3) * usNum);
+            if (!kSaved.ages.empty() && pkData->GetParticleInfo())
+            {
+                NiParticleInfo* pkInfo = pkData->GetParticleInfo();
+                for (UInt16 us = 0; us < usNum; ++us)
+                    pkInfo[us].m_fAge = kSaved.ages[us];
+            }
+            if (!kSaved.rotAngles.empty() && pkData->GetRotationAngles())
+                memcpy(pkData->GetRotationAngles(), kSaved.rotAngles.data(), sizeof(float) * usNum);
+            if (!kSaved.sizes.empty() && pkData->GetSizes())
+                memcpy(pkData->GetSizes(), kSaved.sizes.data(), sizeof(float) * usNum);
+            if (!kSaved.colors.empty() && pkData->GetColors())
+                memcpy(pkData->GetColors(), kSaved.colors.data(), sizeof(NiColorA) * usNum);
+            if (kSaved.bRestoreMeshes && PSysCanUpdateMeshes(pkData, usNum))
+                PSysApplyMeshTransforms(pkData, usNum);
+            if (kSaved.usDirtyMask)
+                pkData->MarkAsChanged(kSaved.usDirtyMask);
+        }
+        pSystem->DecRefCount();
+    }
+
+    g_kPSysSaved.clear();
+    g_bPSysLeadActive = false;
+    m_bActive = false;
+}
+#endif
 
 // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00753BE0 XB1.2.1 0x8264F360 PC1.2 0x00919180 PC1.1 0x007A7770 PC1.0 0x007A7890 XB1.0 ?.
@@ -59,6 +422,9 @@ void NiPSysUpdateCtlr::Update(float fTime)
         m_fLastTime = fTime;
     }
 
+#ifdef VIBLIVION
+    const float fPrevScaledTime = m_fScaledTime;
+#endif
     bool bDontDoUpdate = DontDoUpdate(fTime);
     m_fLoKeyTime = m_fHiKeyTime = 0.0f;
 
@@ -68,6 +434,9 @@ void NiPSysUpdateCtlr::Update(float fTime)
     }
 
     ((NiParticleSystem*) pparticleSystem)->UpdateSystem(m_fScaledTime);
+#ifdef VIBLIVION
+    PSysFrameLead_Note((NiParticleSystem*)pparticleSystem, m_fScaledTime, m_fScaledTime - fPrevScaledTime, m_fFrequency);
+#endif
 }
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).

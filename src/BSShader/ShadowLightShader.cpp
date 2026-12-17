@@ -2244,8 +2244,13 @@ void ShadowLightShader::UpdateTexEffectConstants(NiGeometry* apGeometry, BSShade
     {
         ShadowLightShader::FillColor = pData->CurrentFillColor;
         ShadowLightShader::RimColor = pData->CurrentRimColor;
+#ifdef VIBLIVION
+        g_SL_00B44ED0 = pData->fTextureUOffset + pData->fTextureUSpeed * ParticleShader::fTimerLead;
+        g_SL_00B44ED4 = pData->fTextureVOffset + pData->fTextureVSpeed * ParticleShader::fTimerLead;
+#else
         g_SL_00B44ED0 = pData->fTextureUOffset;
         g_SL_00B44ED4 = pData->fTextureVOffset;
+#endif
         ShadowLightShader::fVars.r = pData->fEdgeExponent;
         ShadowLightShader::fVars.g = 1.0f;
     }
