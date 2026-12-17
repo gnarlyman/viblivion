@@ -915,6 +915,8 @@ static NiAVObject* g_pRtFirstPersonRoot;
 static SimInterp::ScopedPresentation* g_pRtInterpScope;
 // True while the render thread is drawing with ScopedVisualClock / PSysFrameLead::ScopedLead active.
 static std::atomic<bool> g_bRtVisualLeadActive{false};
+// Snapshot of this frame's display delta for ShaderTimer(abFrame=true) on the render thread after RenderThreadRelease().
+static float g_fRtFrameDelta = 0.0f;
 // The screenshot keys, read on main before the render thread's Swap: main polls the controls while it runs.
 static bool g_bRtShotPressed;
 static SInt32 g_iRtShotHeld;
@@ -1273,6 +1275,10 @@ float ShaderTimer(bool abFrame)
 {
     if (abFrame)
     {
+#ifdef VIBLIVION
+        if (g_kRtThreadId == std::this_thread::get_id())
+            return g_fRtFrameDelta;
+#endif
         if (!Interface::GetMenuMode())
             return appTimer.GetSeconds();
         return 0.0f;
@@ -1294,6 +1300,10 @@ float ShaderTimer(bool abFrame, bool abGameTime)
 {
     if (abFrame)
     {
+#ifdef VIBLIVION
+        if (g_kRtThreadId == std::this_thread::get_id())
+            return g_fRtFrameDelta;
+#endif
         if (!Interface::GetMenuMode())
             return appTimer.GetSeconds();
         return 0.0f;
@@ -4418,6 +4428,7 @@ void Main::Swap()
     WorldSnap::bOn = FpsUnlock::bOptRenderThread;
     WorldSnap::Clear();
     SpeedTreeShader::PublishWindMatrices();  // main waits or is drawing: the frame's trees get one wind
+    g_fRtFrameDelta = !Interface::GetMenuMode() ? appTimer.GetSeconds() : 0.0f;
 #endif
     SetDeviceThreadMode(3);
     ResetAccumulatorStats();
