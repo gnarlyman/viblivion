@@ -1882,6 +1882,9 @@ TESLandTexture* TES::GetLandTexture(const NiPoint3& aCoord)
 
 // GLOBAL PC1.2.1 0x00B33A30 XB1.2.1 0x82AF1240 PC1.2 0x00B33A30 PC1.1 0x00AED360 PC1.0 0x00AD7308 XB1.0 ?. Name src: OR PDB
 float fCellAppTime;
+static double s_dCellAppTimeRemainder = 0.0;
+static float s_fPrevCellAppTime = 0.0f;
+static float s_fPreRevertCellAppTime = 0.0f;
 
 // Detaches the grids and frees the canopy shadow.
 // Name src: OR PDB.
@@ -2064,7 +2067,10 @@ void TES::Revert()
     ClearDeadCountList();
     iSaveGridX = 0x7FFFFFFF;
     iSaveGridY = 0x7FFFFFFF;
+    s_fPreRevertCellAppTime = fCellAppTime;
     fCellAppTime = 0.0f;
+    s_dCellAppTimeRemainder = 0.0;
+    s_fPrevCellAppTime = 0.0f;
     SetDeviceThreadMode(3);
     ClearAllCells(true, false);
     CleanUpUnusedTextures(false);
@@ -2360,6 +2366,79 @@ MATERIAL_TYPE TES::GetLandMaterialType(const NiPoint3& aCoord)
     return (MATERIAL_TYPE)uiMaterial;
 }
 
+// Not in the exe. Moves the app-time bases of every controller and controller-manager sequence of a scene graph
+// (objects, their properties and their children, walked like NiTimeController::StartAnimations) by afDelta.
+static void ShiftAnimationTimes(NiObjectNET* apObject, float afDelta)
+{
+    for (NiTimeController* pcontroller = apObject->GetControllers(); pcontroller; pcontroller = pcontroller->GetNext())
+    {
+        pcontroller->ShiftTimeBase(afDelta);
+        NiControllerManager* pmanager =
+            (NiControllerManager*)NiObject::DynamicCast(&NiControllerManager::ms_RTTI, pcontroller);
+        if (pmanager)
+        {
+            for (UInt32 i = 0; i < pmanager->GetSequenceCount(); i++)
+            {
+                NiControllerSequence* psequence = pmanager->GetSequenceAt(i);
+                if (psequence)
+                    psequence->ShiftTimeBase(afDelta);
+            }
+        }
+    }
+    if (NiAVObject::IsKindOf(&NiAVObject::ms_RTTI, apObject))
+    {
+        NiAVObject* pobject = (NiAVObject*)apObject;
+        NiTListIterator kPos = pobject->GetPropertyList().GetHeadPos();
+        while (kPos)
+        {
+            NiProperty* pproperty = pobject->GetPropertyList().GetNext(kPos);
+            if (pproperty && pproperty->GetControllers())
+                ShiftAnimationTimes(pproperty, afDelta);
+        }
+    }
+    if (apObject->IsNode())
+    {
+        NiNode* pnode = (NiNode*)apObject;
+        for (UInt32 i = 0; i < pnode->GetArrayCount(); i++)
+        {
+            NiAVObject* pchild = pnode->GetAt(i);
+            if (pchild)
+                ShiftAnimationTimes(pchild, afDelta);
+        }
+    }
+}
+
+// Not in the exe. Moves the app-time bases of everything TES::UpdateCellAnimations drives with fCellAppTime (the
+// active nodes of the current interior or of the loaded grid, and the temp node manager) by afDelta.
+static void ShiftCellAnimationTimes(TESObjectCELL* apCell, float afDelta)
+{
+    if (!apCell)
+        return;
+    for (UInt32 n = 0; n < 4; n++)
+    {
+        NiNode* pactivenode = apCell->QuadNodeChild(n, TESObjectCELL::QNC_ACTIVE);
+        if (pactivenode)
+            ShiftAnimationTimes(pactivenode, afDelta);
+    }
+}
+
+static void ShiftLoadedCellAnimationTimes(float afDelta)
+{
+    if (tes->GetInterior())
+        ShiftCellAnimationTimes(tes->GetInterior(), afDelta);
+    else if (tes->GetGridCellA())
+    {
+        GridCellArray* pgrid = tes->GetGridCellA();
+        for (UInt32 x = 0; x < pgrid->GetDimension(); x++)
+        {
+            for (UInt32 y = 0; y < pgrid->GetDimension(); y++)
+                ShiftCellAnimationTimes(pgrid->Get(x, y)->pCell, afDelta);
+        }
+    }
+    if (tes->GetTempNodeManager())
+        ShiftAnimationTimes(tes->GetTempNodeManager(), afDelta);
+}
+
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00441280 XB1.2.1 0x82162028 PC1.2 0x00441520 PC1.1 0x0043DA00 PC1.0 0x0043DA10 XB1.0 ?.
 void TES::LoadGame()
@@ -2384,7 +2463,32 @@ void TES::LoadGame()
         }
     }
     if (pSaveLoadGame->GetCurrentVersion() >= 0x32)
+    {
         pSaveLoadGame->LoadGameData(&fCellAppTime, 4);
+        if (!_finite(fCellAppTime) || fCellAppTime < 0.0f)
+            fCellAppTime = 64.0f;
+        else if (fCellAppTime >= 16384.0f)
+        {
+            const float fSavedCellAppTime = fCellAppTime;
+            fCellAppTime = 64.0f + fmodf(fCellAppTime, 4096.0f);
+            if (_finite(s_fPreRevertCellAppTime) && s_fPreRevertCellAppTime > fCellAppTime)
+            {
+                if (s_fPreRevertCellAppTime < 16448.0f)
+                    fCellAppTime += ceilf((s_fPreRevertCellAppTime - fCellAppTime) / 4096.0f) * 4096.0f;
+                else
+                {
+                    // The cells that stay loaded (a same-cell load keeps their 3D, as in Retail) were animated
+                    // by the old clock. Move their time bases by the rebase offset (a multiple of 4096 s less
+                    // 64 s, so the sums are exact), so they see the same time step as with the saved clock
+                    // instead of a jump back of many hours.
+                    ShiftLoadedCellAnimationTimes(fCellAppTime - fSavedCellAppTime);
+                }
+            }
+        }
+        s_fPreRevertCellAppTime = 0.0f;
+        s_dCellAppTimeRemainder = 0.0;
+        s_fPrevCellAppTime = fCellAppTime;
+    }
     LOAD_BLOCK_END(OBLIVION_SRC_LINE(0x16E4, 0x169F, 0x168B), "..\\TES Shared\\TES.cpp");
 }
 
@@ -4225,7 +4329,25 @@ void TES::UpdateCellAnimations(float afTime)
         BSWindModifier::SetWind(fwindSpeed, fwindAngle);
         bhkWindListener::SetWind(fwindSpeed, fwindAngle);
     }
-    fCellAppTime += afTime;
+    if (fCellAppTime != s_fPrevCellAppTime)
+        s_dCellAppTimeRemainder = 0.0;
+    if (_finite(afTime) && afTime > 0.0f)
+    {
+        if (!_finite(fCellAppTime) || fCellAppTime < 0.0f)
+        {
+            fCellAppTime = 64.0f;
+            s_dCellAppTimeRemainder = 0.0;
+        }
+        const double dTargetDelta = (double)afTime + s_dCellAppTimeRemainder;
+        const float fPrevCellTime = fCellAppTime;
+        const float fNextCellTime = (float)((double)fPrevCellTime + dTargetDelta);
+        if (_finite(fNextCellTime))
+        {
+            s_dCellAppTimeRemainder = dTargetDelta - ((double)fNextCellTime - (double)fPrevCellTime);
+            fCellAppTime = fNextCellTime;
+        }
+    }
+    s_fPrevCellAppTime = fCellAppTime;
     if (pcell)
         pcell->UpdateManagedNodes(fCellAppTime);
     else

@@ -7468,6 +7468,8 @@ void TESSaveLoadGame::LoadGlobalData(BSFile* apFile)
         bvalidPlayerPosition = false;
     pPlayer->GetOffHorseQuick();
     GridDistantArray::UpdateCityFlag(0, pLocationWorld);
+    if (m_bLoadingFromMainMenu)
+        fCellAppTime = 0.0f;
     if (CheckShouldReconstructAllObjects(loc, pcell, pLocationWorld))
     {
         pDataHandler->SetMasterFileLargeBuffer(-3);
