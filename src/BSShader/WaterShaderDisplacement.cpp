@@ -476,7 +476,16 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
     float fDelta = (float)(BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0);
 #endif
     afTime[0] = fDelta;
+#ifdef VIBLIVION
+    if (!bIsMoving)
+    {
+        afTime[3] += fDelta;
+        if (afTime[3] > 1.0f)
+            afTime[3] = 1.0f;
+    }
+#else
     afTime[3] += fDelta;
+#endif
     afUpdateTimer[1] += fDelta;
     if (bIsMoving)
     {
@@ -557,8 +566,22 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
         uiMode = 1;
         afTexRatio0[1] = WaterShaderDisplacement::RainVariables.a;
         afTexRatio0[0] = WaterShaderDisplacement::RainVariables.a;
+#ifdef VIBLIVION
+        SInt32 iDrops = 0;
+        if (WaterShaderDisplacement::iNumRipplesPerSecond > 0 && afTime[3] > 0.0f)
+        {
+            float fExpected = (float)WaterShaderDisplacement::iNumRipplesPerSecond * afTime[3];
+            iDrops = (SInt32)fExpected;
+            afTime[3] = (fExpected - (float)iDrops) / (float)WaterShaderDisplacement::iNumRipplesPerSecond;
+        }
+        else
+        {
+            afTime[3] = 0.0f;
+        }
+#else
         SInt32 iDrops = (SInt32)((float)WaterShaderDisplacement::iNumRipplesPerSecond * afTime[3]);
         afTime[3] = 0.0f;
+#endif
 #ifdef XENON // the rain pass first copies the source through image space shader 0xC
         BSShaderManager::RenderImageSpaceEffect((BSImageSpaceShader*)(NiD3DShader*)BSShaderManager::GetSDInfo(0xC)->spShader,
             BSShaderManager::pRenderer, *appSource, *appSource);

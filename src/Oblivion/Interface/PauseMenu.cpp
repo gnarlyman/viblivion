@@ -178,7 +178,7 @@ void PauseMenu::Close()
         {
             Interface::CreateMessageMenu(sLoadingLOD.uValue.str, 0, 0, 0, 0);
             DWORD istartTime = GetTickCount();
-            while (GetTickCount() < istartTime + 1000)
+            while ((UInt32)(GetTickCount() - istartTime) < 1000)
             {
                 Interface::PreIdleStuff();
                 Interface::PostIdleStuff();

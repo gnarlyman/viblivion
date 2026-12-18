@@ -210,15 +210,25 @@ void PadKeyboardMenu::Update()
             s_pOpen->Refresh();
         return;
     }
-    if (!Controls::PadUI() || GetTickCount() < s_uiRetryTime)
+    if (!Controls::PadUI())
         return;
+    if (s_uiRetryTime)
+    {
+        if ((SInt32)(GetTickCount() - s_uiRetryTime) < 0)
+            return;
+        s_uiRetryTime = 0;
+    }
     bool bOpened = true;
     if (bConsoleUp)
         bOpened = Open(true);
     else if (s_pField && s_pField->EditingText())
         bOpened = Open(false);
     if (!bOpened)
+    {
         s_uiRetryTime = GetTickCount() + 2000;   // not every frame
+        if (!s_uiRetryTime)
+            s_uiRetryTime = 1;
+    }
 }
 
 bool PadKeyboardMenu::Open(bool abConsole)

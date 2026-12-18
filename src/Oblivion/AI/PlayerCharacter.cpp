@@ -4732,7 +4732,7 @@ extern SettingT<INISettingCollection> bInstantLevelUp;
 extern SettingT<INISettingCollection> bDisablePlayerCollision;
 
 // GLOBAL PC1.2.1 0x00B15018 XB1.2.1 ? PC1.2 0x00B15018 PC1.1 0x00AD574C PC1.0 0x00AC015C XB1.0 ?. Name src: inferred
-float g_fDeathReloadTime = -1.0f;
+NiTime g_fDeathReloadTime = -1.0f;
 
 // GLOBAL PC1.2.1 0x00B1501C XB1.2.1 ? PC1.2 0x00B1501C PC1.1 0x00AD5750 PC1.0 0x00AC0160 XB1.0 ?. Name src: inferred
 UInt8 g_bCanBowZoom = 1;
@@ -5706,6 +5706,10 @@ void PlayerCharacter::Update(float afDelta)
                 {
                     float rad = (float)0.017453292519943295;
                     autoVanityModePos.z = autoVanityModePos.z - *fVanityModeAutoXSpeed.GetFloatPtr() * rad * afDelta;
+#ifdef VIBLIVION
+                    if (autoVanityModePos.z < -6.283185307179586f || autoVanityModePos.z > 6.283185307179586f)
+                        autoVanityModePos.z = fmodf(autoVanityModePos.z, 6.283185307179586f);
+#endif
                     g_fAutoVanityModeAngle = *fVanityModeAutoYSpeed.GetFloatPtr() * rad * afDelta + g_fAutoVanityModeAngle;
                     float* amplitude = fVanityModeAutoYDegrees.GetFloatPtr();
                     autoVanityModePos.x = (float)sin(g_fAutoVanityModeAngle) * *amplitude * rad;
@@ -5825,6 +5829,12 @@ void PlayerCharacter::Update(float afDelta)
             g_fDeathReloadTime = -1.0f;
         else
         {
+#ifdef VIBLIVION
+            NiTime kNowSec = appTimer.GetPreciseTimeSeconds();
+            if (!(g_fDeathReloadTime >= 0.0f))
+                g_fDeathReloadTime = kNowSec + (double)*fPlayerDeathReloadTime.GetFloatPtr();
+            if (g_fDeathReloadTime < kNowSec)
+#else
             UInt32 now = appTimer.GetTime();
             if (!(0.0f <= g_fDeathReloadTime))
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
@@ -5833,6 +5843,7 @@ void PlayerCharacter::Update(float afDelta)
 #else
                 g_fDeathReloadTime = (float)(now / 1000.0 + *fPlayerDeathReloadTime.GetFloatPtr());
             if (g_fDeathReloadTime < now / 1000.0)
+#endif
 #endif
             {
                 g_fDeathReloadTime = -1.0f;

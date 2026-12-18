@@ -434,6 +434,25 @@ extern SettingT<GameSettingCollection> sKeyLocked;
 // GLOBAL PC1.2.1 0x00B3B28C XB1.2.1 ? PC1.2 0x00B3B28C PC1.1 0x00AFBD18 PC1.0 0x00AE2770 XB1.0 ?. Name src: inferred
 UInt32 g_uiNextJoystickBindTime;
 
+#ifdef VIBLIVION_SDL
+static void ArmNextJoystickBindTime(UInt32 auiDelayMs)
+{
+    g_uiNextJoystickBindTime = GetTickCount() + auiDelayMs;
+    if (!g_uiNextJoystickBindTime)
+        g_uiNextJoystickBindTime = 1;
+}
+
+static bool IsJoystickBindReady()
+{
+    if (!g_uiNextJoystickBindTime)
+        return true;
+    if ((SInt32)(GetTickCount() - g_uiNextJoystickBindTime) < 0)
+        return false;
+    g_uiNextJoystickBindTime = 0;
+    return true;
+}
+#endif
+
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x0059BD80 XB1.2.1 0x823030F8 PC1.2 0x0059BCA0 PC1.1 0x0058E810 PC1.0 0x0058EA10 XB1.0 ?.
 void ControlsMenu::DoIdle()
@@ -572,7 +591,7 @@ void ControlsMenu::DoIdle()
         for (SInt32 nButton = 0; !this->bUpdate && nButton < appMain->GetControls()->GetButtonCount(0); nButton++)
         {
 #ifdef VIBLIVION_SDL  // not the pad press that picked the row
-            if (appMain->GetControls()->GetJoystickButton(0, nButton, 1) && GetTickCount() >= g_uiNextJoystickBindTime)
+            if (appMain->GetControls()->GetJoystickButton(0, nButton, 1) && IsJoystickBindReady())
 #else
             if (appMain->GetControls()->GetJoystickButton(0, nButton, 1))
 #endif
@@ -584,10 +603,17 @@ void ControlsMenu::DoIdle()
         for (SInt32 nDIKey = 0; !this->bUpdate && nDIKey < appMain->GetControls()->GetHatCount(0); nDIKey++)
         {
             SInt32 nHat = appMain->GetControls()->GetJoystickHat(0, nDIKey);
+#ifdef VIBLIVION_SDL
+            this->bUpdate = (nHat != -1 && IsJoystickBindReady() && appMain->GetControls()->SetControl(eaction, DEVICE_JOYSTICK, nHat)) ? 1 : 0;
+            InterfaceManager::PlayMenuSound(MENU_SOUND_MESSAGE);
+            if (this->bUpdate)
+                ArmNextJoystickBindTime(100);
+#else
             this->bUpdate = (nHat != -1 && GetTickCount() >= g_uiNextJoystickBindTime && appMain->GetControls()->SetControl(eaction, DEVICE_JOYSTICK, nHat)) ? 1 : 0;
             InterfaceManager::PlayMenuSound(MENU_SOUND_MESSAGE);
             if (this->bUpdate)
                 g_uiNextJoystickBindTime = GetTickCount() + 100;
+#endif
         }
         if (!appMain->GetControls()->GetUserAction(UACTN_OPTIONSMENU, TF_PRESSED))
             return;
@@ -773,7 +799,7 @@ void ControlsMenu::MakeActiveTile(Tile* apSelectedTile)
     pActive = (Tile*)apSelectedTile;
 #else
 #ifdef VIBLIVION_SDL
-    g_uiNextJoystickBindTime = GetTickCount() + 250;   // the pad button that picked the row binds nothing
+    ArmNextJoystickBindTime(250);   // the pad button that picked the row binds nothing
 #endif
     NiTListItem<Tile*>* node = pTiles[3]->xChildren.m_pkHead;
     while (node)
@@ -1560,7 +1586,7 @@ void ControlsMenu::IdleBindings()
             InterfaceManager::PlayMenuSound(MENU_SOUND_CANCEL);
             return;
         }
-        if (GetTickCount() < g_uiNextJoystickBindTime)
+        if (!IsJoystickBindReady())
             return;
         for (SInt32 nButton = 0; nButton < pControls->GetButtonCount(0); nButton++)
         {
@@ -1612,7 +1638,7 @@ void ControlsMenu::BeginBinding(Tile* apCell)
 {
     if (!apCell || apCell->GetFloat(Tile::eTarget) != 2.0f)
         return;
-    g_uiNextJoystickBindTime = GetTickCount() + 250;   // the pad button that picked the cell binds nothing
+    ArmNextJoystickBindTime(250);   // the pad button that picked the cell binds nothing
     Tile* pRow = apCell->GetParent();
     for (NiTListIterator node = pTiles[eListRect]->xChildren.GetHeadPos(); node;)
     {

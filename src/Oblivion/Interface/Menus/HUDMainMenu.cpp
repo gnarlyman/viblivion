@@ -370,6 +370,10 @@ void HUDMainMenu::SetRegionText(const HUDRegionData& aRegionData)
         ptile->Set(Tile::eUser8, aRegionData.strDisplayText.String());
         ptile->AddFadeControl(Tile::eUser7, ptile->GetFloat(Tile::eUser7), 192.0f, 0.25f);
         pme->uiKillRegionDisplay = GetTickCount() + 5000;
+#ifdef VIBLIVION
+        if (!pme->uiKillRegionDisplay)
+            pme->uiKillRegionDisplay = 1;
+#endif
     }
     else
     {
@@ -835,7 +839,11 @@ void HUDMainMenu::DoIdle()
                 activeFX[i]->pTile->Set(Tile::eUser0, i);
         }
     }
+#ifdef VIBLIVION
+    if (uiKillRegionDisplay && (SInt32)(GetTickCount() - uiKillRegionDisplay) >= 0)
+#else
     if (uiKillRegionDisplay && GetTickCount() >= uiKillRegionDisplay)
+#endif
     {
         HUDRegionData hrd;
         memset(&hrd, 0, sizeof(hrd));
@@ -901,6 +909,10 @@ void HUDMainMenu::SetLocationText(const HUDTravelLocData& aLocationData)
             ptile->Set(Tile::eUser8, ((TESModel*)aLocationData.pMarker->GetMapMarkerData())->TESModel::GetModel());
             ptile->AddFadeControl(Tile::eUser7, ptile->GetFloat(Tile::eUser7), 192.0f, 0.25f);
             pme->uiKillRegionDisplay = GetTickCount() + 5000;
+#ifdef VIBLIVION
+            if (!pme->uiKillRegionDisplay)
+                pme->uiKillRegionDisplay = 1;
+#endif
         }
         return;
     }

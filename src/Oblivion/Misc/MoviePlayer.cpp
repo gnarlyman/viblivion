@@ -1387,9 +1387,17 @@ void MoviePlayer::ShowStaticScreen(char* apPath)
     device->EndScene();
 #endif
     device->Present(0, 0, 0, 0);
+#ifdef VIBLIVION
+    UInt32 uiStart = GetTickCount();
+    float fWaitMs = MoviePlayer::fStaticScreenWaitTime.uValue.f * 1000.0f;
+    UInt32 uiWaitMs = fWaitMs > 0.0f ? (UInt32)fWaitMs : 0u;
+    while ((UInt32)(GetTickCount() - uiStart) < uiWaitMs && MoviePlayer::CheckContinuePlaying(true))
+        ;
+#else
     UInt32 end = (UInt32)((float)GetTickCount() + MoviePlayer::fStaticScreenWaitTime.uValue.f * 1000.0f);
     while (end > GetTickCount() && MoviePlayer::CheckContinuePlaying(true))
         ;
+#endif
     texture->Release();
 }
 

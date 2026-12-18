@@ -3915,7 +3915,7 @@ UInt32 iLoadSequenceStartTime;
 // FUNCTION PC1.2.1 0x004523A0 XB1.2.1 ? PC1.2 0x00452560 PC1.1 0x004522E0 PC1.0 0x00452430 XB1.0 ?.
 void TESSaveLoadGame::UpdateLoadingSequence(SInt32 aiSection, float afValue)
 {
-    if (GetTickCount() > iLoadSequenceStartTime + 3000)
+    if ((UInt32)(GetTickCount() - iLoadSequenceStartTime) > 3000)
     {
         if (!Interface::GetLoadingMenuVisible())
         {
