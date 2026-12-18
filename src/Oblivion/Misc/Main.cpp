@@ -2815,7 +2815,8 @@ bool IsWorldFrozenByMenu()
     const bool bFading = pFaderManager && pFaderManager->IsFaderVisible(FADER_TO_BLACK);
     return Interface::GetMenuMode() != 0 && !Interface::InDialog()
         && !Interface::IsMenuIDVisible(Interface::eRaceSexMenu, 0)
-        && !Interface::IsMenuIDVisible(Interface::eMainMenu, 0) && !bFading;
+        && !Interface::IsMenuIDVisible(Interface::eMainMenu, 0)
+        && !Interface::IsConsoleVisible() && !bFading;
 }
 
 void VisualClock_BeginSingleTick(float afFixedStep)
