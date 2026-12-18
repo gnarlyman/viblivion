@@ -63,6 +63,7 @@ struct PSysSavedBuffers
     std::vector<float> ages;
     std::vector<float> rotAngles;
     std::vector<float> sizes;
+    std::vector<float> radii;
     std::vector<NiColorA> colors;
 };
 
@@ -171,14 +172,22 @@ void PSysFrameLead::Reset()
     g_kPSysNoted.clear();
 }
 
-PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bActive(false)
+PSysFrameLead::ScopedLead::ScopedLead(bool abEnable, float afAlpha, bool abAllowRetire) : m_bActive(false)
 {
     if (abAllowRetire)
         Retire();
-    if (g_bPSysLeadActive || !(afAlpha > 0.01f))
+    if (!abEnable || g_bPSysLeadActive)
         return;
-    if (afAlpha > 1.0f)
+    if (afAlpha < 0.0f)
+        afAlpha = 0.0f;
+    else if (afAlpha > 1.0f)
         afAlpha = 1.0f;
+
+    // On the causal timeline t_render = T_{n-1} + alpha * dT = T_n - (1 - alpha) * dT, alpha == 1.0 is already T_n
+    // (zero back-step), while alpha == 0.0 right after a tick renders T_{n-1} (full 1-step back-step).
+    const float fBackFrac = 1.0f - afAlpha;
+    if (!(fBackFrac > 1e-5f))
+        return;
 
     g_bPSysLeadActive = true;
     m_bActive = true;
@@ -187,6 +196,10 @@ PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bAc
     {
         NiParticleSystem* pSystem = rEntry.pSystem;
         if (!pSystem || pSystem->GetRefCount() <= 1 || pSystem->GetLastUpdateTime() != rEntry.fTickTime)
+            continue;
+
+        const float fBack = rEntry.fStep * fBackFrac;
+        if (!(fBack > 1e-6f))
             continue;
 
         NiPSysData* pkData = NiSmartPointerCast(NiPSysData, pSystem->GetModelData());
@@ -202,9 +215,27 @@ PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bAc
         bool bNeedAges = false;
         bool bNeedRotAngles = false;
         bool bNeedSizes = false;
+        bool bNeedRadii = false;
         bool bNeedColors = false;
         bool bCanMeshUpdate = false;
         NiPSysMeshUpdateModifier* pMeshMod = 0;
+
+        bool bHasUnbornSubTick = false;
+        for (UInt16 us = 0; us < usNum; ++us)
+        {
+            if (pkInfo[us].m_fAge < fBack)
+            {
+                bHasUnbornSubTick = true;
+                break;
+            }
+        }
+        if (bHasUnbornSubTick)
+        {
+            if (pkData->GetSizes())
+                bNeedSizes = true;
+            else if (pkData->GetRadii())
+                bNeedRadii = true;
+        }
 
         const unsigned int uiModCount = pSystem->GetModifierCount();
         for (unsigned int ui = 0; ui < uiModCount; ++ui)
@@ -246,7 +277,7 @@ PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bAc
             }
         }
 
-        if (!bNeedPositions && !bNeedRotAngles && !bNeedSizes && !bNeedColors && !bCanMeshUpdate)
+        if (!bNeedPositions && !bNeedRotAngles && !bNeedSizes && !bNeedRadii && !bNeedColors && !bCanMeshUpdate)
             continue;
 
         g_kPSysSaved.push_back({});
@@ -255,7 +286,8 @@ PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bAc
         kSaved.pSystem = pSystem;
         kSaved.bRestoreMeshes = false;
         kSaved.usCount = usNum;
-        kSaved.usDirtyMask = (bNeedPositions || bNeedRotAngles || bNeedSizes) ? NiGeometryData::VERTEX_MASK : 0;
+        kSaved.usDirtyMask
+            = (bNeedPositions || bNeedRotAngles || bNeedSizes || bNeedRadii) ? NiGeometryData::VERTEX_MASK : 0;
 
         if (bNeedPositions)
         {
@@ -276,10 +308,17 @@ PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bAc
             kSaved.rotAngles.resize(usNum);
             memcpy(kSaved.rotAngles.data(), pfRotAngles, sizeof(float) * usNum);
         }
+        float* pfSizes = bNeedSizes ? pkData->GetSizes() : 0;
         if (bNeedSizes)
         {
             kSaved.sizes.resize(usNum);
-            memcpy(kSaved.sizes.data(), pkData->GetSizes(), sizeof(float) * usNum);
+            memcpy(kSaved.sizes.data(), pfSizes, sizeof(float) * usNum);
+        }
+        float* pfRadii = bNeedRadii ? pkData->GetRadii() : 0;
+        if (bNeedRadii)
+        {
+            kSaved.radii.resize(usNum);
+            memcpy(kSaved.radii.data(), pfRadii, sizeof(float) * usNum);
         }
         if (bNeedColors)
         {
@@ -288,20 +327,26 @@ PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bAc
             kSaved.usDirtyMask |= NiGeometryData::COLOR_MASK;
         }
 
-        const float fLead = rEntry.fStep * afAlpha;
-        const float fLeadTime = rEntry.fTickTime + fLead;
+        const float fRenderTime = rEntry.fTickTime - fBack;
         if (bNeedPositions || bNeedAges)
         {
             for (UInt16 us = 0; us < usNum; ++us)
             {
+                const float fCurrAge = pkInfo[us].m_fAge;
+                // Because Gamebryo force modifiers (gravity, wind, turbulence) update m_kVelocity before
+                // NiPSysPositionModifier integrates pos_n = pos_{n-1} + v_n * dt (Symplectic Euler), back-stepping by
+                // m_kVelocity * fBack reconstructs the exact C^0 chord between pos_{n-1} (or birth pos) and pos_n.
                 if (bNeedPositions)
-                    pkVerts[us] += pkInfo[us].m_kVelocity * fLead;
+                {
+                    const float fMoveBack = fCurrAge < fBack ? fCurrAge : fBack;
+                    pkVerts[us] -= pkInfo[us].m_kVelocity * fMoveBack;
+                }
                 if (bNeedAges)
                 {
-                    float fNewAge = pkInfo[us].m_fAge + fLead;
-                    if (pkInfo[us].m_fLifeSpan > 0.0f && fNewAge > pkInfo[us].m_fLifeSpan)
-                        fNewAge = pkInfo[us].m_fLifeSpan;
-                    pkInfo[us].m_fAge = fNewAge;
+                    float fRenderAge = fCurrAge - fBack;
+                    if (fRenderAge < 0.0f)
+                        fRenderAge = 0.0f;
+                    pkInfo[us].m_fAge = fRenderAge;
                 }
             }
         }
@@ -313,33 +358,48 @@ PSysFrameLead::ScopedLead::ScopedLead(float afAlpha, bool abAllowRetire) : m_bAc
                 continue;
             if (bNeedRotAngles && NiObject::IsKindOf(&NiPSysRotationModifier::ms_RTTI, pkMod))
             {
-                static const float fTenPi = 10.0f * NI_PI;
                 for (UInt16 us = 0; us < usNum; ++us)
                 {
-                    float fAngle = pfRotAngles[us] + fLead * pfRotSpeeds[us];
-                    if (fAngle > fTenPi)
-                        fAngle = 0.0f;
-                    else
-                    {
-                        while (fAngle > NI_TWO_PI)
-                            fAngle -= NI_TWO_PI;
-                    }
+                    const float fOrigAge = bNeedAges ? kSaved.ages[us] : pkInfo[us].m_fAge;
+                    const float fMoveBack = fOrigAge < fBack ? fOrigAge : fBack;
+                    float fAngle = pfRotAngles[us] - fMoveBack * pfRotSpeeds[us];
+                    while (fAngle < 0.0f)
+                        fAngle += NI_TWO_PI;
+                    while (fAngle > NI_TWO_PI)
+                        fAngle -= NI_TWO_PI;
                     pfRotAngles[us] = fAngle;
                 }
             }
             else if (bNeedSizes && NiObject::IsKindOf(&NiPSysGrowFadeModifier::ms_RTTI, pkMod))
             {
-                pkMod->Update(fLeadTime, pkData);
+                pkMod->Update(fRenderTime, pkData);
             }
             else if (bNeedColors && NiObject::IsKindOf(&NiPSysColorModifier::ms_RTTI, pkMod))
             {
-                pkMod->Update(fLeadTime, pkData);
+                pkMod->Update(fRenderTime, pkData);
             }
-            else if (bCanMeshUpdate && pkMod == pMeshMod)
+        }
+
+        // Hide particles emitted during (t_render, T_n] until t_render reaches their exact sub-tick birth timestamp.
+        if (bHasUnbornSubTick)
+        {
+            for (UInt16 us = 0; us < usNum; ++us)
             {
-                PSysApplyMeshTransforms(pkData, usNum);
-                kSaved.bRestoreMeshes = true;
+                const float fOrigAge = bNeedAges ? kSaved.ages[us] : pkInfo[us].m_fAge;
+                if (fOrigAge < fBack)
+                {
+                    if (pfSizes)
+                        pfSizes[us] = 0.0f;
+                    else if (pfRadii)
+                        pfRadii[us] = 0.0f;
+                }
             }
+        }
+
+        if (bCanMeshUpdate && pMeshMod)
+        {
+            PSysApplyMeshTransforms(pkData, usNum);
+            kSaved.bRestoreMeshes = true;
         }
 
         if (kSaved.usDirtyMask)
@@ -375,6 +435,8 @@ PSysFrameLead::ScopedLead::~ScopedLead()
                 memcpy(pkData->GetRotationAngles(), kSaved.rotAngles.data(), sizeof(float) * usNum);
             if (!kSaved.sizes.empty() && pkData->GetSizes())
                 memcpy(pkData->GetSizes(), kSaved.sizes.data(), sizeof(float) * usNum);
+            if (!kSaved.radii.empty() && pkData->GetRadii())
+                memcpy(pkData->GetRadii(), kSaved.radii.data(), sizeof(float) * usNum);
             if (!kSaved.colors.empty() && pkData->GetColors())
                 memcpy(pkData->GetColors(), kSaved.colors.data(), sizeof(NiColorA) * usNum);
             if (kSaved.bRestoreMeshes && PSysCanUpdateMeshes(pkData, usNum))

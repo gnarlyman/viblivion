@@ -238,7 +238,8 @@ static NiBound TransformWorldBound(const NiTransform& arOldWorld, const NiTransf
     return kNewBound;
 }
 
-static void UpdateInterpolatedHierarchy(NiAVObject* apObject, const NiTransform& arPrevWorld)
+static void UpdateInterpolatedHierarchy(NiAVObject* apObject, const NiTransform& arPrevWorld,
+    bhkWorld::PSAVEINTERPNODEFUNC apSaveFn, void* apSaveCtx)
 {
     if (!apObject)
         return;
@@ -257,12 +258,14 @@ static void UpdateInterpolatedHierarchy(NiAVObject* apObject, const NiTransform&
         bhkNiCollisionObject* pChildCol = bhkNiCollisionObject::GetbhkNiCollisionObject(pChild);
         if (pChildCol && pChildCol->QActive() && !pChildCol->QKeyframe() && !pChildCol->QReset())
             continue;
+        if (apSaveFn)
+            apSaveFn(pChild, apSaveCtx);
         NiTransform kChildPrev = pChild->GetWorldTransform();
         NiTransform kChildWorld = kNewWorld * pChild->GetLocalTransform();
         pChild->SetWorldRotate(kChildWorld.m_Rotate);
         pChild->SetWorldTranslate(kChildWorld.m_Translate);
         pChild->SetWorldScale(kChildWorld.m_fScale);
-        UpdateInterpolatedHierarchy(pChild, kChildPrev);
+        UpdateInterpolatedHierarchy(pChild, kChildPrev, apSaveFn, apSaveCtx);
     }
     pNode->UpdateWorldBound();
 }
@@ -301,6 +304,17 @@ void bhkWorld::ResetTimeRemainder()
     bhkWorld::fInterpAlpha = 0.0f;
 }
 
+// Centers the fixed-step accumulator mid-step (alpha = 0.5) on live gameplay clock resets and menu exits so 60 Hz
+// VSync has +/-8.33 ms of timing jitter margin without needing an early-trigger tolerance deadzone. Deterministic
+// @repro scripts continue calling ResetTimeRemainder() (0.0 phase) via AlignPhysicsStep().
+void bhkWorld::CenterTimeRemainder()
+{
+    const double dHalfStep = 0.5 * (double)bhkWorld::QFixedStep();
+    s_clockRemainder = dHalfStep;
+    bhkWorld::fTimeRemainder = (float)dHalfStep;
+    bhkWorld::fInterpAlpha = 0.5f;
+}
+
 void bhkWorld::ResetClock()
 {
     ResetTimeRemainder();
@@ -332,7 +346,11 @@ void bhkWorld::SetInSimulationTick(bool abActive)
     s_inSimulationTick = abActive;
 }
 
-void bhkWorld::SyncInterpolatedBodies(bhkWorld* apWorld)
+// Temporarily presents interpolated rigid-body/ragdoll transforms from Havok's swept motion state at t = T_{n-1} +
+// alpha * dT. When called inside SimInterp::ScopedPresentation, apSaveFn snapshots each touched scene-graph node and
+// ancestor bound before mutation so ~ScopedPresentation restores exact T_n simulation transforms after rendering.
+void bhkWorld::SyncInterpolatedBodies(
+    bhkWorld* apWorld, PSAVEINTERPNODEFUNC apSaveFn, void* apSaveCtx)
 {
     if (!apWorld || !bhkWorld::bFixedStepInterp)
         return;
@@ -373,6 +391,8 @@ void bhkWorld::SyncInterpolatedBodies(bhkWorld* apWorld)
             NiAVObject* pTarget = pCol->GetTargetObject();
             if (!pTarget)
                 continue;
+            if (apSaveFn)
+                apSaveFn(pTarget, apSaveCtx);
             NiTransform kPrevWorld = pTarget->GetWorldTransform();
             const bool bWasNotify = pCol->QNotify();
             if (bWasNotify)
@@ -385,9 +405,13 @@ void bhkWorld::SyncInterpolatedBodies(bhkWorld* apWorld)
                 pCol->SetNotify(true);
             if (pTarget->GetWorldTransform() != kPrevWorld)
             {
-                UpdateInterpolatedHierarchy(pTarget, kPrevWorld);
+                UpdateInterpolatedHierarchy(pTarget, kPrevWorld, apSaveFn, apSaveCtx);
                 for (NiNode* pUp = pTarget->GetParent(); pUp; pUp = pUp->GetParent())
+                {
+                    if (apSaveFn)
+                        apSaveFn(pUp, apSaveCtx);
                     pUp->UpdateWorldBound();
+                }
             }
         }
     }
@@ -2690,15 +2714,21 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
     double dElapsed = (double)afDeltaTime;
     if (dElapsed > 166.66667)
         dElapsed = 166.66667;
-    const double dTol = dElapsed < 0.002 ? 0.5 * dElapsed : 0.001;
+    // Use only a tiny 10 us rounding epsilon (absorbing float32 @fps clamp ULP rounding and integer QPC frame-cap
+    // period truncation) with no Hz-specific branches and no 1 ms early-trigger deadzone that would clamp fInterpAlpha
+    // to 0 across 24% of a 240 Hz frame. Sub-epsilon negative remainders snap cleanly to 0.0 so @fps 60/120/240 never
+    // accumulates negative ULP drift across long runs; live 60 Hz VSync jitter is absorbed by CenterTimeRemainder().
+    const double dEps = 1e-5;
     UInt32 uiMaxSteps = (UInt32)(0.1 / dStep + 0.999);
     if (uiMaxSteps < 6u)
         uiMaxSteps = 6u;
     s_clockRemainder += dElapsed;
     UInt32 uiSteps = 0;
-    while (uiSteps < uiMaxSteps && s_clockRemainder + dTol >= dStep)
+    while (uiSteps < uiMaxSteps && s_clockRemainder + dEps >= dStep)
     {
         s_clockRemainder -= dStep;
+        if (s_clockRemainder < 0.0)
+            s_clockRemainder = 0.0;
         ++uiSteps;
     }
     if (s_clockRemainder > dStep)

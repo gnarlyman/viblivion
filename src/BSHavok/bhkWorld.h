@@ -518,6 +518,7 @@ public:
 #ifdef VIBLIVION
     // Fixed-60Hz simulation clock decoupled from display refresh: SetDeltaTime accumulates elapsed seconds in
     // double precision, steps by whole QFixedStep() increments, and sets fInterpAlpha = rest / step.
+    typedef void (*PSAVEINTERPNODEFUNC)(NiAVObject* apObject, void* apContext);
     static bool bFixedStepInterp;
     static float fInterpAlpha;
     static float QReferenceStep() { return 1.0f / 60.0f; }
@@ -527,12 +528,14 @@ public:
     static void SetClockStep(bool abAdvance);
     static void PauseClock();
     static void ResetTimeRemainder();
+    static void CenterTimeRemainder();
     static void ResetClock();
     static void NotifyWorldReplaced();
     static bool ConsumeWorldReplaced();
     static bool InSimulationTick();
     static void SetInSimulationTick(bool abActive);
-    static void SyncInterpolatedBodies(bhkWorld* apWorld);
+    static void SyncInterpolatedBodies(
+        bhkWorld* apWorld, PSAVEINTERPNODEFUNC apSaveFn = 0, void* apSaveCtx = 0);
 #endif
     // Adds a world object to the Havok world.
     // Name & args src: OR PDB.

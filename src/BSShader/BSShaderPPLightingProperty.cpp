@@ -726,8 +726,12 @@ BSShaderPPLightingProperty::TextureEffectData::TextureEffectData()
     fTextureUOffset = 0.0f;
     fTextureVOffset = 0.0f;
 #ifdef VIBLIVION
-    fTextureUSpeed = 0.0f;
-    fTextureVSpeed = 0.0f;
+    PrevFillColor = CurrentFillColor;
+    PrevRimColor = CurrentRimColor;
+    fPrevTextureUOffset = 0.0f;
+    fPrevTextureVOffset = 0.0f;
+    ucInterpTickCount = 0;
+    bHasPrevTick = false;
 #endif
     fEdgeExponent = 0.0f;
     fBoundDiameter = 0.0f;
@@ -742,8 +746,12 @@ BSShaderPPLightingProperty::TextureEffectData::TextureEffectData()
     puiType[1] = 1;
     fTextureVOffset = 0.0f;
 #ifdef VIBLIVION
-    fTextureUSpeed = 0.0f;
-    fTextureVSpeed = 0.0f;
+    PrevFillColor = CurrentFillColor;
+    PrevRimColor = CurrentRimColor;
+    fPrevTextureUOffset = 0.0f;
+    fPrevTextureVOffset = 0.0f;
+    ucInterpTickCount = 0;
+    bHasPrevTick = false;
 #endif
     puiType[2] = 1;
     fEdgeExponent = 0.0f;

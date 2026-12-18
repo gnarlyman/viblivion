@@ -332,6 +332,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     static SceneGraph* GetWorldSceneGraph();
+#ifdef VIBLIVION
+    static NiNode* GetSkyRoot() { return spSkyRoot; }
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     bool GameReset() { return bResetGame; }
