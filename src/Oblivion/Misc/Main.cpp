@@ -2813,7 +2813,9 @@ VisualClock g_kVisualClock = {0.0f, {0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, {0.0f, 0.0f}
 bool IsWorldFrozenByMenu()
 {
     const bool bFading = pFaderManager && pFaderManager->IsFaderVisible(FADER_TO_BLACK);
-    return Interface::GetMenuMode() != 0 && !Interface::InDialog() && !bFading;
+    return Interface::GetMenuMode() != 0 && !Interface::InDialog()
+        && !Interface::IsMenuIDVisible(Interface::eRaceSexMenu, 0)
+        && !Interface::IsMenuIDVisible(Interface::eMainMenu, 0) && !bFading;
 }
 
 void VisualClock_BeginSingleTick(float afFixedStep)

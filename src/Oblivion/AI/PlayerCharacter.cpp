@@ -8797,7 +8797,10 @@ void PlayerCharacter::UpdateChaseCamera(NiPoint3* apCameraPos, NiPoint3* apTarge
         }
     }
 #ifdef VIBLIVION
-    const float fChaseStepDt = (bhkWorld::InSimulationTick() || Interface::InDialog()) ? appTimer.GetSeconds() : 0.0f;
+    const float fChaseStepDt
+        = (bhkWorld::InSimulationTick() || Interface::InDialog() || Interface::IsMenuIDVisible(Interface::eRaceSexMenu, 0))
+        ? appTimer.GetSeconds()
+        : 0.0f;
 #else
     const float fChaseStepDt = appTimer.GetSeconds();
 #endif
