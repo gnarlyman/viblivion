@@ -306,12 +306,12 @@ bool MagicModelHitEffect::Update(float afTimeDelta)
                 {
                     bFinished = 1;
                     pseq->Deactivate(0.0f, false);
-                    fLifetime = NiTimeToFloat(fAge);
+                    fLifetime = fAge;
                 }
             }
         }
     }
-    if (bFinished && fAge > (double)this->fLifetime + 2.0)
+    if (bFinished && fAge > this->fLifetime + 2.0)
         return false;
     return true;
 }

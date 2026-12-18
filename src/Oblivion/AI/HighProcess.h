@@ -818,7 +818,7 @@ protected:
 public:
     UInt8 pad23D[0x3];                  // 23D. Name src: inferred
 protected:
-    float fVoiceTimer;                       // 240. Name src: OR PDB
+    NiTime fVoiceTimer;                      // 240. Name src: OR PDB
     bool bWeaponAlertDrawn;                       // 244. Name src: OR PDB
 public:
     UInt8 pad245[0x3];                  // 245. Name src: inferred
@@ -917,7 +917,7 @@ public:
     bool GetCurrentlyReanimating() { return bCurrentlyReanimating ? true : false; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetVoiceTimer();
+    NiTime GetVoiceTimer();
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetFadeAlpha() { return fFadeAlpha; }

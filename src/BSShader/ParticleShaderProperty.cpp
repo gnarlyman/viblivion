@@ -582,7 +582,12 @@ void ParticleShaderProperty::UpdateParticles(NiTime afTime, bool abNeedsOffset, 
                 if (pInstanceData[i].fXPos != FLT_MAX)
                     pInstanceData[i].fBirthTime -= fShift;
             }
-            fTimer = 0.0f;
+            double dClampedDelta = dSignedDelta;
+            if (dClampedDelta > 10000.0)
+                dClampedDelta = 10000.0;
+            else if (dClampedDelta < -10000.0)
+                dClampedDelta = -10000.0;
+            fTimer = -(float)dClampedDelta;
             fNewGpuTimer = 0.0f;
         }
         else
@@ -601,8 +606,6 @@ void ParticleShaderProperty::UpdateParticles(NiTime afTime, bool abNeedsOffset, 
     {
         fNewGpuTimer = (float)((double)fTimer + dSignedDelta);
     }
-    fTimer = fNewGpuTimer;
-    kPreciseTimer = afTime;
     SInt32 iMax = (SInt32)(fMaxParticleRatio * iCount);
     SInt32 iLimit = iCount;
     if (iCount >= iMax)
@@ -655,4 +658,6 @@ void ParticleShaderProperty::UpdateParticles(NiTime afTime, bool abNeedsOffset, 
             }
         }
     }
+    fTimer = fNewGpuTimer;
+    kPreciseTimer = afTime;
 }

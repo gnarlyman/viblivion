@@ -110,7 +110,7 @@ bool BSTempEffectGeometryDecal::Update(float afTimeDelta)
     if (bFinished)
         return false;
     bool ret = BSTempEffect::Update(afTimeDelta);
-    pDecalData->fTimer = fAge / fLifetime;
+    pDecalData->fTimer = (float)(NiTimeToDouble(fAge) / NiTimeToDouble(fLifetime));
     return ret;
 }
 

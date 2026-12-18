@@ -74,7 +74,6 @@ public:
 protected:
     ActiveEffect* pEffect;            // 18. Name src: OR PDB
     TESObjectREFR* pTarget;                   // 1C. Name src: OR PDB
-    NiTime fAge;                   // 20. Name src: OR PDB
     bool bFinished;                    // 24. Name src: OR PDB
 public:
     UInt8 pad25[3];                 // 25. Name src: inferred

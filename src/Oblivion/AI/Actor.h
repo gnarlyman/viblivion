@@ -1448,7 +1448,7 @@ protected:
 public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x005FAAE0 XB1.2.1 0x8236DB40 PC1.2 0x005FA920 PC1.1 0x005EE450 PC1.0 0x005EE540 XB1.0 ?.
-    virtual void UpdateTimedSystems(float afClockTime);               // DA
+    virtual void UpdateTimedSystems(NiTime afClockTime);              // DA
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 F0x0068F970 XB1.2.1 ? PC1.2 F0x0060CEB0 PC1.1 F0x004C06E0 PC1.0 F0x00465800 XB1.0 ?.
     virtual void OpponentYields(class Actor * apOpponent) // DB
@@ -1541,7 +1541,7 @@ protected:
     float fTargetPriorityTimer;                    // AC. Name src: OR PDB
     ACTOR_LIFE_STATE eLifeState;               // B0 Name src: OR PDB. Name src: OR PDB
     BSSimpleList<TESPackage*> DonePackageList;      // B4. Name src: OR PDB
-    float fLastUpdate;           // BC. Name src: OR PDB
+    NiTime fLastUpdate;          // BC. Name src: OR PDB
     bool bDeadFlag;                    // C0. Name src: OR PDB
 public:
     UInt8 padC1[3];                 // C1. Name src: inferred

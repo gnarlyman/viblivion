@@ -143,7 +143,8 @@ void MagicProjectile::SaveGame(UInt32 aiFlags)
     SaveNumericID(&icasterID, 4);
     UInt32 ispellID = pSpell->GetMagicItemFormID();
     SaveNumericID(&ispellID, 4);
-    SaveGameData(&fLastUpdate, 4);
+    float fLastUpdateSave = NiTimeToFloat(fLastUpdate);
+    SaveGameData(&fLastUpdateSave, 4);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x48)
         SaveGameData(&fAge, 4);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x64)
@@ -161,7 +162,9 @@ void MagicProjectile::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags)
     UInt32 ispellID;
     LoadNumericID(&ispellID, 4);
     pSpell = (MagicItem*)(uintptr_t)ispellID;
-    LoadGameData(&fLastUpdate, 4);
+    float fLastUpdateLoad = 0.0f;
+    LoadGameData(&fLastUpdateLoad, 4);
+    fLastUpdate = fLastUpdateLoad;
     if (pSaveLoadGame->GetCurrentVersion() >= 0x48)
         LoadGameData(&fAge, 4);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x64)
@@ -224,13 +227,21 @@ void MagicProjectile::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags)
 // FUNCTION PC1.2.1 0x0069F060 XB1.2.1 0x8245B230 PC1.2 0x0069EC30 PC1.1 0x006875C0 PC1.0 0x006878E0 XB1.0 ?.
 void MagicProjectile::Process(float afDelta)
 {
-    float fcurrentTime = g_processManager.GetSystemTimeClock();
-    float fdeltaTime = fcurrentTime - fLastUpdate;
+    NiTime fcurrentTime = g_processManager.GetSystemTimeClock();
+    float fdeltaTime = (float)NiTimeDiff(fcurrentTime, fLastUpdate);
     if (fLastUpdate > fcurrentTime || fLastUpdate < 0.0f)
     {
-        fdeltaTime = 0.0f;
-        if (fcurrentTime > 0.0f && fcurrentTime < 0.3f)
-            fdeltaTime = fcurrentTime;
+        double dWrapped = (NiTimeToDouble(fcurrentTime) + 100000.0) - NiTimeToDouble(fLastUpdate);
+        if (fLastUpdate >= 0.0f && fcurrentTime >= 0.0f && dWrapped > 0.0 && dWrapped < 0.3)
+        {
+            fdeltaTime = (float)dWrapped;
+        }
+        else
+        {
+            fdeltaTime = 0.0f;
+            if (fcurrentTime > 0.0f && fcurrentTime < 0.3f)
+                fdeltaTime = NiTimeToFloat(fcurrentTime);
+        }
     }
     fLastUpdate = fcurrentTime;
     if (pFaderManager->GetFaderAlpha(FADER_TO_BLACK) > 0.0f)

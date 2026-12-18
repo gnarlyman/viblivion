@@ -4,6 +4,7 @@
 
 #include "Gamebryo2.0/CORELIBS/NiMain/NiPoint3.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiSmartPointer.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "Oblivion/AI/LipSyncBackgroundManager.h"
 #include "TESShared/BSSimpleList.h"
 #include "TESShared/Magic/MagicSystem.h"
@@ -276,10 +277,10 @@ public:
     // Current game time.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x00673B00 XB1.2.1 ? PC1.2 0x006735C0 PC1.1 0x0065DFA0 PC1.0 0x0065E1F0 XB1.0 ?.
-    float GetSystemTimeClock();
+    NiTime GetSystemTimeClock();
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00673B10 XB1.2.1 0x82427348 PC1.2 0x006735D0 PC1.1 0x0065DFB0 PC1.0 0x0065E200 XB1.0 ?.
-    void SetSystemTimeClock(float afTime);
+    void SetSystemTimeClock(NiTime afTime);
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006768C0 XB1.2.1 0x8242B9D0 PC1.2 0x00676380 PC1.1 0x00661240 PC1.0 0x00661490 XB1.0 ?.
     void MoveFollowersOnToPlayer();

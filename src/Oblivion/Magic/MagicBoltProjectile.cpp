@@ -156,7 +156,10 @@ void MagicBoltProjectile::SaveGame(UInt32 aiFlags)
     NiEndian::Swap16((char*)pcount, 1);
 #endif
     if (pSaveLoadGame->GetCurrentVersion() >= 0x71)
-        SaveGameData(&fCollideTime, 4);
+    {
+        float fCollideTimeSave = NiTimeToFloat(fCollideTime);
+        SaveGameData(&fCollideTimeSave, 4);
+    }
 }
 
 // Name & args & locals src: OR PDB.
@@ -192,7 +195,11 @@ void MagicBoltProjectile::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags)
     }
     pAreaBolts = (AreaBolt*)ptempData;
     if (pSaveLoadGame->GetCurrentVersion() >= 0x71)
-        LoadGameData(&fCollideTime, 4);
+    {
+        float fCollideTimeLoad = 0.0f;
+        LoadGameData(&fCollideTimeLoad, 4);
+        fCollideTime = fCollideTimeLoad;
+    }
 }
 
 // Name & args & locals src: OR PDB.
@@ -283,7 +290,10 @@ void MagicBoltProjectile::UpdateBranch(float afDelta, AreaBolt* apBranch)
     bool bActive = true;
     const NiPoint3& kTarget = apBranch->spTarget->GetWorldTransform().m_Translate;
     NiPoint3 toTarget = kTarget - apBranch->SourceLoc;
-    if (!(GetLastUpdate() - fCollideTime > fShockBranchLifetime.uValue.f))
+    double dBranchElapsed = NiTimeDiff(GetLastUpdate(), fCollideTime);
+    if (dBranchElapsed < 0.0)
+        dBranchElapsed += 100000.0;
+    if (!(dBranchElapsed > (double)fShockBranchLifetime.uValue.f))
         bActive = false;
     apBranch->spBoltProperty->UpdateAndMoveBolt(afDelta, toTarget.Length(), fSpeed, bActive);
     float dz = toTarget.z;
@@ -460,7 +470,10 @@ void MagicBoltProjectile::Update(float afDelta)
     {
         if (eState != 1)
             return;
-        if (!(fLastUpdate - fCollideTime > 3.0f))
+        double dCollideElapsed = NiTimeDiff(GetLastUpdate(), fCollideTime);
+        if (dCollideElapsed < 0.0)
+            dCollideElapsed += 100000.0;
+        if (!(dCollideElapsed > 3.0))
             return;
     }
     if (pSound)
@@ -933,7 +946,7 @@ void MagicBoltProjectile::Init3D()
 
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-float MagicProjectile::GetLastUpdate()
+NiTime MagicProjectile::GetLastUpdate()
 {
     return fLastUpdate;
 }

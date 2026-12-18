@@ -115,7 +115,7 @@ private:
     NiPointer<NiNode> spSoundNode;    // 94. Name src: OR PDB
     TESObjectREFR* pTarget;           // 98. Name src: OR PDB
     TESGameSoundHandle* pSound;     // 9C. Name src: OR PDB
-    float fCollideTime;                    // A0. Name src: OR PDB
+    NiTime fCollideTime;                   // A0. Name src: OR PDB
 };
 
 #endif

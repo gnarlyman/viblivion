@@ -571,7 +571,7 @@ public:
     // without m_fPhase, which 2.0 does not have.
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetTimeAt(const char* pcTextKey, float fCurrentTime = 0.0f);
+    NiTime GetTimeAt(const char* pcTextKey, NiTime fCurrentTime = 0.0f);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetKeyTimeAt(const char* pcTextKey) const;

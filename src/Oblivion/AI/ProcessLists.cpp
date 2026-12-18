@@ -547,24 +547,41 @@ void ProcessLists::UpdateMiddleHighList(float afDelta, bool abSleeping)
 
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x00673B00 XB1.2.1 ? PC1.2 0x006735C0 PC1.1 0x0065DFA0 PC1.0 0x0065E1F0 XB1.0 ?.
-float ProcessLists::GetSystemTimeClock()
+NiTime ProcessLists::GetSystemTimeClock()
 {
+#ifdef VIBLIVION
+    if (!bHasSystemTimeClock || fSystemTimeClock != fLastSystemTimeClock)
+    {
+        kSystemTimeClock = (double)fSystemTimeClock;
+        fLastSystemTimeClock = fSystemTimeClock;
+        bHasSystemTimeClock = true;
+    }
+    return kSystemTimeClock;
+#else
     return fSystemTimeClock;
+#endif
 }
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00673B10 XB1.2.1 0x82427348 PC1.2 0x006735D0 PC1.1 0x0065DFB0 PC1.0 0x0065E200 XB1.0 ?.
-void ProcessLists::SetSystemTimeClock(float afvalue)
+void ProcessLists::SetSystemTimeClock(NiTime afvalue)
 {
+#ifdef VIBLIVION
+    NiTime kNext = afvalue;
+    if (!NiTimeIsFinite(kNext) || kNext < 0.0)
+        kNext = 0.0;
+    else if (kNext >= 100000.0)
+        kNext = NiTimeWrapPos(kNext, 100000.0);
+    kSystemTimeClock = kNext;
+    fSystemTimeClock = NiTimeToFloat(kSystemTimeClock);
+    fLastSystemTimeClock = fSystemTimeClock;
+    bHasSystemTimeClock = true;
+#else
     fSystemTimeClock = afvalue;
     if (fSystemTimeClock > 100000.0f)
         fSystemTimeClock = 0.0f;
     if (_isnan(fSystemTimeClock) || !_finite(fSystemTimeClock))
         fSystemTimeClock = 0.0f;
-#ifdef VIBLIVION
-    kSystemTimeClock = (double)fSystemTimeClock;
-    fLastSystemTimeClock = fSystemTimeClock;
-    bHasSystemTimeClock = true;
 #endif
 }
 
@@ -584,8 +601,10 @@ void ProcessLists::UpdateProcessLists()
     if (!bHasSystemTimeClock || fSystemTimeClock != fLastSystemTimeClock)
         kSystemTimeClock = (double)fSystemTimeClock;
     kSystemTimeClock += (double)fSecondspassed;
-    if (kSystemTimeClock > 100000.0 || !NiTimeIsFinite(kSystemTimeClock))
+    if (!NiTimeIsFinite(kSystemTimeClock) || kSystemTimeClock < 0.0)
         kSystemTimeClock = 0.0;
+    else if (kSystemTimeClock >= 100000.0)
+        kSystemTimeClock = NiTimeWrapPos(kSystemTimeClock, 100000.0);
     fSystemTimeClock = NiTimeToFloat(kSystemTimeClock);
     fLastSystemTimeClock = fSystemTimeClock;
     bHasSystemTimeClock = true;
@@ -3661,7 +3680,7 @@ void ProcessLists::PlaceActorsinBedsOrChairs()
             Actor* pactor = plist->m_item->IsActor() ? (Actor*)plist->m_item : 0;
             if (pactor && pactor->IsNpc() && !pactor->GetSitSleepState() && !pactor->GetCurrentAIProcess()->GetProcessLevel())
             {
-            pactor->UpdateTimedSystems(fSystemTimeClock);
+            pactor->UpdateTimedSystems(GetSystemTimeClock());
             TESForm* pactorspace = pactor->GetSpace();
             bool bSleep = false;
             PackageLocation* ploc = pactor->GetCurrentPackageLocation();

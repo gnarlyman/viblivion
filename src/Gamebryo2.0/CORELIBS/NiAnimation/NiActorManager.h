@@ -33,20 +33,20 @@ public:
         // Name src: OR PDB.
         // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
         virtual void AnimActivated(NiActorManager* pkManager,
-            SequenceID eSequenceID, float fCurrentTime, float fEventTime){}
+            SequenceID eSequenceID, NiTime fCurrentTime, NiTime fEventTime){}
         // Name src: OR PDB.
         // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
         virtual void AnimDeactivated(NiActorManager* pkManager,
-            SequenceID eSequenceID, float fCurrentTime, float fEventTime){}
+            SequenceID eSequenceID, NiTime fCurrentTime, NiTime fEventTime){}
         // Name src: OR PDB.
         // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
         virtual void TextKeyEvent(NiActorManager* pkManager,
-            SequenceID eSequenceID, const char* pcTextKey, float fCurrentTime,
-            float fEventTime){}
+            SequenceID eSequenceID, const char* pcTextKey, NiTime fCurrentTime,
+            NiTime fEventTime){}
         // Name src: OR PDB.
         // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
         virtual void EndOfSequence(NiActorManager* pkManager,
-            SequenceID eSequenceID, float fCurrentTime, float fEventTime){}
+            SequenceID eSequenceID, NiTime fCurrentTime, NiTime fEventTime){}
 
         // This object should never be instantiated directly, so constructor
         // is protected.
@@ -147,7 +147,7 @@ public:
     // update the state machine.
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    void Update(float fTime);
+    void Update(NiTime fTime);
 
     // Functions for setting/getting the next target animation.
     // Name src: Gamebryo 1.2.2.6.
@@ -225,7 +225,7 @@ public:
     // INVALID_TIME is returned.
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetNextEventTime(EventType eEventType, SequenceID eSequenceID,
+    NiTime GetNextEventTime(EventType eEventType, SequenceID eSequenceID,
         const char* pcTextKey = NULL);
 
     // Activate a sequence separately from the internal state machine. This
@@ -345,10 +345,10 @@ public:
         ~TimelineData();
         // Name src: OR PDB.
         // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-        void SetValues(float fEventTime, EventType eEventType,
+        void SetValues(NiTime fEventTime, EventType eEventType,
             SequenceID eSequenceID, const char* pcTextKey);
 
-        float m_fEventTime;                     // 00. Name src: Gamebryo 1.2.2.6
+        NiTime m_fEventTime;                    // 00. Name src: Gamebryo 1.2.2.6
         EventType m_eEventType;                 // 04. Name src: Gamebryo 1.2.2.6
         SequenceID m_eSequenceID;               // 08. Name src: Gamebryo 1.2.2.6
         NiPointer<NiTextKeyMatch> m_spMatchObject; // 0C. Name src: Gamebryo 2.3.0.1
@@ -382,17 +382,17 @@ protected:
 
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetNextAnimActivatedTime(SequenceID eSequenceID);
+    NiTime GetNextAnimActivatedTime(SequenceID eSequenceID);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetNextAnimDeactivatedTime(SequenceID eSequenceID);
+    NiTime GetNextAnimDeactivatedTime(SequenceID eSequenceID);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetNextTextKeyEventTime(SequenceID eSequenceID,
+    NiTime GetNextTextKeyEventTime(SequenceID eSequenceID,
         const char* pcTextKey);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetNextEndOfSequenceTime(SequenceID eSequenceID);
+    NiTime GetNextEndOfSequenceTime(SequenceID eSequenceID);
 
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
@@ -433,13 +433,13 @@ protected:
     CallbackObject* m_pkCallbackObject;  // Name src: Gamebryo 1.2.2.6
 
     SequenceID m_eTargetID;  // Name src: Gamebryo 1.2.2.6
-    float m_fTime;  // Name src: Gamebryo 1.2.2.6
-    float m_fTimelineRefreshTime;  // Name src: Gamebryo 1.2.2.6
+    NiTime m_fTime;  // Name src: Gamebryo 1.2.2.6
+    NiTime m_fTimelineRefreshTime;  // Name src: Gamebryo 1.2.2.6
     bool m_bBuildTimeline;  // Name src: Gamebryo 1.2.2.6
     bool m_bStartTransition;  // Name src: Gamebryo 1.2.2.6
     TransitionState m_eTransitionState;  // Name src: Gamebryo 1.2.2.6
-    float m_fTransStartTime;  // Name src: Gamebryo 1.2.2.6
-    float m_fTransEndTime;  // Name src: Gamebryo 1.2.2.6
+    NiTime m_fTransStartTime;  // Name src: Gamebryo 1.2.2.6
+    NiTime m_fTransEndTime;  // Name src: Gamebryo 1.2.2.6
     float m_fTransStartFrameTime;  // Name src: Gamebryo 1.2.2.6
     const char* m_pcTargetKey;  // Name src: Gamebryo 1.2.2.6
     SequenceID m_eCurID;  // Name src: Gamebryo 1.2.2.6
@@ -447,7 +447,7 @@ protected:
     SequenceID m_eNextID;  // Name src: Gamebryo 1.2.2.6
     NiControllerSequence* m_pkNextSequence;  // Name src: Gamebryo 1.2.2.6
     bool m_bChainActive;  // Name src: Gamebryo 1.2.2.6
-    float m_fNextChainTime;  // Name src: Gamebryo 1.2.2.6
+    NiTime m_fNextChainTime;  // Name src: Gamebryo 1.2.2.6
     NiTPointerList<unsigned int> m_kChainIDs;  // Name src: Gamebryo 1.2.2.6
     NiTPointerList<float> m_kChainDurations;  // Name src: Gamebryo 1.2.2.6
 

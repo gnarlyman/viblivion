@@ -1014,7 +1014,11 @@ void ActiveEffect::UpdateEffect(float afSecondsElapsed)
             }
             if (eSpellType != 4 && eSpellType != 1 && !FromWornEnchantment())
             {
+#ifdef VIBLIVION
+                if (pEffect->GetEffectSetting()->IsFlagSet(EffectSetting::NO_DURATION) || kElapsedSeconds >= (double)fDuration)
+#else
                 if (pEffect->GetEffectSetting()->IsFlagSet(EffectSetting::NO_DURATION) || fElapsedSeconds >= fDuration)
+#endif
                     bFinished = 1;
             }
             if (pTarget->MagicTargetIsActor() && pTarget)

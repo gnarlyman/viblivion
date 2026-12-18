@@ -1028,8 +1028,8 @@ void HUDMainMenu::UpdateActiveEffectIconList(ActiveEffect* apEffect, bool abDele
         activeFX[uiIndex]->pTile->Set(Tile::eUser1, -1.0f);
         return;
     }
-    float fremaining = apEffect->GetDuration() - apEffect->GetElapsedTime();
     float fDuration = apEffect->GetDuration();
+    float fremaining = (float)((double)fDuration - NiTimeToDouble(apEffect->GetElapsedTimePrecise()));
     activeFX[uiIndex]->pTile->Set(Tile::eUser1, fremaining);
     Tile3D* p3D = dynamic_cast<Tile3D*>(Tile::SearchForTileByID(activeFX[uiIndex]->pTile, 0x11));
     if (p3D)

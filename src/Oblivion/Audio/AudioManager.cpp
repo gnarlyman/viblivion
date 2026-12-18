@@ -2703,10 +2703,17 @@ HRESULT AudioManager::PlayAfter(UInt32 aiID, UInt32 aiDelay, SInt32 aiPlayFlags)
         UInt32 uiType = snd->GetSoundType();
         snd->SetSoundType(uiType | 0x200);
         SoundMessage* pnewMsg;
+#ifdef VIBLIVION
+        if (bMenuMode)
+            pnewMsg = new SoundMessage(AUDIO_MSG_PLAY_AFTER, aiID, (SInt32)aiDelay, 1, 0);
+        else
+            pnewMsg = new SoundMessage(AUDIO_MSG_PLAY_AFTER, aiID, (SInt32)(appTimer.GetTime() + aiDelay), 0, 0);
+#else
         if (bMenuMode)
             pnewMsg = new SoundMessage(AUDIO_MSG_PLAY_AFTER, aiID, -(SInt32)aiDelay, 0, 0);
         else
             pnewMsg = new SoundMessage(AUDIO_MSG_PLAY_AFTER, aiID, appTimer.GetTime() + aiDelay, 0, 0);
+#endif
         pMessages->AddTail(pnewMsg);
         return 0;
     }
@@ -3634,13 +3641,17 @@ HRESULT AudioManager::UpdateAudio(bool abIsInMenuMode, bool abDialogMenu)
             {
             case 7:
             {
-                // Fade out.
+            // Fade out.
                 TESGameSound* ptesSound = GetTESGameSoundByID(pMessage->iID);
                 if (!ptesSound)
                     break;
-                if (appTimer.GetTime() < pMessage->ipData2.iData && ptesSound->GetSystemAttenuation() < 10000)
+                UInt32 uiNow = appTimer.GetTime();
+                UInt32 uiStart = (UInt32)pMessage->iData;
+                UInt32 uiDuration = (UInt32)pMessage->ipData2.iData - uiStart;
+                UInt32 uiElapsed = uiNow - uiStart;
+                if (uiDuration > 0 && uiElapsed < uiDuration && ptesSound->GetSystemAttenuation() < 10000)
                 {
-                    float fLeft = (float)(pMessage->ipData2.iData - appTimer.GetTime()) / (float)(UInt32)(pMessage->ipData2.iData - pMessage->iData);
+                    float fLeft = (float)(uiDuration - uiElapsed) / (float)uiDuration;
                     float fLog = log10(fLeft);
                     SInt32 iAttenuation = (SInt32)(fLog * -2000.0);
                     if (iAttenuation >= 10000)
@@ -3670,9 +3681,13 @@ HRESULT AudioManager::UpdateAudio(bool abIsInMenuMode, bool abDialogMenu)
                     ptesSound->SetSystemAttenuation(10000);
                     ptesSound->Play((bool)((ptesSound->GetSoundType() >> 4) & 1));
                 }
-                if (appTimer.GetTime() < pMessage->ipData2.iData && ptesSound->GetSystemAttenuation())
+                UInt32 uiNow = appTimer.GetTime();
+                UInt32 uiStart = (UInt32)pMessage->iData;
+                UInt32 uiDuration = (UInt32)pMessage->ipData2.iData - uiStart;
+                UInt32 uiElapsed = uiNow - uiStart;
+                if (uiDuration > 0 && uiElapsed < uiDuration && ptesSound->GetSystemAttenuation())
                 {
-                    float fLeft = (float)(pMessage->ipData2.iData - appTimer.GetTime()) / (float)(UInt32)(pMessage->ipData2.iData - pMessage->iData);
+                    float fLeft = (float)(uiDuration - uiElapsed) / (float)uiDuration;
                     float fLog = log10(1.0f - fLeft);
                     SInt32 iAttenuation = (SInt32)(fLog * -2000.0);
                     if (iAttenuation >= 10000)
@@ -3691,7 +3706,17 @@ HRESULT AudioManager::UpdateAudio(bool abIsInMenuMode, bool abDialogMenu)
                 break;
             }
             case AUDIO_MSG_PLAY_AFTER:
-                // Voice start: a negative start is a delay from now.
+                // Voice start: a negative start (or ipData2.iData != 0) is a delay from now.
+#ifdef VIBLIVION
+                if (pMessage->ipData2.iData != 0)
+                {
+                    pMessage->iData = (SInt32)(appTimer.GetTime() + (UInt32)pMessage->iData);
+                    pMessage->ipData2.iData = 0;
+                    break;
+                }
+                if ((SInt32)((UInt32)pMessage->iData - appTimer.GetTime()) > 20)
+                    break;
+#else
                 if ((SInt32)pMessage->iData < 0)
                 {
                     pMessage->iData = appTimer.GetTime() - pMessage->iData;
@@ -3699,6 +3724,7 @@ HRESULT AudioManager::UpdateAudio(bool abIsInMenuMode, bool abDialogMenu)
                 }
                 if (appTimer.GetTime() < pMessage->iData - 20)
                     break;
+#endif
                 if (TESGameSound* pSnd = GetTESGameSound(pMessage->iID))
                 {
                     SInt32 iOff = pMessage->iData - appTimer.GetTime();

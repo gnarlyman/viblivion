@@ -4588,7 +4588,8 @@ void HighProcess::SaveGame(UInt32 aiFlags, MobileObject* pmob)
         pSaveLoadGame->SaveGameData(&cLastTurn, 1);
         pSaveLoadGame->SaveGameData(&cLastTurnDir, 1);
         pSaveLoadGame->SaveGameData(&fEvaluateAquireTimer, 4);
-        pSaveLoadGame->SaveGameData(&fVoiceTimer, 4);
+        float fVoiceTimerSave = NiTimeToFloat(fVoiceTimer);
+        pSaveLoadGame->SaveGameData(&fVoiceTimerSave, 4);
         pSaveLoadGame->SaveGameData(&cLastTurn, 1);
     }
     SAVE_BLOCK_END(OBLIVION_SRC_LINE(0x2B9B, 0x2B5C, 0x2B5C), ".\\AI\\HighProcess.cpp");
@@ -4754,7 +4755,9 @@ void HighProcess::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags, MobileObject* 
         pSaveLoadGame->LoadGameData(&cLastTurn, 1);
         pSaveLoadGame->LoadGameData(&cLastTurnDir, 1);
         pSaveLoadGame->LoadGameData(&fEvaluateAquireTimer, 4);
-        pSaveLoadGame->LoadGameData(&fVoiceTimer, 4);
+        float fVoiceTimerLoad = 0.0f;
+        pSaveLoadGame->LoadGameData(&fVoiceTimerLoad, 4);
+        fVoiceTimer = fVoiceTimerLoad;
         pSaveLoadGame->LoadGameData(&cLastTurn, 1);
         if (pSaveLoadGame->GetCurrentVersion() < 0x7D)
         {

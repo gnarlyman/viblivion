@@ -2181,11 +2181,11 @@ const float NiControllerSequence::INVALID_TIME = -FLT_MAX;
 
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-float NiControllerSequence::GetTimeAt(const char* pcTextKey, float fCurrentTime)
+NiTime NiControllerSequence::GetTimeAt(const char* pcTextKey, NiTime fCurrentTime)
 {
     // Need to find first occurence of pcTextKey _after_ fCurrentTime.
     float fMatchFrame = m_fBeginKeyTime;
-    float fCurrentFrame = ComputeScaledTime(NiTime(fCurrentTime) + m_fOffset, false);
+    float fCurrentFrame = ComputeScaledTime(fCurrentTime + m_fOffset, false);
 
     bool bFirstMatch = (m_eCycleType == NiTimeController::LOOP);
     bool bExactMatch = false;
@@ -2223,7 +2223,7 @@ float NiControllerSequence::GetTimeAt(const char* pcTextKey, float fCurrentTime)
     if (!bExactMatch && m_eCycleType == NiTimeController::LOOP)
         fMatchFrame += m_fEndKeyTime - m_fBeginKeyTime;
 
-    return (fMatchFrame - fCurrentFrame) / m_fFrequency + fCurrentTime;
+    return fCurrentTime + ((double)fMatchFrame - (double)fCurrentFrame) / (double)m_fFrequency;
 }
 
 // Name src: Gamebryo 1.2.2.6.

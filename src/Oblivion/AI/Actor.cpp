@@ -3415,7 +3415,8 @@ void Actor::SaveGame(UInt32 aiFlags)
 {
     MobileObject::SaveGame(aiFlags);
     SAVE_BLOCK_BEGIN_LOG();
-    SaveGameData(&fLastUpdate, 4);
+    float fLastUpdateSave = NiTimeToFloat(fLastUpdate);
+    SaveGameData(&fLastUpdateSave, 4);
     SaveGameData(&bForceRun, 1);
     SaveGameData(&bForceSneak, 1);
     SaveGameData(&bProcessMe, 1);
@@ -4806,16 +4807,24 @@ void Actor::Process(float afDelta)
 #else
     if (!bProcessMe && !pSaveLoadGame->GetLoading())
     {
-        float afClockTime = g_processManager.GetSystemTimeClock();
-        afDelta = afClockTime - fLastUpdate;
+        NiTime afClockTime = g_processManager.GetSystemTimeClock();
+        afDelta = (float)NiTimeDiff(afClockTime, fLastUpdate);
         if (this->fLastUpdate > afClockTime || this->fLastUpdate < 0.0f)
         {
-            fLastUpdate = afClockTime;
-            afDelta = 0.0f;
-            if (afClockTime > 0.0f && afClockTime < 0.3f)
+            double dWrapped = (NiTimeToDouble(afClockTime) + 100000.0) - NiTimeToDouble(this->fLastUpdate);
+            if (this->fLastUpdate >= 0.0f && afClockTime >= 0.0f && dWrapped > 0.0 && dWrapped < 0.3)
             {
-                fLastUpdate = 0.0f;
-                afDelta = afClockTime;
+                afDelta = (float)dWrapped;
+            }
+            else
+            {
+                fLastUpdate = afClockTime;
+                afDelta = 0.0f;
+                if (afClockTime > 0.0f && afClockTime < 0.3f)
+                {
+                    fLastUpdate = 0.0f;
+                    afDelta = NiTimeToFloat(afClockTime);
+                }
             }
         }
         pCurrentProcess->ComputeLastTimeProcessed();
@@ -4946,17 +4955,25 @@ void Actor::Process(float afDelta)
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x005FAAE0 XB1.2.1 0x8236DB40 PC1.2 0x005FA920 PC1.1 0x005EE450 PC1.0 0x005EE540 XB1.0 ?.
-void Actor::UpdateTimedSystems(float afClockTime)
+void Actor::UpdateTimedSystems(NiTime afClockTime)
 {
-    float fdelta = afClockTime - fLastUpdate;
+    float fdelta = (float)NiTimeDiff(afClockTime, fLastUpdate);
     if (this->fLastUpdate > afClockTime || this->fLastUpdate < 0.0f)
     {
-        fLastUpdate = afClockTime;
-        fdelta = 0.0f;
-        if (afClockTime > 0.0f && afClockTime < 0.3f)
+        double dWrapped = (NiTimeToDouble(afClockTime) + 100000.0) - NiTimeToDouble(this->fLastUpdate);
+        if (this->fLastUpdate >= 0.0f && afClockTime >= 0.0f && dWrapped > 0.0 && dWrapped < 0.3)
         {
-            fLastUpdate = 0.0f;
-            fdelta = afClockTime;
+            fdelta = (float)dWrapped;
+        }
+        else
+        {
+            fLastUpdate = afClockTime;
+            fdelta = 0.0f;
+            if (afClockTime > 0.0f && afClockTime < 0.3f)
+            {
+                fLastUpdate = 0.0f;
+                fdelta = NiTimeToFloat(afClockTime);
+            }
         }
     }
     UpdateMagic(fdelta);
@@ -6090,7 +6107,9 @@ void Actor::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags)
         LOAD_BLOCK_BEGIN_OUTER(OBLIVION_SRC_LINE(0x4403, 0x4370, 0x435F), ".\\AI\\Actor.cpp");
         eLifeState = eprevLifeState;
         this->bDeadFlag = brestoreDeadFlag;
-        LoadGameData(&fLastUpdate, 4);
+        float fLastUpdateLoad = -1.0f;
+        LoadGameData(&fLastUpdateLoad, 4);
+        fLastUpdate = fLastUpdateLoad;
         LoadGameData(&bForceRun, 1);
         LoadGameData(&bForceSneak, 1);
         if (pSaveLoadGame->GetCurrentVersion() >= 0x25)
@@ -16424,7 +16443,7 @@ SettingT<INISettingCollection> bDisableHeadTracking("bDisableHeadTracking:Genera
 
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-float HighProcess::GetVoiceTimer()
+NiTime HighProcess::GetVoiceTimer()
 {
     return fVoiceTimer;
 }

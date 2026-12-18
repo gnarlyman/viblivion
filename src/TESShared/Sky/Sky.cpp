@@ -1671,11 +1671,13 @@ void Sky::UpdateSound()
                     continue;
                 UInt32 uiNow = GetTickCount();
                 UInt32 uiNext = pCurrentSound->GetNextCheck();
-                if (uiNext > 0x80000000)
-                    uiNext = 0x80000000;
-                if (uiNow <= uiNext)
+                UInt32 uiNow31 = uiNow & 0x7FFFFFFF;
+                if (uiNext != 0 && !(((uiNow31 - uiNext) & 0x7FFFFFFF) - 1u < 0x3FFFFFFFu))
                     continue;
-                pCurrentSound->SetNextCheck(uiNow + 30);
+                UInt32 uiScheduled = (uiNow + 30) & 0x7FFFFFFF;
+                if (!uiScheduled)
+                    uiScheduled = 1;
+                pCurrentSound->SetNextCheck(uiScheduled);
                 UInt8 ucChance = pCurrentSound->pWeather->GetWeatherDataRaw(TESWeather::WD_THUNDER_FREQ);
                 if ((SInt32)Random() % (ucChance * SkySound::ucThunderCount))
                     continue;
@@ -1896,11 +1898,13 @@ bool SkySound::HandleCheckTime(SInt32 aiInterval)
 {
     UInt32 uiNow = GetTickCount();
     UInt32 uiLimit = uiData & 0x7FFFFFFF;
-    if (uiLimit > 0x80000000)
-        uiLimit = 0x80000000;
-    if (uiNow > uiLimit)
+    UInt32 uiNow31 = uiNow & 0x7FFFFFFF;
+    if (uiLimit == 0 || ((uiNow31 - uiLimit) & 0x7FFFFFFF) - 1u < 0x3FFFFFFFu)
     {
-        uiData = (uiData & 0x80000000) | ((uiNow + aiInterval) & 0x7FFFFFFF);
+        UInt32 uiNext = (uiNow + (UInt32)aiInterval) & 0x7FFFFFFF;
+        if (!uiNext)
+            uiNext = 1;
+        uiData = (uiData & 0x80000000) | uiNext;
         return true;
     }
     return false;

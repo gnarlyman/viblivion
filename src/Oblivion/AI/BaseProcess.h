@@ -3,6 +3,7 @@
 #define OBLIVION_BASEPROCESS_H
 
 #include "Gamebryo2.0/CORELIBS/NiMain/NiPoint3.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include <stdio.h>
 #include <string.h>
 #include "TESShared/ActorValue.h"
@@ -1393,7 +1394,7 @@ public:
     SInt32 iCurrentProcedureIndex;                       // 04. Name src: OR PDB
     TESPackage* pCurrentPackage;                // 08 current package. Name src: OR PDB
     float fPackageStartTime;                        // 0C. Name src: OR PDB
-    float fSystemTimeClock;                        // 10. Name src: OR PDB
+    NiTime fSystemTimeClock;                        // 10. Name src: OR PDB
 };
 
 // Enum src: OR PDB

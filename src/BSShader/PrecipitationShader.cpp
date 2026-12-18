@@ -213,13 +213,53 @@ UInt32 PrecipitationShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinI
             pProperty->GetParameters(kVelocity, kMin, kMax, fParams.z);
             int iNonZeroAxes = (kVelocity.x != 0.0f) + (kVelocity.y != 0.0f) + (kVelocity.z != 0.0f);
             double dBoxPeriod = 0.0;
-            if (iNonZeroAxes == 1)
+            if (iNonZeroAxes >= 1)
             {
-                int iAxis = (kVelocity.x != 0.0f) ? 0 : ((kVelocity.y != 0.0f) ? 1 : 2);
-                double dSpan = (double)(&kMax.x)[iAxis] - (double)(&kMin.x)[iAxis];
-                double dSpeed = fabs((double)(&kVelocity.x)[iAxis]);
-                if (dSpan > 0.0 && dSpeed > 0.0)
-                    dBoxPeriod = dSpan / dSpeed;
+                bool bCommensurate = true;
+                for (int iAxis = 0; iAxis < 3; iAxis++)
+                {
+                    double dSpeed = fabs((double)(&kVelocity.x)[iAxis]);
+                    if (dSpeed == 0.0)
+                        continue;
+                    double dSpan = (double)(&kMax.x)[iAxis] - (double)(&kMin.x)[iAxis];
+                    if (dSpan <= 0.0)
+                    {
+                        bCommensurate = false;
+                        dBoxPeriod = 0.0;
+                        break;
+                    }
+                    double dAxisPeriod = dSpan / dSpeed;
+                    if (dBoxPeriod == 0.0)
+                    {
+                        dBoxPeriod = dAxisPeriod;
+                    }
+                    else if (fabs(dAxisPeriod - dBoxPeriod) > 1e-6 * dBoxPeriod)
+                    {
+                        // Check small integer ratio p/q so multi-axis wind shares an exact wrap period.
+                        bool bFoundCommon = false;
+                        for (int q = 1; q <= 32; q++)
+                        {
+                            double dCandidate = dBoxPeriod * (double)q;
+                            if (dCandidate > 4096.0)
+                                break;
+                            double dRatio = dCandidate / dAxisPeriod;
+                            double dNearest = floor(dRatio + 0.5);
+                            if (dNearest >= 1.0 && fabs(dRatio - dNearest) <= 1e-5)
+                            {
+                                dBoxPeriod = dCandidate;
+                                bFoundCommon = true;
+                                break;
+                            }
+                        }
+                        if (!bFoundCommon)
+                        {
+                            bCommensurate = false;
+                            break;
+                        }
+                    }
+                }
+                if (!bCommensurate || dBoxPeriod <= 0.0)
+                    dBoxPeriod = 4096.0;
             }
             if (dBoxPeriod > 0.0)
             {

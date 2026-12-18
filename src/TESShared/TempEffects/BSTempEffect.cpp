@@ -57,8 +57,10 @@ UInt32 BSTempEffect::GetSaveSize()
 // FUNCTION PC1.2.1 0x0056BD80 XB1.2.1 0x822C5878 PC1.2 0x0056BCA0 PC1.1 0x0055F370 PC1.0 0x0055F960 XB1.0 ?.
 void BSTempEffect::SaveGame()
 {
-    pSaveLoadGame->SaveGameData(&fLifetime, sizeof(fLifetime));
-    pSaveLoadGame->SaveGameData(&fAge, sizeof(fAge));
+    float fLifetimeSave = NiTimeToFloat(fLifetime);
+    float fAgeSave = NiTimeToFloat(fAge);
+    pSaveLoadGame->SaveGameData(&fLifetimeSave, sizeof(fLifetimeSave));
+    pSaveLoadGame->SaveGameData(&fAgeSave, sizeof(fAgeSave));
     UInt32 icellID = 0;
     if ((pCell))
         icellID = (pCell)->GetFormID();
@@ -70,8 +72,12 @@ void BSTempEffect::SaveGame()
 bool BSTempEffect::LoadGame()
 {
     bool result = true;
-    pSaveLoadGame->LoadGameData(&fLifetime, sizeof(fLifetime));
-    pSaveLoadGame->LoadGameData(&fAge, sizeof(fAge));
+    float fLifetimeLoad = 0.0f;
+    float fAgeLoad = 0.0f;
+    pSaveLoadGame->LoadGameData(&fLifetimeLoad, sizeof(fLifetimeLoad));
+    pSaveLoadGame->LoadGameData(&fAgeLoad, sizeof(fAgeLoad));
+    fLifetime = fLifetimeLoad;
+    fAge = fAgeLoad;
     UInt32 icellID;
     pSaveLoadGame->LoadNumericID(&icellID, sizeof(icellID));
     pCell = dynamic_cast<TESObjectCELL*>(TESForm::GetFormByNumericID(icellID));

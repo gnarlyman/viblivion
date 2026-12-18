@@ -165,7 +165,7 @@ inline void NiActorManager::ClearAllRegisteredCallbacks()
 //---------------------------------------------------------------------------
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline float NiActorManager::GetNextEventTime(EventType eEventType,
+inline NiTime NiActorManager::GetNextEventTime(EventType eEventType,
     SequenceID eSequenceID, const char* pcTextKey)
 {
     switch (eEventType)
@@ -219,7 +219,7 @@ inline void NiActorManager::CallbackData::SetTextKey(const char* pcTextKey)
 //---------------------------------------------------------------------------
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline void NiActorManager::TimelineData::SetValues(float fEventTime,
+inline void NiActorManager::TimelineData::SetValues(NiTime fEventTime,
     EventType eEventType, SequenceID eSequenceID, const char* pcTextKey)
 {
     m_fEventTime = fEventTime;
@@ -230,7 +230,7 @@ inline void NiActorManager::TimelineData::SetValues(float fEventTime,
 //---------------------------------------------------------------------------
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline float NiActorManager::GetNextEndOfSequenceTime(SequenceID eSequenceID)
+inline NiTime NiActorManager::GetNextEndOfSequenceTime(SequenceID eSequenceID)
 {
     // This function returns the next time that the "end" text key will occur
     // in the specified sequence. This is a convenience function for a

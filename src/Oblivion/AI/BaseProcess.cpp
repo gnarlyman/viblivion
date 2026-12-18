@@ -266,7 +266,8 @@ void BaseProcess::SaveGame(UInt32 aiFlags, MobileObject* pmob)
         pSaveLoadGame->SaveGameData(&iCurrentProcedureIndex, 4);
     }
     pSaveLoadGame->SaveGameData(&fPackageStartTime, 4);
-    pSaveLoadGame->SaveGameData(&fSystemTimeClock, 4);
+    float fSystemTimeClockSave = NiTimeToFloat(fSystemTimeClock);
+    pSaveLoadGame->SaveGameData(&fSystemTimeClockSave, 4);
     SAVE_BLOCK_END(0x122, ".\\AI\\BaseProcess.cpp");
 }
 
@@ -327,7 +328,9 @@ void BaseProcess::LoadGame(UInt32 aiFlags, UInt32 aiCurrentFlags, MobileObject* 
         this->iCurrentProcedureIndex = -1;
     }
     pSaveLoadGame->LoadGameData(&fPackageStartTime, 4);
-    pSaveLoadGame->LoadGameData(&fSystemTimeClock, 4);
+    float fSystemTimeClockLoad = 0.0f;
+    pSaveLoadGame->LoadGameData(&fSystemTimeClockLoad, 4);
+    fSystemTimeClock = fSystemTimeClockLoad;
     LOAD_BLOCK_END_NORETURN(0x17B, ".\\AI\\BaseProcess.cpp")
 }
 

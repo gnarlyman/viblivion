@@ -368,7 +368,7 @@ extern SettingT<GameSettingCollection> iMaxPlayerSummonedCreatures;
 void SummonCreatureEffect::LimitPlayerSummonedCreatures()
 {
     BSSimpleList<ActiveEffect*>* plist = pPlayer->GetActiveEffectList();
-    float fOldest = -FLT_MAX;
+    NiTime kOldest = -FLT_MAX;
     ActiveEffect* pOldest = 0;
     SInt32 iCount = 0;
     while (plist)
@@ -379,9 +379,9 @@ void SummonCreatureEffect::LimitPlayerSummonedCreatures()
         if (pEffect->GetEffectItem()->GetEffectSetting()->IsAssociatedItemUsed() && pEffect->GetEffectItem()->GetEffectSetting()->IsFlagSet(EffectSetting::USE_ASSOCIATED_CREATURE))
         {
             iCount++;
-            if (pEffect->GetElapsedTime() > fOldest)
+            if (pEffect->GetElapsedTimePrecise() > kOldest)
             {
-                fOldest = pEffect->GetElapsedTime();
+                kOldest = pEffect->GetElapsedTimePrecise();
                 pOldest = pEffect;
             }
         }

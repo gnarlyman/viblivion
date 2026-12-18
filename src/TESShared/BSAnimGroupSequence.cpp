@@ -374,26 +374,55 @@ void BSAnimGroupSequence::SaveGame(NiTime afTime)
     else
     {
         NiTime kRelOffset = m_fOffset + afTime;
+        double dRel = NiTimeToDouble(kRelOffset);
         double dSpan = (double)m_fEndKeyTime - (double)m_fBeginKeyTime;
+        float fAf = NiTimeToFloat(afTime);
+        double dUlpAf = (fAf > 0.0f && NiTimeIsFinite(afTime)) ? ((double)nextafterf(fAf, FLT_MAX) - (double)fAf) : 0.0;
         if (m_eCycleType == NiTimeController::LOOP && !m_pkPartnerSequence && m_fFrequency > 0.0f && dSpan > 0.0)
         {
             double dPeriod = dSpan / (double)m_fFrequency;
-            if (dPeriod > 0.0 && NiTimeAbs(kRelOffset) >= dPeriod)
+            double dMinKeep = 300.0;
+            if (24.0 * dUlpAf > dMinKeep)
+                dMinKeep = 24.0 * dUlpAf;
+            if (2.0 * dPeriod > dMinKeep)
+                dMinKeep = 2.0 * dPeriod;
+            if (dPeriod > 0.0 && dRel > dMinKeep + dPeriod)
             {
-                foffset = (float)NiTimeWrapPos(kRelOffset, dPeriod);
-                if (m_fLastTime != -NI_INFINITY && NiTimeAbs(m_fLastTime) >= dPeriod)
-                    fLastTimeSave = (float)NiTimeWrapPos(m_fLastTime, dPeriod);
-                if (m_fWeightedLastTime != -NI_INFINITY && NiTimeAbs(m_fWeightedLastTime) >= dPeriod)
-                    fWeightedSave = (float)NiTimeWrapPos(m_fWeightedLastTime, dPeriod);
+                double dCycles = floor((dRel - dMinKeep) / dPeriod);
+                foffset = (float)(dRel - dCycles * dPeriod);
+                if (m_fLastTime != -NI_INFINITY)
+                    fLastTimeSave = (float)(NiTimeToDouble(m_fLastTime) - dCycles * dPeriod);
+                if (m_fWeightedLastTime != -NI_INFINITY)
+                    fWeightedSave = (float)(NiTimeToDouble(m_fWeightedLastTime) - dCycles * dSpan);
             }
             else
             {
-                foffset = NiTimeToFloat(kRelOffset);
+                foffset = (float)dRel;
             }
         }
         else
         {
-            foffset = NiTimeToFloat(kRelOffset);
+            foffset = (float)dRel;
+        }
+        if (dUlpAf > 0.0 && foffset > 0.0f)
+        {
+            float fRetailSeqTime = (foffset - fAf) + fAf;
+            if (fRetailSeqTime > 0.0f)
+            {
+                float fRetailStart = fAf - fRetailSeqTime;
+                if (fRetailStart < 0.0f)
+                    fRetailStart = 0.0f;
+                float fRetailStep = fRetailSeqTime * 0.05f;
+                if (fRetailStep < 0.016666600480675697f)
+                    fRetailStep = 0.016666600480675697f;
+                if (fRetailStart < fAf && (fRetailStart + fRetailStep <= fRetailStart || fAf - fRetailStep >= fAf))
+                {
+                    float fSafeOffset = nextafterf(0.5f * (float)dUlpAf, 0.0f);
+                    if (m_fLastTime != -NI_INFINITY)
+                        fLastTimeSave += fSafeOffset - foffset;
+                    foffset = fSafeOffset;
+                }
+            }
         }
     }
     pSaveLoadGame->SaveGameData(&foffset, 4);
@@ -467,19 +496,7 @@ void BSAnimGroupSequence::LoadGame(NiTime afTime)
     }
     else
     {
-        double dOffset = (double)foffset;
-        double dSpan = (double)m_fEndKeyTime - (double)m_fBeginKeyTime;
-        if (m_eCycleType == NiTimeController::LOOP && !m_pkPartnerSequence && m_fFrequency > 0.0f && dSpan > 0.0)
-        {
-            double dPeriod = dSpan / (double)m_fFrequency;
-            if (dPeriod > 0.0 && fabs(dOffset) >= 4096.0 && fabs(dOffset) >= dPeriod)
-            {
-                dOffset = fmod(dOffset, dPeriod);
-                if (dOffset < 0.0)
-                    dOffset += dPeriod;
-            }
-        }
-        m_fOffset = NiTime(dOffset) - afTime;
+        m_fOffset = NiTime((double)foffset) - afTime;
     }
     pSaveLoadGame->LoadGameData(&fLastTimeLoad, 4);
     pSaveLoadGame->LoadGameData(&fWeightedLoad, 4);

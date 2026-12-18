@@ -13,6 +13,10 @@
 // GLOBAL PC1.2.1 0x00B06704 XB1.2.1 ? PC1.2 0x00B06704 PC1.1 0x00AEEAB0 PC1.0 0x00AD7ED0 XB1.0 ?. Name src: OR PDB
 SettingT<INISettingCollection> fGlobalTimeMultiplier("fGlobalTimeMultiplier:General", 1.0f);
 
+#ifdef VIBLIVION
+static bool s_bResetHiResClock = true;
+#endif
+
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0047D0F0 XB1.2.1 0x821A8DF0 PC1.2 0x0047CF20 PC1.1 0x00475EF0 PC1.0 0x00475F80 XB1.0 ?.
 void BSTimer::Enable()
@@ -22,6 +26,9 @@ void BSTimer::Enable()
         UInt32 itickCount = GetTickCount();
         iLastTime = itickCount - iLastTime;
         iFirstTime = itickCount - iFirstTime;
+#ifdef VIBLIVION
+        s_bResetHiResClock = true;
+#endif
     }
 }
 
@@ -49,6 +56,9 @@ void BSTimer::Init(UInt32 aiTime)
     iFirstTime = aiTime;
     kPreciseTimeSeconds = 0.0;
     kPreciseTimeMs = 0.0;
+#ifdef VIBLIVION
+    s_bResetHiResClock = true;
+#endif
 }
 
 #ifdef VIBLIVION
@@ -61,9 +71,11 @@ void BSTimer::UpdateHiRes()
     LARGE_INTEGER know;
     QueryPerformanceCounter(&know);
     if (!s_kFreq.QuadPart)
-    {
         QueryPerformanceFrequency(&s_kFreq);
+    if (s_bResetHiResClock)
+    {
         s_kLast = know;
+        s_bResetHiResClock = false;
     }
     double dseconds = (double)(know.QuadPart - s_kLast.QuadPart) / (double)s_kFreq.QuadPart;
     s_kLast = know;
@@ -73,30 +85,27 @@ void BSTimer::UpdateHiRes()
     iCurrentFaceGenTime = iscaleTime;
     if (QEnabled())
     {
-        double dScaledSeconds;
+        double dUnscaledSeconds;
         if (fClamp != 0.0f)
         {
             float fTotal = fClampRemainder + fClamp;
             UInt32 iclampTicks = (UInt32)fTotal;
             fClampRemainder = fTotal - (float)iclampTicks;
             iscaleTime = iLastTime + iclampTicks;
-            dScaledSeconds = (double)fClamp * 0.001;
+            dUnscaledSeconds = (double)fClamp * 0.001;
             fDelta = fClamp * 0.001f;
         }
         else
         {
             if (dseconds < 0.0)
                 dseconds = 0.0;
-            else if (dseconds > 0.166)
-                dseconds = 0.166;
-            dScaledSeconds = dseconds;
-            fDelta = (float)dseconds;
+            dUnscaledSeconds = dseconds;
+            double dClampedSeconds = dseconds > 0.166 ? 0.166 : dseconds;
+            fDelta = (float)dClampedSeconds;
         }
         iLastTime = iscaleTime;
-        const double dMult = (double)fGlobalTimeMultiplier.uValue.f;
-        dScaledSeconds *= dMult;
-        kPreciseTimeSeconds += dScaledSeconds;
-        kPreciseTimeMs += dScaledSeconds * 1000.0;
+        kPreciseTimeSeconds += dUnscaledSeconds;
+        kPreciseTimeMs += dUnscaledSeconds * 1000.0;
         fDelta = fDelta * fGlobalTimeMultiplier.uValue.f;
     }
     else
@@ -115,17 +124,20 @@ void BSTimer::Update(UInt32 aiTime)
     iCurrentFaceGenTime = iscaleTime;
     if (QEnabled())
     {
+        double dUnscaledMs;
         if (fClamp != 0.0f)
         {
             float fTotal = fClampRemainder + fClamp;
             UInt32 iclampTicks = (UInt32)fTotal;
             fClampRemainder = fTotal - (float)iclampTicks;
             iscaleTime = iLastTime + iclampTicks;
+            dUnscaledMs = (double)fClamp;
             fDelta = fClamp * 0.001f;
         }
         else
         {
             UInt32 idelta = iscaleTime - iLastTime;
+            dUnscaledMs = (double)idelta;
             if (!idelta)
                 idelta = 1;
             else if ((float)idelta > 166.66667f)
@@ -133,9 +145,9 @@ void BSTimer::Update(UInt32 aiTime)
             fDelta = (float)idelta * 0.001f;
         }
         iLastTime = iscaleTime;
+        kPreciseTimeMs += dUnscaledMs;
+        kPreciseTimeSeconds += dUnscaledMs * 0.001;
         fDelta = fDelta * fGlobalTimeMultiplier.uValue.f;
-        kPreciseTimeSeconds += (double)fDelta;
-        kPreciseTimeMs += (double)fDelta * 1000.0;
     }
     else
         fDelta = 0.0f;

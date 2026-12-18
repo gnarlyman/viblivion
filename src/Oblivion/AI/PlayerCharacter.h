@@ -1175,7 +1175,15 @@ public:
     void ResetLastPlayingTimeUpdate() { iLastPlayingTimeUpdate = GetTickCount(); }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    void UpdateTotalPlayingTime() { iTotalPlayingTime += GetTickCount() - iLastPlayingTimeUpdate; ResetLastPlayingTimeUpdate(); }
+    void UpdateTotalPlayingTime()
+    {
+        UInt32 uiDelta = GetTickCount() - iLastPlayingTimeUpdate;
+        if (0xFFFFFFFFu - iTotalPlayingTime < uiDelta)
+            iTotalPlayingTime = 0xFFFFFFFFu;
+        else
+            iTotalPlayingTime += uiDelta;
+        ResetLastPlayingTimeUpdate();
+    }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 0x8218CBD0 PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     UInt32 GetTotalPlayingTime() { UpdateTotalPlayingTime(); return iTotalPlayingTime; }

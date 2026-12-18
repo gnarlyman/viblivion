@@ -165,7 +165,10 @@ void MagicHitEffect::SaveGame(ActiveEffect* apEffect, TESObjectREFR* apTarget)
     pSaveLoadGame->SaveGameData(&fAgeSave, 4);
     pSaveLoadGame->SaveGameData(&bFinished, 1);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x72)
-        pSaveLoadGame->SaveGameData(&fLifetime, 4);
+    {
+        float fLifetimeSave = NiTimeToFloat(fLifetime);
+        pSaveLoadGame->SaveGameData(&fLifetimeSave, 4);
+    }
 }
 
 // Name & args src: OR PDB.
@@ -177,7 +180,11 @@ void MagicHitEffect::LoadGame(ActiveEffect* apEffect, TESObjectREFR* apTarget)
     fAge = fAgeLoad;
     pSaveLoadGame->LoadGameData(&bFinished, 1);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x72)
-        pSaveLoadGame->LoadGameData(&fLifetime, 4);
+    {
+        float fLifetimeLoad = FLT_MAX;
+        pSaveLoadGame->LoadGameData(&fLifetimeLoad, 4);
+        fLifetime = fLifetimeLoad;
+    }
     pEffect = apEffect;
     pTarget = apTarget;
 }

@@ -351,7 +351,7 @@ NiBoneLODController* NiActorManager::FindBoneLODController(
 //---------------------------------------------------------------------------
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-void NiActorManager::Update(float fTime)
+void NiActorManager::Update(NiTime fTime)
 {
     NiKFMTool::KFM_RC eRC;
 
@@ -365,7 +365,7 @@ void NiActorManager::Update(float fTime)
         {
             if (m_eTransitionState == BLENDING)
             {
-                float fDuration = m_fTransEndTime - m_fTransStartTime;
+                float fDuration = NiTimeToFloat(m_fTransEndTime - m_fTransStartTime);
                 bool bSuccess = m_spManager->BlendFromSequence(
                     m_pkCurSequence, m_pkNextSequence, fDuration,
                     m_pcTargetKey);
@@ -416,8 +416,8 @@ void NiActorManager::Update(float fTime)
 
                     // Get the time until the end of the sequence.
                     assert(eDesiredID == m_eCurID);
-                    fDuration = pkSequence->GetTimeAt("end", m_fTime) -
-                        m_fTime;
+                    fDuration = NiTimeToFloat(pkSequence->GetTimeAt("end", m_fTime) -
+                        m_fTime);
 
                     // This is to compensate for the fact that there
                     // is a frame delay. We assume no worse than 30fps.
@@ -580,7 +580,7 @@ void NiActorManager::Update(float fTime)
                         break;
                     }
 
-                    float fTempTime = m_pkCurSequence->GetTimeAt(
+                    NiTime fTempTime = m_pkCurSequence->GetTimeAt(
                         pkPair->GetStartKey(), m_fTime);
                     if (fTempTime != NiControllerSequence::INVALID_TIME &&
                         fTempTime >= m_fTime &&
@@ -739,7 +739,7 @@ void NiActorManager::BuildTimeline()
 void NiActorManager::AddTimelineDataObject(EventType eEventType,
     SequenceID eSequenceID, const char* pcTextKey)
 {
-    float fEventTime = GetNextEventTime(eEventType, eSequenceID, pcTextKey);
+    NiTime fEventTime = GetNextEventTime(eEventType, eSequenceID, pcTextKey);
     if (fEventTime != INVALID_TIME)
     {
         bool bInsertedObject = false;
@@ -1514,7 +1514,7 @@ NiActorManager::CompletionInfoPtr
 //---------------------------------------------------------------------------
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-float NiActorManager::GetNextAnimActivatedTime(SequenceID eSequenceID)
+NiTime NiActorManager::GetNextAnimActivatedTime(SequenceID eSequenceID)
 {
     // This function returns the next time that the indicated animation will
     // be fully activated (i.e., not being blended or morphed). If the
@@ -1548,7 +1548,7 @@ float NiActorManager::GetNextAnimActivatedTime(SequenceID eSequenceID)
         return INVALID_TIME;
     }
 
-    float fAnimActivatedTime = m_fTransEndTime;
+    NiTime fAnimActivatedTime = m_fTransEndTime;
     NiKFMTool::Transition* pkTransition = m_spKFMTool->GetTransition(m_eCurID,
         m_eNextID);
     assert(pkTransition && pkTransition->GetType() != NiKFMTool::TYPE_CHAIN);
@@ -1642,7 +1642,7 @@ float NiActorManager::GetNextAnimActivatedTime(SequenceID eSequenceID)
 //---------------------------------------------------------------------------
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-float NiActorManager::GetNextAnimDeactivatedTime(SequenceID eSequenceID)
+NiTime NiActorManager::GetNextAnimDeactivatedTime(SequenceID eSequenceID)
 {
     // This function returns the next time that the indicated animation will
     // be fully deactivated (i.e., not being blended or morphed). If the next
@@ -1681,7 +1681,7 @@ float NiActorManager::GetNextAnimDeactivatedTime(SequenceID eSequenceID)
         return INVALID_TIME;
     }
 
-    float fAnimDeactivatedTime = m_fTransStartTime;
+    NiTime fAnimDeactivatedTime = m_fTransStartTime;
     NiKFMTool::Transition* pkTransition = m_spKFMTool->GetTransition(m_eCurID,
         m_eNextID);
     assert(pkTransition && pkTransition->GetType() != NiKFMTool::TYPE_CHAIN);
@@ -1778,7 +1778,7 @@ float NiActorManager::GetNextAnimDeactivatedTime(SequenceID eSequenceID)
 //---------------------------------------------------------------------------
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-float NiActorManager::GetNextTextKeyEventTime(SequenceID eSequenceID,
+NiTime NiActorManager::GetNextTextKeyEventTime(SequenceID eSequenceID,
     const char* pcTextKey)
 {
     // This function returns the next time that the specified text key in the
@@ -1789,7 +1789,7 @@ float NiActorManager::GetNextTextKeyEventTime(SequenceID eSequenceID,
     assert(pcTextKey && m_fTime != INVALID_TIME &&
         eSequenceID != INVALID_SEQUENCE_ID);
 
-    float fTextKeyTime;
+    NiTime fTextKeyTime;
 
     // Search for sequence in the extra sequences.
     int iIndex = m_kExtraSequences.Find(eSequenceID);

@@ -155,7 +155,7 @@ private:
     MagicItem* pSpell;          // 6C. Name src: OR PDB
     EffectItem* pDominantEffect;            // 70. Name src: OR PDB
     EffectSetting* pAVEffect;  // 74. Name src: OR PDB
-    float fLastUpdate;  // 78. process time of the last update. Name src: OR PDB
+    NiTime fLastUpdate;  // 78. process time of the last update. Name src: OR PDB
 public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 F0x00977C50 XB1.2.1 ? PC1.2 F0x004B20C0 PC1.1 F0x004A0610 PC1.0 F0x00775F20 XB1.0 ?.
@@ -179,7 +179,7 @@ public:
     float GetAge() { return fAge; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetLastUpdate();
+    NiTime GetLastUpdate();
 };
 
 // Name src: OR PDB.

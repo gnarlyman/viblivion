@@ -3,6 +3,7 @@
 #define GAMEBRYO_BSTEMPEFFECT_H
 
 #include "Gamebryo2.0/CORELIBS/NiMain/NiObject.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "OblivionVersion.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiSmartPointer.h"
 
@@ -60,18 +61,20 @@ public:
     virtual bool LoadGame();
 
 protected:
-    float fLifetime;          // 08. Name src: OR PDB
+    NiTime fLifetime;         // 08. Name src: OR PDB
     TESObjectCELL* pCell;     // 0C. Name src: OR PDB
-    float fAge;               // 10. Name src: OR PDB
+    NiTime fAge;              // 10. Name src: OR PDB
     bool bInitialized;        // 14. Name src: OR PDB
 public:
     UInt8 m_pad15[3];          // 15. Name src: inferred
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetAge() { return this->fAge; }
+    float GetAge() { return NiTimeToFloat(this->fAge); }
+    NiTime GetPreciseAge() const { return this->fAge; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetLifetime() { return this->fLifetime; }
+    float GetLifetime() { return NiTimeToFloat(this->fLifetime); }
+    NiTime GetPreciseLifetime() const { return this->fLifetime; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     TESObjectCELL* GetCell() { return this->pCell; }

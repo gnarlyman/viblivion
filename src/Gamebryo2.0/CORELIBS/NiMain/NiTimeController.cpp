@@ -114,6 +114,7 @@ float NiTimeController::ComputeScaledTime(NiTime fTime)
     static float sfLastHi;
     static float sfLastLo;
     static NiTime skLastTime;
+    static bool sbLastBackwards = false;
     static float sfLastScaled;
     static NiTime skLastPreciseScaled;
 
@@ -138,8 +139,6 @@ float NiTimeController::ComputeScaledTime(NiTime fTime)
     }
     else
     {
-        if (fTime < m_fLastTime)
-            m_fLastTime = fTime;
         // Calculate time since last update
         double dDeltaTime = NiTimeDiff(fTime, m_fLastTime);
         m_fWeightedLastTime += dDeltaTime * (double)m_fFrequency;
@@ -154,10 +153,12 @@ float NiTimeController::ComputeScaledTime(NiTime fTime)
 
     m_fLastTime = fTime;
     CycleType eCycle = GetCycleType();
+    bool bBackwards = GetPlayBackwards();
 
     ms_kCachedValuesLock.Lock();
     if (sfLastHi == m_fHiKeyTime && sfLastLo == m_fLoKeyTime &&
-        skLastTime == kUnboundedScaled && seLastCycle == eCycle)
+        skLastTime == kUnboundedScaled && seLastCycle == eCycle &&
+        sbLastBackwards == bBackwards)
     {
         m_kPreciseScaledTime = skLastPreciseScaled;
         float fReturn = sfLastScaled;
@@ -169,6 +170,7 @@ float NiTimeController::ComputeScaledTime(NiTime fTime)
     sfLastLo = m_fLoKeyTime;
     skLastTime = kUnboundedScaled;
     seLastCycle = eCycle;
+    sbLastBackwards = bBackwards;
 
     NiTime kPrecise = kUnboundedScaled;
     if (m_fHiKeyTime == -NI_INFINITY || m_fLoKeyTime == NI_INFINITY)
