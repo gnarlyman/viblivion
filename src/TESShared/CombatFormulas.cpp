@@ -1619,8 +1619,8 @@ float CombatFormulas::CalcCreatureDamage(float afFatiguePercent, SInt32 aiBaseDa
 float CombatFormulas::CalcArmorRating(UInt16 asArmorRating, float afArmorSkill, float afluck, float afcondition)
 {
     float fskill = GamePlayFormulas::GetLuckModifiedSkill((SInt32)afArmorSkill, (SInt32)afluck);
-    float fskillMult = fArmorRatingBase.uValue.f + (fArmorRatingMax.uValue.f - fArmorRatingBase.uValue.f) * (fskill / 100.0f);
-    float farmorRating = max(FloatFloor(fskillMult * (SInt32)asArmorRating), 1.0f);
+    float fskillMult = fArmorRatingMax.uValue.f - fArmorRatingBase.uValue.f;
+    float farmorRating = max(FloatFloor((float)((fArmorRatingBase.uValue.f + fskillMult * (fskill / 100.0)) * (SInt32)asArmorRating)), 1.0f);
     float farmorCondition = fArmorRatingConditionMult.uValue.f * afcondition + fArmorRatingConditionBase.uValue.f;
     return farmorRating * farmorCondition;
 }
