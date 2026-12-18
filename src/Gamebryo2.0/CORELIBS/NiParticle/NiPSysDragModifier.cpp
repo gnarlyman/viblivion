@@ -53,7 +53,7 @@ void NiPSysDragModifier::CopyMembers(NiPSysDragModifier* dest,
 
 // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (-=m_kDragAxis).
 // FUNCTION PC1.2.1 0x00758980 XB1.2.1 0x82655218 PC1.2 0x0091DFC0 PC1.1 0x007AC140 PC1.0 0x007AC1F0 XB1.0 ?.
-void NiPSysDragModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysDragModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     if (m_fPercentage > 0.0f)
     {

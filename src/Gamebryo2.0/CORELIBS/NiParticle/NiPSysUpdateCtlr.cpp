@@ -30,7 +30,7 @@ NiPSysUpdateCtlr::~NiPSysUpdateCtlr() {}
 
 // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00753BE0 XB1.2.1 0x8264F360 PC1.2 0x00919180 PC1.1 0x007A7770 PC1.0 0x007A7890 XB1.0 ?.
-void NiPSysUpdateCtlr::Update(float fTime)
+void NiPSysUpdateCtlr::Update(NiTime fTime)
 {
     m_fLoKeyTime = -NI_INFINITY;
     m_fHiKeyTime = NI_INFINITY;
@@ -67,7 +67,7 @@ void NiPSysUpdateCtlr::Update(float fTime)
         return;
     }
 
-    ((NiParticleSystem*) pparticleSystem)->UpdateSystem(m_fScaledTime);
+    ((NiParticleSystem*) pparticleSystem)->UpdateSystem(m_kPreciseScaledTime);
 }
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).

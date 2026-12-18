@@ -251,7 +251,7 @@ void GridCellArray::AttachToWorld(NiNode* apRoot, UInt32 aiX, UInt32 aiY)
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x004823D0 XB1.2.1 0x821AE310 PC1.2 0x004821F0 PC1.1 0x0047AFC0 PC1.0 0x0047B100 XB1.0 ?.
-void GridCellArray::UpdateManagedNodes(float afTime)
+void GridCellArray::UpdateManagedNodes(NiTime afTime)
 {
     TESObjectCELL::UpdateExteriorWorld(afTime);
     UInt32 idim = iDimension; UInt32 idimedge = idim - 1;

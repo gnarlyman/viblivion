@@ -7003,7 +7003,7 @@ void PlayerCharacter::RecloneInventory3D()
     UInt16 sanimGroup = pInventoryAnimation->GetGroup(AGS_LOWER_BODY);
     UInt32 eaction = pInventoryAnimation->GetGroupAction(AGS_LOWER_BODY);
     NiControllerSequence* pSequence = (NiControllerSequence*)pInventoryAnimation->GetCurrentSequence(AGS_LOWER_BODY);
-    float ftime = pInventoryAnimation->GetTime();
+    NiTime ftime = pInventoryAnimation->GetTime();
     ftime += pSequence->GetOffset();
     pim->ReturnPlayerModel();
     pim->StealPlayerModel();
@@ -8580,8 +8580,8 @@ bool PlayerCharacter::CheckUserInputAttacks()
                 if (TESAnimGroup::IsAttackAction(panim->GetGroup(AGS_RIGHT_ARM)))
                 {
                     NiControllerSequence* pseq = (NiControllerSequence*)panim->GetCurrentSequence(AGS_RIGHT_ARM);
-                    float ftime = pseq->GetOffset() + panim->GetTime();
-                    if (ftime > 0.0f)
+                    double ftime = NiTimeToDouble(pseq->GetOffset() + panim->GetTime());
+                    if (ftime > 0.0)
                     {
                         inextAttack = 2;
                         bChained = true;
@@ -8653,7 +8653,7 @@ bool PlayerCharacter::CheckUserInputAttacks()
             && !inextAttack)
         {
             NiControllerSequence* pseq = (NiControllerSequence*)panim->GetCurrentSequence(AGS_RIGHT_ARM);
-            float ftime = pseq->GetOffset() + panim->GetTime();
+            double ftime = NiTimeToDouble(pseq->GetOffset() + panim->GetTime());
             if (pCurrentProcess->IsCurrentWeaponBow())
             {
                 if (panim->GetGroupAction(AGS_RIGHT_ARM) == AGA_ATTACK_SWITCH && g_bAttackStarted)
@@ -8662,7 +8662,7 @@ bool PlayerCharacter::CheckUserInputAttacks()
                     panim1stPerson->SkipUpdate(AGS_RIGHT_ARM);
                 }
             }
-            else if ((ftime <= 0.0f || pseq->GetState() != 1) && !IsOverEncumbered())
+            else if ((ftime <= 0.0 || pseq->GetState() != 1) && !IsOverEncumbered())
             {
                 panim->SkipUpdate(AGS_RIGHT_ARM);
                 panim1stPerson->SkipUpdate(AGS_RIGHT_ARM);

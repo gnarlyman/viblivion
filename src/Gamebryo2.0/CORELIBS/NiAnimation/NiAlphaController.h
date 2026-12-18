@@ -44,7 +44,7 @@ protected:
 public:
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006D22C0 XB1.2.1 0x826772C8 PC1.2 0x0096CF20 PC1.1 0x00743730 PC1.0 0x00743890 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name src: EXE. Args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x006D2430 XB1.2.1 0x82677478 PC1.2 0x0096D130 PC1.1 0x00743950 PC1.0 0x00743AD0 XB1.0 ?.
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);

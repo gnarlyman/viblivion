@@ -9,7 +9,7 @@ NiImplementRTTI(NiProperty, NiObjectNET);
 
 // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00700A90 XB1.2.1 0x825F4B30 PC1.2 0x008CC390 PC1.1 0x006F0E30 PC1.0 0x006F0FB0 XB1.0 ?.
-void NiProperty::Update(float fTime)
+void NiProperty::Update(NiTime fTime)
 {
     NiTimeController* pkControl = GetControllers();
     for (/**/; pkControl; pkControl = pkControl->GetNext())

@@ -33,7 +33,7 @@ public:
     // Applies the controller time to the blend target and clears the dirty flag once settled.
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x008B8770 XB1.2.1 0x827C8068 PC1.2 0x00710B20 PC1.1 0x0076C470 PC1.0 0x0076C770 XB1.0 ?.
-    virtual void Update(float afTime);
+    virtual void Update(NiTime afTime);
     // Vtable slot 29 after TargetIsRequiredType; returns false.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 F0x0069D990 XB1.2.1 ? PC1.2 F0x004D9B30 PC1.1 F0x0055F310 PC1.0 F0x006E2710 XB1.0 ?.

@@ -56,7 +56,7 @@ protected:
     virtual void PostLinkObject(NiStream& kStream);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x0068F970 XB1.2.1 ? PC1.2 F0x0060CEB0 PC1.1 F0x004C06E0 PC1.0 F0x00465800 XB1.0 ?.
-    virtual void Update(float fTime) {}
+    virtual void Update(NiTime fTime) {}
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x006FD5B0 XB1.2.1 0x825A9FD0 PC1.2 0x007B6280 PC1.1 0x0076F500 PC1.0 0x0076F880 XB1.0 ?.
     virtual bool TargetIsRequiredType() const;

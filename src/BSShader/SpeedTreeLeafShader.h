@@ -15,9 +15,9 @@ class SpeedTreeLeafShader : public BSShader
 {
 public:
     // GLOBAL PC1.2.1 0x00B4672C XB1.2.1 ? PC1.2 0x00BA22AC PC1.1 0x00B6C700 PC1.0 0x00B52A78 XB1.0 ?. Name src: FNV PDB
-    static float fRockTime;
+    static NiTime fRockTime;
     // GLOBAL PC1.2.1 0x00B46730 XB1.2.1 ? PC1.2 0x00BA22B0 PC1.1 0x00B6C704 PC1.0 0x00B52A7C XB1.0 ?. Name src: FNV PDB
-    static float fRustleTime;
+    static NiTime fRustleTime;
     // The leaf vertex shader's "grouped constants" block (registers 0xB..0x10).
     // GLOBAL PC1.2.1 0x00B46738 XB1.2.1 ? PC1.2 0x00BA22B8 PC1.1 0x00B6C708 PC1.0 0x00B52A80 XB1.0 ?. Name src: FNV PDB
     static NiColorA pGroupedVertexConstants[6];

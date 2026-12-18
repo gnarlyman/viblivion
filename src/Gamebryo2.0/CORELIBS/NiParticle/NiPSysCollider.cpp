@@ -29,7 +29,7 @@ NiPSysCollider::NiPSysCollider(float fBounce, bool bSpawnOnCollide, bool bDieOnC
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075ED20 XB1.2.1 0x8265B460 PC1.2 0x009242D0 PC1.1 0x008119C0 PC1.0 0x00811910 XB1.0 ?.
-NiPSysCollider* NiPSysCollider::Resolve(float fInitialTime, float& fCollisionTime, NiPSysData* pkData, UInt16 usCurParticle)
+NiPSysCollider* NiPSysCollider::Resolve(NiTime fInitialTime, NiTime& fCollisionTime, NiPSysData* pkData, UInt16 usCurParticle)
 {
     // Check other colliders.
     if (m_spNext)
@@ -49,7 +49,7 @@ NiPSysCollider* NiPSysCollider::Resolve(float fInitialTime, float& fCollisionTim
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075EC40 XB1.2.1 0x8265B4A8 PC1.2 0x009241F0 PC1.1 0x008118E0 PC1.0 0x00811830 XB1.0 ?.
-void NiPSysCollider::Update(float fTime, NiPSysData* pkData, UInt16 usCurParticle)
+void NiPSysCollider::Update(NiTime fTime, NiPSysData* pkData, UInt16 usCurParticle)
 {
     // Update particle position.
     pkData->GetVertices()[usCurParticle] = m_kCollisionPoint;

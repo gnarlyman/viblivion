@@ -32,7 +32,7 @@
 // Static member variables
 
 // GLOBAL PC1.2.1 0x00B42A0C XB1.2.1 ? PC1.2 0x00BA6A68 PC1.1 0x00B6DA80 PC1.0 0x00B53DF0 XB1.0 ?. Name src: SpeedTreeRT 1.6.0
-float CWindEngine::m_fTime = 0.0f;
+NiTime CWindEngine::m_fTime = 0.0f;
 // INIT PC1.2.1 0x00A10D00 XB1.2.1 ? PC1.2 0x00A0CAB0 PC1.1 0x009EED90 PC1.0 0x009DD740 XB1.0 ?.
 // DEST PC1.2.1 0x00A27040 XB1.2.1 ? PC1.2 0x00A277E0 PC1.1 0x009FB720 PC1.0 0x009EA0B0 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B42A10 XB1.2.1 ? PC1.2 0x00BA6A6C PC1.1 0x00B6DA84 PC1.0 0x00B53DF4 XB1.0 ?. Name src: SpeedTreeRT 1.6.0
@@ -101,7 +101,12 @@ float CWindEngine::SetWindStrength(float fNewStrength, float fOldStrength, float
     m_fLeafFrequency = c_fStrengthToFrequencyRatio * m_fWindStrength * m_fLeafFactors[1];
     m_fLeafThrow = c_fStrengthToThrowRatio * m_fWindStrength * m_fLeafFactors[0];
 
-    m_fTimeFrequencyShift = m_fTime * fPreviousLeafFrequency + fOldTimeShift - m_fTime * m_fLeafFrequency;
+    double dPrevPhase = NiTimeScaledWrapPos(m_fTime, (double)fPreviousLeafFrequency, 6.2831853071795865);
+    double dNewPhase = NiTimeScaledWrapPos(m_fTime, (double)m_fLeafFrequency, 6.2831853071795865);
+    double dShift = fmod(dPrevPhase + (double)fOldTimeShift - dNewPhase, 6.2831853071795865);
+    if (dShift < 0.0)
+        dShift += 6.2831853071795865;
+    m_fTimeFrequencyShift = (float)dShift;
 
     m_pRockingAngles = NULL;
     m_uiNumLeafAngles = 0;
@@ -170,7 +175,8 @@ void CWindEngine::RockLeaf(float fAzimuth, float fPitch, int nIndex, float fTime
 
     if (m_bRockingLeaves)
     {
-        float fPercent = 0.5f * (sinf(fTimeOffset + (m_fTime * m_fLeafFrequency) + m_fTimeFrequencyShift) + 1.0f);
+        double dPhase = (double)fTimeOffset + NiTimeScaledWrapPos(m_fTime, (double)m_fLeafFrequency, 6.2831853071795865) + (double)m_fTimeFrequencyShift;
+        float fPercent = 0.5f * ((float)sin(dPhase) + 1.0f);
         fWindAngle = VecInterpolate(-m_fLeafThrow, m_fLeafThrow, fPercent);
     }
     else

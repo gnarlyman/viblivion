@@ -44,7 +44,7 @@ void NiMaterialColorController::GetTargetPoint3Value(NiPoint3& kValue)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x006DEB70 XB1.2.1 0x82687058 PC1.2 0x0097B050 PC1.1 0x0077E850 PC1.0 0x0077EA10 XB1.0 ?.
-void NiMaterialColorController::Update(float fTime)
+void NiMaterialColorController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

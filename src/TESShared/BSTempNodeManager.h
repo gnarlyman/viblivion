@@ -20,28 +20,34 @@ public:
     virtual ~BSTempNodeManager();
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x0047CE10 XB1.2.1 0x821A8828 PC1.2 0x0047CC50 PC1.1 0x00475BC0 PC1.0 0x00475C50 XB1.0 ?.
-    virtual void UpdateDownwardPass(float afTime, bool abUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime afTime, bool abUpdateControllers);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x0047CE40 XB1.2.1 0x821A8880 PC1.2 0x0047CC80 PC1.1 0x00475BE0 PC1.0 0x00475C70 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float afTime);
+    virtual void UpdateSelectedDownwardPass(NiTime afTime);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x0047CE70 XB1.2.1 0x821A88C8 PC1.2 0x0047CCB0 PC1.1 0x00475C00 PC1.0 0x00475C90 XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float afTime);
+    virtual void UpdateRigidDownwardPass(NiTime afTime);
 
 protected:
-    float fPrevTime;                  // DC. Name src: OR PDB
+    NiTime fPrevTime;                 // DC. Name src: OR PDB
 
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float CalcDelta(float afTime)
+    float CalcDelta(NiTime afTime)
     {
+#ifdef VIBLIVION
+        double dDelta = fPrevTime != 0.0f ? NiTimeDiff(afTime, fPrevTime) : 0.0;
+        fPrevTime = afTime;
+        return dDelta > 0.0 ? (float)dDelta : 0.0f;
+#else
         float fDelta = fPrevTime != 0.0f ? afTime - fPrevTime : fPrevTime;
         fPrevTime = afTime;
         return fDelta;
+#endif
     }
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0047CCE0 XB1.2.1 0x821A8910 PC1.2 0x0047CB20 PC1.1 0x00475A90 PC1.0 0x00475B20 XB1.0 ?.
-    void RemoveExpired(float afTime);
+    void RemoveExpired(NiTime afTime);
 };
 
 // Bethesda temporary scene-graph node. BSTempNodeManager's target body proves

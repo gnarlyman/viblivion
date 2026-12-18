@@ -56,7 +56,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (+const; +&).
     // FUNCTION PC1.2.1 0x007551D0 XB1.2.1 0x82650CA0 PC1.2 0x0091A7C0 PC1.1 0x007A8CA0 PC1.0 0x007A8D60 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // FUNCTION PC1.2.1 F0x00752C20 XB1.2.1 ? PC1.2 F0x00918240 PC1.1 F0x007A6AF0 PC1.0 F0x007A6C40 XB1.0 ?.
     virtual ~NiPSysRadialFieldModifier();
     // Name & args src: Gamebryo 1.2.2.6. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 1.2.2.6 (restructured).
@@ -72,7 +72,7 @@ public:
 protected:
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x00755030 XB1.2.1 0x82650A98 PC1.2 0x0091A620 PC1.1 0x007A8AE0 PC1.0 0x007A8B40 XB1.0 ?.
-    void UpdateNoAttenuationNoDirNoDist(float fTime, NiPSysData* pkData);
+    void UpdateNoAttenuationNoDirNoDist(NiTime fTime, NiPSysData* pkData);
 
     float m_fRadialType;                // 30. Name src: Gamebryo 1.2.2.6
     // Name src: Gamebryo 1.2.2.6.

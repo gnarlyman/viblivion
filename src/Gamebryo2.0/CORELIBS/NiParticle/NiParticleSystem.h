@@ -52,7 +52,7 @@ public:
     UInt16 GetMaxNumParticles() const;
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetLastTime() const;
+    NiTime GetLastTime() const;
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     bool GetWorldSpace() const;
@@ -100,13 +100,13 @@ public:
         bool bSelectiveUpdateTransforms, bool& bRigid);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007492B0 XB1.2.1 0x826400B8 PC1.2 0x0090E950 PC1.1 0x0072F560 PC1.0 0x0072F810 XB1.0 ?.
-    virtual void UpdateDownwardPass(float fTime, bool bUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime fTime, bool bUpdateControllers);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007492E0 XB1.2.1 0x826402E0 PC1.2 0x0090E980 PC1.1 0x0072F580 PC1.0 0x0072F830 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float fTime);
+    virtual void UpdateSelectedDownwardPass(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x007492E0 XB1.2.1 ? PC1.2 F0x0090E980 PC1.1 F0x0072F580 PC1.0 F0x0072F830 XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float fTime);
+    virtual void UpdateRigidDownwardPass(NiTime fTime);
 protected:
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00749310 XB1.2.1 0x82640118 PC1.2 0x0090E9B0 PC1.1 0x0072F5B0 PC1.0 0x0072F860 XB1.0 ?.
@@ -121,10 +121,10 @@ public:
     // Target slot 26, the particle-system update entry used by NiPSysUpdateCtlr.
     // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
     // FUNCTION PC1.2.1 0x007493D0 XB1.2.1 0x82640188 PC1.2 0x0090EA70 PC1.1 0x0072F720 PC1.0 0x0072F960 XB1.0 ?.
-    virtual void UpdateSystem(float fTime);
+    virtual void UpdateSystem(NiTime fTime);
     // Name & args & locals src: Gamebryo 2.3.0.1.
     // FUNCTION PC1.2.1 0x007498F0 XB1.2.1 0x826409E8 PC1.2 0x0090EF00 PC1.1 0x0072FD00 PC1.0 0x0072FF10 XB1.0 ?.
-    virtual void Do_UpdateSystem(float fTime);
+    virtual void Do_UpdateSystem(NiTime fTime);
     // No user destructor: the deleting destructor (0x74ECF0) stores no vtable (compiler-generated).
 
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiPSysData::IsKindOf; +&; +::ms_RTTI).
@@ -149,7 +149,7 @@ protected:
     bool m_bWorldSpace;                  // C0. Name src: Gamebryo 1.2.2.6
     NiPSysModifierList m_kModifierList;     // C4. Name src: Gamebryo 1.2.2.6
     NiPSysModifierMap m_kNameToModifierMap;    // D4. Name src: Gamebryo 1.2.2.6
-    float m_fLastTime;                   // E8. Name src: Gamebryo 1.2.2.6
+    NiTime m_fLastTime;                  // E8. Name src: Gamebryo 1.2.2.6
     bool m_bResetSystem;                 // EC. Name src: Gamebryo 1.2.2.6
 
 public:

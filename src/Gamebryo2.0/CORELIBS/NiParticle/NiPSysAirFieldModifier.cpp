@@ -35,7 +35,7 @@ NiPSysAirFieldModifier::NiPSysAirFieldModifier() : NiPSysFieldModifier()
 
 // Name src: EXE. Args src: OR PDB. Body src: Gamebryo 1.2.2.6 (+bool bUseMaxDistance=m_bUseMaxDistance;; m_bUseMaxDistance -> bUseMaxDistance; m_bUseMaxDistance -> bUseMaxDistance).
 // FUNCTION PC1.2.1 0x0075C810 XB1.2.1 0x826590D0 PC1.2 0x00921EB0 PC1.1 0x007AFD80 PC1.0 0x007AFEF0 XB1.0 ?.
-void NiPSysAirFieldModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysAirFieldModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
 
     // Check for No Particles, or No Air Object
@@ -160,7 +160,7 @@ void NiPSysAirFieldModifier::Update(float fTime, NiPSysData* pkData)
 // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075C2F0 XB1.2.1 0x82658BB0 PC1.2 0x00921990 PC1.1 0x007AF8E0 PC1.0 0x007AFA50 XB1.0 ?.
 void NiPSysAirFieldModifier::UpdateNoAttenuationNoInheritNoSpread(
-    float fTime, NiPSysData* pkData)
+    NiTime fTime, NiPSysData* pkData)
 {
     // Check for no air flow
     if (m_fMagnitude == 0.0f)
@@ -218,7 +218,7 @@ void NiPSysAirFieldModifier::UpdateNoAttenuationNoInheritNoSpread(
 // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075C590 XB1.2.1 0x82658E00 PC1.2 0x00921C30 PC1.1 0x007AFB30 PC1.0 0x007AFCA0 XB1.0 ?.
 void NiPSysAirFieldModifier::UpdateNoAttenuationNoInheritNoSpreadNoMaxDistance(
-    float fTime, NiPSysData* pkData)
+    NiTime fTime, NiPSysData* pkData)
 {
     // Check for no air flow
     if (m_fMagnitude == 0.0f)

@@ -218,12 +218,12 @@ bool Tile3D::UpdateSequence(float afValue)
     NiControllerSequence* pSequence = pCurrentSequence;
     if (!pSequence)
         return false;
-    float fOffset = pSequence->GetOffset();
+    NiTime fOffset = pSequence->GetOffset();
     if (fOffset == -NI_INFINITY)
         pModel->Update(0.0f, true);
     else if (!(afValue != -1.0f))
     {
-        float ftime = pSequence->GetLastTime();
+        NiTime ftime = pSequence->GetLastTime();
         pModel->Update(ftime + appTimer.GetSeconds(), true);
         if (BSAnimGroupSequence::PlaySounds(pCurrentSequence, 0))
         {

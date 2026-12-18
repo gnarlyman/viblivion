@@ -1335,7 +1335,7 @@ bool BSShaderManager::bDisplayLODLand;
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
 // GLOBAL PC1.2.1 0x00B43078 XB1.2.1 ? PC1.2 0x00B9EBB8 PC1.1 - PC1.0 - XB1.0 ?. Name src: OR PDB
-float BSShaderManager::kfGriddArrayLerpStart;
+double BSShaderManager::kfGriddArrayLerpStart;
 #endif
 
 // GLOBAL PC1.2.1 0x00B4308C XB1.2.1 ? PC1.2 0x00B9EBCC PC1.1 0x00B69034 PC1.0 0x00B4F37C XB1.0 ?. Name src: OR PDB

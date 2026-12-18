@@ -258,7 +258,7 @@ extern SettingT<GameSettingCollection> fHostileActorExteriorDistance;
 // GLOBAL PC1.2.1 0x00B3BCF0 XB1.2.1 0x82AF1658 PC1.2 0x00B3BCF0 PC1.1 0x00AFE400 PC1.0 0x00AE4C28 XB1.0 ?. Name src: OR PDB
 float fSystemTimeClock;
 #ifdef VIBLIVION
-static double dSystemTimeClock = 0.0;
+static NiTime kSystemTimeClock = 0.0;
 static float fLastSystemTimeClock = 0.0f;
 static bool bHasSystemTimeClock = false;
 #endif
@@ -562,7 +562,7 @@ void ProcessLists::SetSystemTimeClock(float afvalue)
     if (_isnan(fSystemTimeClock) || !_finite(fSystemTimeClock))
         fSystemTimeClock = 0.0f;
 #ifdef VIBLIVION
-    dSystemTimeClock = (double)fSystemTimeClock;
+    kSystemTimeClock = (double)fSystemTimeClock;
     fLastSystemTimeClock = fSystemTimeClock;
     bHasSystemTimeClock = true;
 #endif
@@ -582,11 +582,11 @@ void ProcessLists::UpdateProcessLists()
     float fSecondspassed = appTimer.GetSeconds();
 #ifdef VIBLIVION
     if (!bHasSystemTimeClock || fSystemTimeClock != fLastSystemTimeClock)
-        dSystemTimeClock = (double)fSystemTimeClock;
-    dSystemTimeClock += (double)fSecondspassed;
-    if (dSystemTimeClock > 100000.0 || _isnan(dSystemTimeClock) || !_finite(dSystemTimeClock))
-        dSystemTimeClock = 0.0;
-    fSystemTimeClock = (float)dSystemTimeClock;
+        kSystemTimeClock = (double)fSystemTimeClock;
+    kSystemTimeClock += (double)fSecondspassed;
+    if (kSystemTimeClock > 100000.0 || !NiTimeIsFinite(kSystemTimeClock))
+        kSystemTimeClock = 0.0;
+    fSystemTimeClock = NiTimeToFloat(kSystemTimeClock);
     fLastSystemTimeClock = fSystemTimeClock;
     bHasSystemTimeClock = true;
 #else

@@ -403,7 +403,7 @@ extern ProcessLists g_processManager;
 // remorphs the face geometry when the animation changed and the actor is close enough to be seen.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0055D4C0 XB1.2.1 0x822B5880 PC1.2 0x0055D9D0 PC1.1 0x00551A10 PC1.0 0x00551FD0 XB1.0 ?.
-void BSFaceGenNiNode::UpdateDownwardPass(float afTime, bool abUpdateControllers)
+void BSFaceGenNiNode::UpdateDownwardPass(NiTime afTime, bool abUpdateControllers)
 {
     if (GetAppCulled())
     {
@@ -489,8 +489,14 @@ void BSFaceGenNiNode::GetViewerStrings(NiViewerStringsArray* apStrings)
     message = new char[0x20];
     sprintf(message, "bIAmInDialouge = %s", bIAmInDialouge ? "true" : "false");
     apStrings->Add(message);
+#ifdef VIBLIVION
+    message = new char[0x40];
+    _snprintf(message, 0x40, "fLastTime = %0.3f", NiTimeToDouble(fLastTime));
+    message[0x3F] = '\0';
+#else
     message = new char[0x20];
     sprintf(message, "fLastTime = %0.3f", fLastTime);
+#endif
     apStrings->Add(message);
     message = new char[0x20];
     sprintf(message, "pActor = %08X", (UInt32)(uintptr_t)pActor);

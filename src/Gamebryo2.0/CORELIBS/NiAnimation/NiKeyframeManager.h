@@ -43,7 +43,7 @@ public:
 protected:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x0068F970 XB1.2.1 ? PC1.2 F0x0060CEB0 PC1.1 F0x004C06E0 PC1.0 F0x00465800 XB1.0 ?.
-    virtual void Update(float) {}
+    virtual void Update(NiTime) {}
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x008B8350 XB1.2.1 ? PC1.2 F0x0097C950 PC1.1 F0x00729940 PC1.0 F0x007796E0 XB1.0 ?.
     virtual bool TargetIsRequiredType() const;

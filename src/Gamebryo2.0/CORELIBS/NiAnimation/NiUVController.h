@@ -44,7 +44,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pStrings);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006D5440 XB1.2.1 0x8267CA88 PC1.2 0x00971BA0 PC1.1 0x007756A0 PC1.0 0x00775920 XB1.0 ?.
-    virtual void Update(float time);
+    virtual void Update(NiTime time);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006D5200 XB1.2.1 0x8267C840 PC1.2 0x00971960 PC1.1 0x00775490 PC1.0 0x00775710 XB1.0 ?.
     virtual void SetTarget(NiObjectNET* target);

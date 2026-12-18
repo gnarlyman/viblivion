@@ -54,7 +54,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (-NiDynamicCast; +*)NiLight::DynamicCast(&NiLight::ms_RTTI).
     // FUNCTION PC1.2.1 0x006E0A80 XB1.2.1 0x82689308 PC1.2 0x0097CF90 PC1.1 0x00780660 PC1.0 0x00780820 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
 protected:
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006E09A0 XB1.2.1 ? PC1.2 0x0097CEC0 PC1.1 0x00780590 PC1.0 0x00780780 XB1.0 ?.

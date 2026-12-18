@@ -498,7 +498,7 @@ TESGlobal* TESObjectCELL::GetOwnershipGlobal()
 // Updates the managed nodes of the loaded cells.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x004CCCE0 XB1.2.1 ? PC1.2 0x004CCD10 PC1.1 0x004C5510 PC1.0 0x004C55B0 XB1.0 ?.
-void TESObjectCELL::UpdateExteriorWorld(float afTime)
+void TESObjectCELL::UpdateExteriorWorld(NiTime afTime)
 {
     if (TESObjectCELL::ExteriorWorld())
         ((bhkWorld*)TESObjectCELL::ExteriorWorld())->Update();
@@ -989,7 +989,7 @@ void TESObjectCELL::Save()
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x004D4970 XB1.2.1 0x8220C7F0 PC1.2 0x004D49E0 PC1.1 0x004C9080 PC1.0 0x004C91E0 XB1.0 ?.
-void TESObjectCELL::UpdateManagedNodes(float afTime)
+void TESObjectCELL::UpdateManagedNodes(NiTime afTime)
 {
     TESObjectCELL::iDecalsThisFrame = 0;
     if ((cCellFlags & 1) && cCellState == 6)

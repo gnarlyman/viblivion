@@ -37,14 +37,14 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x0060CF60 XB1.2.1 ? PC1.2 F0x005A4610 PC1.1 F0x005A7320 PC1.0 F0x00597010 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00751DF0 XB1.2.1 0x8264BA78 PC1.2 0x00917410 PC1.1 0x007708C0 PC1.0 0x00770B20 XB1.0 ?.
-    virtual void SpawnParticles(float fCurrentTime, float fSpawnTime,
+    virtual void SpawnParticles(NiTime fCurrentTime, NiTime fSpawnTime,
         UInt16 usOldIndex, NiParticleSystem* pkOldPSystem);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x00751F10 XB1.2.1 0x8264BBA8 PC1.2 0x00917530 PC1.1 0x007709A0 PC1.0 0x00770C00 XB1.0 ?.
-    virtual void SpawnParticle(float fCurrentTime, float fSpawnTime,
+    virtual void SpawnParticle(NiTime fCurrentTime, NiTime fSpawnTime,
         UInt16 usOldIndex, NiParticleSystem* pkOldPSystem);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x0074E220 XB1.2.1 ? PC1.2 F0x0091ACC0 PC1.1 F0x00770810 PC1.0 F0x00763720 XB1.0 ?.

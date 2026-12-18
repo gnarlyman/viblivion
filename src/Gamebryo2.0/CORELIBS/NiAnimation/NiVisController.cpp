@@ -28,7 +28,7 @@ void NiVisController::GetTargetBoolValue(bool& bValue)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x006D4470 XB1.2.1 0x8267B6E8 PC1.2 0x00970BD0 PC1.1 0x007746F0 PC1.0 0x00774990 XB1.0 ?.
-void NiVisController::Update(float fTime)
+void NiVisController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

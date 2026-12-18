@@ -457,7 +457,7 @@ FadeNodeMaxAlphaExtraData::FadeNodeMaxAlphaExtraData(float maxAlpha)
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x004A0D50 XB1.2.1 0x821CF098 PC1.2 0x004A0BD0 PC1.1 0x00498BF0 PC1.0 0x00498CF0 XB1.0 ?.
-void BSFadeNode::UpdateSelectedDownwardPass(float afTime)
+void BSFadeNode::UpdateSelectedDownwardPass(NiTime afTime)
 {
     if (afTime > 0.0f)
     {

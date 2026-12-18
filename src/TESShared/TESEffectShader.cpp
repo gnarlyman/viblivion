@@ -325,12 +325,12 @@ bool TESEffectShader::IsFlagSet(EffectShaderFlags aeFlag)
 
 // Name & args src: FNV PDB.
 // FUNCTION PC1.2.1 0x004ACD90 XB1.2.1 ? PC1.2 0x004ACAA0 PC1.1 - PC1.0 - XB1.0 ?.
-float TESEffectShader::CalculateEdgeEffectPulse(float afTime)
+float TESEffectShader::CalculateEdgeEffectPulse(NiTime afTime)
 {
     if (Data.fEdgeAlphaPulseAmplitude > 0.0f)
     {
-        float fArg = NI_TWO_PI * afTime * Data.fEdgeAlphaPulseFrequency;
-        float fSin = sin(fArg);
+        double dArg = 6.2831853071795865 * NiTimeScaledWrapPos(afTime, (double)Data.fEdgeAlphaPulseFrequency, 1.0);
+        float fSin = (float)sin(dArg);
         return fSin * Data.fEdgeAlphaPulseAmplitude;
     }
     return 1.0f;
@@ -338,12 +338,12 @@ float TESEffectShader::CalculateEdgeEffectPulse(float afTime)
 
 // Name & args src: FNV PDB.
 // FUNCTION PC1.2.1 0x004ACDE0 XB1.2.1 ? PC1.2 0x004ACAF0 PC1.1 - PC1.0 - XB1.0 ?.
-float TESEffectShader::CalculateFillEffectPulse(float afTime)
+float TESEffectShader::CalculateFillEffectPulse(NiTime afTime)
 {
     if (Data.fFillAlphaPulseAmplitude > 0.0f)
     {
-        float fArg = NI_TWO_PI * afTime * Data.fFillAlphaPulseFrequency;
-        float fSin = sin(fArg);
+        double dArg = 6.2831853071795865 * NiTimeScaledWrapPos(afTime, (double)Data.fFillAlphaPulseFrequency, 1.0);
+        float fSin = (float)sin(dArg);
         return fSin * Data.fFillAlphaPulseAmplitude;
     }
     return 1.0f;
@@ -627,7 +627,7 @@ ParticleShaderProperty* AttachParticleQuad(NiAVObject* apGeometry, NiAVObject* a
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x004AD990 XB1.2.1 ? PC1.2 0x004AD6A0 PC1.1 0x004A59F0 PC1.0 0x004A5B60 XB1.0 ?.
-ParticleShaderProperty* TESEffectShader::StartParticleShader(NiAVObject* apRootObject, NiAVObject* apTargetObject, NiSourceTexture* apTex, float afTime)
+ParticleShaderProperty* TESEffectShader::StartParticleShader(NiAVObject* apRootObject, NiAVObject* apTargetObject, NiSourceTexture* apTex, NiTime afTime)
 {
     if (apTex)
     {
@@ -643,11 +643,14 @@ ParticleShaderProperty* TESEffectShader::StartParticleShader(NiAVObject* apRootO
 
 // Name & args src: FNV PDB.
 // FUNCTION PC1.2.1 0x004ACE30 XB1.2.1 0x821DD8D8 PC1.2 0x004ACB40 PC1.1 0x004A4ED0 PC1.0 0x004A5040 XB1.0 ?.
-float TESEffectShader::AnimateValue(float afCurrentValue, float afTimeDelta, float afTime, UInt8 abFade, float afFadeIn, float afFadeOut, float afFullTime, float afFullValue, float afPersistentValue)
+float TESEffectShader::AnimateValue(float afCurrentValue, float afTimeDelta, NiTime afTime, UInt8 abFade, float afFadeIn, float afFadeOut, float afFullTime, float afFullValue, float afPersistentValue)
 {
+    double dFadeIn = (double)afFadeIn;
+    double dFullTime = (double)afFullTime;
+    double dFadeOut = (double)afFadeOut;
     if (abFade)
     {
-        if (afFadeIn + afFullTime > afTime)
+        if (dFadeIn + dFullTime > afTime)
             abFade = false;
         else
         {
@@ -662,13 +665,13 @@ float TESEffectShader::AnimateValue(float afCurrentValue, float afTimeDelta, flo
     }
     if (!abFade)
     {
-        if (afTime < afFadeIn)
+        if (afTime < dFadeIn)
         {
             afCurrentValue = NiMin(afFullValue, afCurrentValue + afTimeDelta / afFadeIn * afFullValue);
         }
-        else if (afTime - afFadeIn < afFullTime)
+        else if (afTime - dFadeIn < dFullTime)
             afCurrentValue = afFullValue;
-        else if (afTime - afFadeIn - afFullTime < afFadeOut)
+        else if (afTime - dFadeIn - dFullTime < dFadeOut)
             afCurrentValue = NiMax(afPersistentValue, afCurrentValue - afTimeDelta / afFadeOut * (float)fabs(afFullValue - afPersistentValue));
         else
             afCurrentValue = afPersistentValue;
@@ -678,7 +681,7 @@ float TESEffectShader::AnimateValue(float afCurrentValue, float afTimeDelta, flo
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x004ADBA0 XB1.2.1 ? PC1.2 0x004AD8B0 PC1.1 0x004A5DE0 PC1.0 0x004A5F50 XB1.0 ?.
-float TESEffectShader::AnimateParticleEffectBirthrate(float afCurrentBirthrate, float afTimeDelta, float afTime, bool abFade)
+float TESEffectShader::AnimateParticleEffectBirthrate(float afCurrentBirthrate, float afTimeDelta, NiTime afTime, bool abFade)
 {
     return TESEffectShader::AnimateValue(afCurrentBirthrate, afTimeDelta, afTime, abFade, Data.fParticleFadeInTime, Data.fParticleFadeOutTime, Data.fParticleFullTime, Data.fParticleFull, Data.fParticlePersistent);
 }
@@ -690,7 +693,7 @@ float TESEffectShader::AnimateParticleEffectBirthrate(float afCurrentBirthrate, 
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x004ADC90 XB1.2.1 0x821DD6E0 PC1.2 0x004AD9A0 PC1.1 0x004A5EA0 PC1.0 0x004A6010 XB1.0 ?.
-void TESEffectShader::AnimateTextureEffect(BSShaderPPLightingProperty::TextureEffectData* pData, float afTimeDelta, float afAlphaTime, float afTime, bool abFade)
+void TESEffectShader::AnimateTextureEffect(BSShaderPPLightingProperty::TextureEffectData* pData, float afTimeDelta, NiTime afAlphaTime, NiTime afTime, bool abFade)
 {
     if (!pData)
         return;
@@ -704,8 +707,8 @@ void TESEffectShader::AnimateTextureEffect(BSShaderPPLightingProperty::TextureEf
     float fEdge = CalculateEdgeEffectPulse(afTime) * pData->CurrentRimColor.a + pData->CurrentRimColor.a;
     pData->CurrentRimColor.a = fEdge;
     pData->CurrentRimColor.a = EFFECT_CLAMP(pData->CurrentRimColor.a);
-    pData->fTextureUOffset += afTimeDelta * Data.fFillTextureUAnimSpeed;
-    pData->fTextureVOffset += afTimeDelta * Data.fFillTextureVAnimSpeed;
+    pData->fTextureUOffset += (double)afTimeDelta * (double)Data.fFillTextureUAnimSpeed;
+    pData->fTextureVOffset += (double)afTimeDelta * (double)Data.fFillTextureVAnimSpeed;
 }
 
 // Whether a shade property is a lighting shader property.

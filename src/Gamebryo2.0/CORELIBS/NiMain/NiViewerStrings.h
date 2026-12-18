@@ -3,6 +3,7 @@
 #define GAMEBRYO_NIVIEWERSTRINGS_H
 
 #include "NiTArray.h"
+#include "NiTime.h"
 #include "Types.h"
 
 // The viewer-string list is Gamebryo's NiTArray<char*>.
@@ -43,6 +44,12 @@ char* NiGetViewerString(const char* pPrefix, unsigned int uiValue);
 // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0070FB90 XB1.2.1 0x82602A88 PC1.2 0x008DB1F0 PC1.1 0x0070C0C0 PC1.0 0x0070C2A0 XB1.0 ?.
 char* NiGetViewerString(const char* pcPrefix, float fValue);
+#ifdef VIBLIVION
+inline char* NiGetViewerString(const char* pcPrefix, NiTime kValue)
+{
+    return NiGetViewerString(pcPrefix, NiTimeToFloat(kValue));
+}
+#endif
 
 // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0070FBE0 XB1.2.1 0x82602B08 PC1.2 0x008DB240 PC1.1 0x0070C110 PC1.0 0x0070C2F0 XB1.0 ?.

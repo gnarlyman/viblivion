@@ -5,7 +5,7 @@
 // (Start() adds the trailing vtable slot) and TargetIsRequiredType.
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline void NiControllerManager::Start(float fTime)
+inline void NiControllerManager::Start(NiTime fTime)
 {
 }
 

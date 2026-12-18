@@ -47,6 +47,8 @@ void BSTimer::Init(UInt32 aiTime)
     fDelta = 0.0f;
     iLastTime = 0;
     iFirstTime = aiTime;
+    kPreciseTimeSeconds = 0.0;
+    kPreciseTimeMs = 0.0;
 }
 
 #ifdef VIBLIVION
@@ -71,12 +73,14 @@ void BSTimer::UpdateHiRes()
     iCurrentFaceGenTime = iscaleTime;
     if (QEnabled())
     {
+        double dScaledSeconds;
         if (fClamp != 0.0f)
         {
             float fTotal = fClampRemainder + fClamp;
             UInt32 iclampTicks = (UInt32)fTotal;
             fClampRemainder = fTotal - (float)iclampTicks;
             iscaleTime = iLastTime + iclampTicks;
+            dScaledSeconds = (double)fClamp * 0.001;
             fDelta = fClamp * 0.001f;
         }
         else
@@ -85,9 +89,14 @@ void BSTimer::UpdateHiRes()
                 dseconds = 0.0;
             else if (dseconds > 0.166)
                 dseconds = 0.166;
+            dScaledSeconds = dseconds;
             fDelta = (float)dseconds;
         }
         iLastTime = iscaleTime;
+        const double dMult = (double)fGlobalTimeMultiplier.uValue.f;
+        dScaledSeconds *= dMult;
+        kPreciseTimeSeconds += dScaledSeconds;
+        kPreciseTimeMs += dScaledSeconds * 1000.0;
         fDelta = fDelta * fGlobalTimeMultiplier.uValue.f;
     }
     else
@@ -125,6 +134,8 @@ void BSTimer::Update(UInt32 aiTime)
         }
         iLastTime = iscaleTime;
         fDelta = fDelta * fGlobalTimeMultiplier.uValue.f;
+        kPreciseTimeSeconds += (double)fDelta;
+        kPreciseTimeMs += (double)fDelta * 1000.0;
     }
     else
         fDelta = 0.0f;

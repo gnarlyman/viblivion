@@ -24,7 +24,7 @@ NiPSysAgeDeathModifier::NiPSysAgeDeathModifier()
 
 // Name src: EXE. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
 // FUNCTION PC1.2.1 0x0075BC50 XB1.2.1 0x826583C8 PC1.2 0x00921290 PC1.1 0x007AF280 PC1.0 0x007AF350 XB1.0 ?.
-void NiPSysAgeDeathModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysAgeDeathModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     // This code is very similar to that in NiPhysXPSySAgeDeathModifier
     // from the NiPhysXParticles library. Changes here may need to be

@@ -21,6 +21,7 @@
 
 #pragma once
 #include "Debug.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "SpeedTree/StructsInfo.h"
 #include "SpeedTreeRT.h"
 
@@ -114,7 +115,7 @@ class CWindEngine
         void                        Init(const SIdvWindInfo& cWindInfo);
 // Name src: SpeedTreeRT 1.6.0.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-static  void                        SetTime(float fTime)                        { m_fTime = fTime; }
+static  void                        SetTime(NiTime fTime)                       { m_fTime = fTime; }
 
         // Name src: SpeedTreeRT 1.6.0.
         // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
@@ -201,7 +202,7 @@ static  void                        SetWindMatrix(unsigned short nMatrixIndex, c
 
 private:
         // general
-static  float                       m_fTime;                    // global absolute time in seconds
+static  NiTime                      m_fTime;                    // global absolute time in seconds
         float                       m_fTimeFrequencyShift;      // changing wind strength causes undesired side effect in leaf rocking - this compensates. Name src: SpeedTreeRT 1.6.0
         float                       m_fWindStrength;            // strength of wind, 0.0 = no wind, 1.0 = hurricane strength. Name src: SpeedTreeRT 1.6.0
                                                             

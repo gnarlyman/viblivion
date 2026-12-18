@@ -151,7 +151,7 @@ void NiUVController::ResetKeyTimeExtrema()
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x006D5440 XB1.2.1 0x8267CA88 PC1.2 0x00971BA0 PC1.1 0x007756A0 PC1.0 0x00775920 XB1.0 ?.
-void NiUVController::Update(float fTime)
+void NiUVController::Update(NiTime fTime)
 {
     if(!DontDoUpdate(fTime))
         m_bNeedPreDisplay = true;

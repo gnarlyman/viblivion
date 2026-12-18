@@ -15,7 +15,7 @@ NiImplementRTTI(NiRollController, NiFloatController);
 
 // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
 // FUNCTION PC1.2.1 0x006D91B0 XB1.2.1 0x82680BD0 PC1.2 0x00975780 PC1.1 0x00779470 PC1.0 0x00779710 XB1.0 ?.
-void NiRollController::Update(float fTime)
+void NiRollController::Update(NiTime fTime)
 {
     if ( !m_pTarget || DontDoUpdate(fTime) )
         return;

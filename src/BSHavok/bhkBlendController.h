@@ -178,7 +178,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* apStrings);
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x008AAD60 XB1.2.1 0x827B4C00 PC1.2 0x00703120 PC1.1 0x007527F0 PC1.0 0x007527B0 XB1.0 ?.
-    virtual void Update(float afTime);
+    virtual void Update(NiTime afTime);
 protected:
     // Removes the blend controller of the target from its controller list.
     // Name src: OR PDB.

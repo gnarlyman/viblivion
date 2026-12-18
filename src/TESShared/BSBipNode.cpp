@@ -355,7 +355,7 @@ static inline bool IsAddRotationObject(const NiObject* apObject)
 
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0047CA90 XB1.2.1 ? PC1.2 0x0047C8D0 PC1.1 0x00475630 PC1.0 0x004756C0 XB1.0 ?.
-void BSBipNode::UpdateNodeButSkip(float afTime, bool abUpdateController, NiNode* skipNode)
+void BSBipNode::UpdateNodeButSkip(NiTime afTime, bool abUpdateController, NiNode* skipNode)
 {
     for (UInt32 i = 0; i < GetChildCount(); i++)
     {
@@ -387,7 +387,7 @@ extern SettingT<INISettingCollection> fAnimationMult;
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0047C990 XB1.2.1 0x821A7D70 PC1.2 0x0047C7D0 PC1.1 0x00475550 PC1.0 0x004755E0 XB1.0 ?.
-void BSBipNode::UpdateBipOnly(float afTime, NiAVObject* apAccumRoot)
+void BSBipNode::UpdateBipOnly(NiTime afTime, NiAVObject* apAccumRoot)
 {
     NiAVObject* pThis = (NiAVObject*)this;
     bhkNiCollisionObject::eSyncMode = bhkNiCollisionObject::SYNC_NONE;
@@ -411,7 +411,7 @@ void BSBipNode::UpdateBipOnly(float afTime, NiAVObject* apAccumRoot)
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0047CA30 XB1.2.1 ? PC1.2 0x0047C870 PC1.1 0x004759D0 PC1.0 0x00475A60 XB1.0 ?.
-void BSBipNode::UpdateAllButBip(float afTime, NiAVObject* apAccumRoot)
+void BSBipNode::UpdateAllButBip(NiTime afTime, NiAVObject* apAccumRoot)
 {
     for (NiTimeController* pkControl = ((NiObjectNET*)this)->GetControllers(); pkControl; pkControl = pkControl->GetNext())
     {
@@ -459,17 +459,22 @@ void BSBipNode::ApplyRotationToWholeSpine(float afAngle)
 // Updates the targets like Update, holding a reference to each target while it is updated. apTarget is not used.
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0047C740 XB1.2.1 0x821A7F70 PC1.2 0x0047C580 PC1.1 0x00475750 PC1.0 0x004757E0 XB1.0 ?.
-void BSTransCon::UpdateAllButTarget(float afTime, NiAVObject* apTarget)
+void BSTransCon::UpdateAllButTarget(NiTime afTime, NiAVObject* apTarget)
 {
     if (!GetActive())
         return;
+#ifdef VIBLIVION
+    float fInterpTime = GetManagerControlled() ? 0.0f : ComputeScaledTime(afTime);
+#else
+    float fInterpTime = afTime;
+#endif
     NiQuatTransform kTransform;
     for (int us = 0; us < m_usNumInterps; ++us)
     {
         NiPointer<NiAVObject> pt = m_ppkTargets[us];
         if (!pt || !pt->GetSelectiveUpdate())
             continue;
-        if (m_pkBlendInterps[us].Update(afTime, pt, kTransform))
+        if (m_pkBlendInterps[us].Update(fInterpTime, pt, kTransform))
         {
             if (kTransform.IsTranslateValid())
                 pt->SetTranslate(kTransform.GetTranslate());

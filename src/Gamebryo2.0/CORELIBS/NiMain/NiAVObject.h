@@ -216,7 +216,7 @@ public:
 
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007075F0 XB1.2.1 0x825F1C30 PC1.2 0x008D2C90 PC1.1 0x006FD210 PC1.0 0x006FD400 XB1.0 ?.
-    virtual void UpdateControllers(float fTime);
+    virtual void UpdateControllers(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x0060D0A0 XB1.2.1 ? PC1.2 F0x009569D0 PC1.1 F0x005287E0 PC1.0 F0x00463110 XB1.0 ?.
     virtual void UpdateNodeBound();
@@ -233,13 +233,13 @@ public:
         bool bSelectiveUpdateTransforms, bool& bRigid);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
     // FUNCTION PC1.2.1 0x00707580 XB1.2.1 0x825F1B50 PC1.2 0x008D2C20 PC1.1 0x006FD1A0 PC1.0 0x006FD390 XB1.0 ?.
-    virtual void UpdateDownwardPass(float fTime, bool bUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime fTime, bool bUpdateControllers);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
     // FUNCTION PC1.2.1 0x007075B0 XB1.2.1 0x825F1BB8 PC1.2 0x008D2C50 PC1.1 0x006FD1D0 PC1.0 0x006FD3C0 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float fTime);
+    virtual void UpdateSelectedDownwardPass(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES();).
     // FUNCTION PC1.2.1 F0x007075B0 XB1.2.1 ? PC1.2 F0x008D2C50 PC1.1 F0x006FD1D0 PC1.0 F0x006FD3C0 XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float fTime);
+    virtual void UpdateRigidDownwardPass(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x0068F970 XB1.2.1 ? PC1.2 F0x0060CEB0 PC1.1 F0x004C06E0 PC1.0 F0x00465800 XB1.0 ?.
     virtual void UpdatePropertiesDownward(NiPropertyState* pkParentState);
@@ -280,17 +280,17 @@ public:
     void UpdateEffects();
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0047C930 XB1.2.1 0x821A8390 PC1.2 0x0047C770 PC1.1 0x004754F0 PC1.0 0x00475580 XB1.0 ?.
-    void UpdateObjectControllers(float fTime, bool bProperties = true);
+    void UpdateObjectControllers(NiTime fTime, bool bProperties = true);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00707370 XB1.2.1 0x825F1620 PC1.2 0x008D2A50 PC1.1 0x006FCE70 PC1.0 0x006FD020 XB1.0 ?.
-    void Update(float fTime, bool bUpdateControllers);
+    void Update(NiTime fTime, bool bUpdateControllers);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007073A0 XB1.2.1 0x825F1678 PC1.2 0x008D2A80 PC1.1 0x006FCEA0 PC1.0 0x006FD050 XB1.0 ?.
-    void UpdateSelected(float fTime);
+    void UpdateSelected(NiTime fTime);
     // Selective child update: flag 1 gates the update; flag 4 selects rigid.
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00709E30 XB1.2.1 ? PC1.2 0x008D5580 PC1.1 - PC1.0 - XB1.0 ?.
-    void DoSelectedUpdate(float fTime);
+    void DoSelectedUpdate(NiTime fTime);
 
 protected:
     // Folded helper bodies used by selective-update propagation.

@@ -54,7 +54,7 @@ public:
     virtual bool IsEqual(NiObject* pkObject);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006D6CE0 XB1.2.1 0x8267E4A0 PC1.2 0x00973380 PC1.1 0x00776DE0 PC1.0 0x00777070 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006D6C00 XB1.2.1 0x8267E1B8 PC1.2 0x009732C0 PC1.1 0x00776CF0 PC1.0 0x00776F80 XB1.0 ?.
     virtual void SetTarget(NiObjectNET* pkTarget);

@@ -69,7 +69,7 @@ public:
     virtual void FixSkinInstances(NiNode* apRoot, bool abWarnOnFail);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0055D4C0 XB1.2.1 0x822B5880 PC1.2 0x0055D9D0 PC1.1 0x00551A10 PC1.0 0x00551FD0 XB1.0 ?.
-    virtual void UpdateDownwardPass(float afTime, bool abUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime afTime, bool abUpdateControllers);
     // Swaps between the hi- and lo-res head by camera distance; 0/1 forces one.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x0055CC60 XB1.2.1 0x822B5798 PC1.2 0x0055D180 PC1.1 0x00551220 PC1.0 0x00551800 XB1.0 ?.
@@ -111,7 +111,7 @@ protected:
 public:
     UInt8 pad109[0x3];                  // 109. Name src: inferred
 protected:
-    float fLastTime;                    // 10C. Name src: OR PDB
+    NiTime fLastTime;                   // 10C. Name src: OR PDB
     bool bUsingLoResHead;               // 110. Name src: OR PDB
     bool bIAmPlayerCharacter;           // 111. Name src: OR PDB
     bool bIAmInDialouge;                // 112. Name src: OR PDB

@@ -48,7 +48,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075A250 XB1.2.1 0x82656230 PC1.2 0x0091F890 PC1.1 0x007AD950 PC1.0 0x007ADA20 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     virtual ~NiPSysColorModifier();
 

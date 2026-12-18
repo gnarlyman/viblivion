@@ -68,7 +68,7 @@ void NiFloatsExtraDataController::SynchronizePoseInterpolator(NiInterpolator* pk
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiFloatsExtraData::IsKindOf; +&; +::ms_RTTI).
 // FUNCTION PC1.2.1 0x006E2D80 XB1.2.1 0x8268BC80 PC1.2 0x0097F360 PC1.1 0x00782C30 PC1.0 0x00782DE0 XB1.0 ?.
-void NiFloatsExtraDataController::Update(float fTime)
+void NiFloatsExtraDataController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

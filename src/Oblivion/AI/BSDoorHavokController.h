@@ -29,7 +29,7 @@ public:
     virtual NiObject* CreateClone(NiCloningProcess& cloning);
     // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x0060DF20 XB1.2.1 0x8239EDB8 PC1.2 0x0060DBC0 PC1.1 0x005FD890 PC1.0 0x005FD9A0 XB1.0 ?.
-    virtual void Update(float afTime);
+    virtual void Update(NiTime afTime);
 protected:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x0060DD60 XB1.2.1 0x8239EF28 PC1.2 0x0060DA00 PC1.1 0x005FD850 PC1.0 0x005FD960 XB1.0 ?.

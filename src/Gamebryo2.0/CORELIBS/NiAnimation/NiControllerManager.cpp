@@ -291,7 +291,7 @@ void NiControllerManager::CopyMembers(NiControllerManager* pkDest, NiCloningProc
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x006C4200 XB1.2.1 0x8266DA00 PC1.2 0x0095F2C0 PC1.1 0x00702E90 PC1.0 0x007030F0 XB1.0 ?.
-void NiControllerManager::Update(float fTime)
+void NiControllerManager::Update(NiTime fTime)
 {
     ((void)0);
 

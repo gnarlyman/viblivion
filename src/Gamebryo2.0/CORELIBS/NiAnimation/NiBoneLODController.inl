@@ -45,7 +45,7 @@ inline NiBoneLODController::NiBoneLODController() : m_iLOD(-1), m_uiNumLODs(0)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x006E93E0 XB1.2.1 ? PC1.2 0x00984270 PC1.1 0x00789010 PC1.0 0x00789290 XB1.0 ?.
-inline void NiBoneLODController::Update(float fTime)
+inline void NiBoneLODController::Update(NiTime fTime)
 {
     if (ms_iGlobalLOD != -1 && ms_iGlobalLOD != m_iLOD)
     {

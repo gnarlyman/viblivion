@@ -53,7 +53,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x00750260 XB1.2.1 0x82649CD8 PC1.2 0x00915880 PC1.1 0x00765550 PC1.0 0x00765640 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
 
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0074F820 XB1.2.1 ? PC1.2 0x00914D00 PC1.1 0x00764A90 PC1.0 0x00764BD0 XB1.0 ?.
@@ -109,7 +109,7 @@ protected:
 
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (restructured).
     // FUNCTION PC1.2.1 0x00750040 XB1.2.1 0x826497E8 PC1.2 0x00915660 PC1.1 0x00765390 PC1.0 0x00765480 XB1.0 ?.
-    void EmitParticles(float fTime, float fCurTime, float fLastTime,
+    void EmitParticles(NiTime fTime, float fCurTime, float fLastTime,
         float fEmitStart, float fEmitStop, float fBirthRate);
 public:
     // Name & locals src: Gamebryo 1.2.2.6.

@@ -643,7 +643,7 @@ bool PathAvoider::HandleRefAvoidance(Actor* apActor)
         if (pLastDoor == (TESObjectREFR*)HitData.pAvoidDoor)
         {
             char ptempstring[260];
-            float ftimepassed = (float)appTimer.GetTime() - fDoorTime;
+            float ftimepassed = (float)(appTimer.GetPreciseTimeMs() - fDoorTime);
             if (ftimepassed > 7000.0f)
             {
                 fDoorTime = 0.0f;
@@ -675,7 +675,7 @@ bool PathAvoider::HandleRefAvoidance(Actor* apActor)
                     BSDoorHavokController::AttachController((TESObjectREFR*)HitData.pAvoidDoor);
                 }
                 pLastDoor = (TESObjectREFR*)HitData.pAvoidDoor;
-                fDoorTime = (float)appTimer.GetTime();
+                fDoorTime = appTimer.GetPreciseTimeMs();
             case DOOR_OPENING:
             case DOOR_CLOSING:
                 SetAvoidState(AVOIDING_WAITING);

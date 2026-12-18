@@ -88,7 +88,7 @@ NiBlendInterpolator* NiTransformController::CreateBlendInterpolator(
 
 // Name & args & locals src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x006C3C40 XB1.2.1 0x8266FA68 PC1.2 0x0095ED90 PC1.1 0x006FF5D0 PC1.0 0x006FF7E0 XB1.0 ?.
-void NiTransformController::Update(float fTime)
+void NiTransformController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

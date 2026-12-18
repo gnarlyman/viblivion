@@ -43,19 +43,19 @@ public:
 
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00724460 XB1.2.1 0x8261ABD0 PC1.2 0x008EFDB0 PC1.1 0x007431A0 PC1.0 0x00743330 XB1.0 ?.
-    virtual void UpdateControllers(float fTime);
+    virtual void UpdateControllers(NiTime fTime);
     // Name src: Gamebryo 1.2.2.6. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x00724510 XB1.2.1 0x8261A528 PC1.2 0x008EFE60 PC1.1 0x00743260 PC1.0 0x007433F0 XB1.0 ?.
     virtual void UpdateNodeBound();
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
     // FUNCTION PC1.2.1 0x00724190 XB1.2.1 0x8261A888 PC1.2 0x008EFAE0 PC1.1 0x00742EA0 PC1.0 0x00743030 XB1.0 ?.
-    virtual void UpdateDownwardPass(float fTime, bool bUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime fTime, bool bUpdateControllers);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
     // FUNCTION PC1.2.1 0x00724260 XB1.2.1 0x8261A9B8 PC1.2 0x008EFBB0 PC1.1 0x00742F70 PC1.0 0x00743100 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float fTime);
+    virtual void UpdateSelectedDownwardPass(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
     // FUNCTION PC1.2.1 0x00724320 XB1.2.1 0x8261AAD0 PC1.2 0x008EFC70 PC1.1 0x00743050 PC1.0 0x007431E0 XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float fTime);
+    virtual void UpdateRigidDownwardPass(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007244C0 XB1.2.1 0x8261A4B8 PC1.2 0x008EFE10 PC1.1 0x00743200 PC1.0 0x00743390 XB1.0 ?.
     virtual void UpdateWorldBound();
@@ -108,7 +108,7 @@ public:
     NiDeclareFlags(UInt16);                     // DC
 protected:
     int m_iIndex;                               // E0. Name src: Gamebryo 1.2.2.6
-    float m_fSavedTime;                         // E4. Name src: Gamebryo 1.2.2.6
+    NiTime m_fSavedTime;                        // E4. Name src: Gamebryo 1.2.2.6
     UInt32 m_uiRevID;                           // E8. Name src: Gamebryo 1.2.2.6
     NiTArray<unsigned int> m_kChildRevID;       // EC. Name src: Gamebryo 1.2.2.6
 

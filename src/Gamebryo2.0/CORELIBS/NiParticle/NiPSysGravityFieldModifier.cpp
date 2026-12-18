@@ -27,7 +27,7 @@ NiPSysGravityFieldModifier::NiPSysGravityFieldModifier() : NiPSysFieldModifier()
 
 // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00757580 XB1.2.1 0x82653560 PC1.2 0x0091CBA0 PC1.1 0x007AAD50 PC1.0 0x007AAE30 XB1.0 ?.
-void NiPSysGravityFieldModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysGravityFieldModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
 
     // Check for a zero Magnitude, No Particles, or No Gravity Object
@@ -114,7 +114,7 @@ void NiPSysGravityFieldModifier::CopyMembers(NiPSysGravityFieldModifier* dest,
 
 // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x007573E0 XB1.2.1 0x826532C0 PC1.2 0x0091C9D0 PC1.1 0x007AAB90 PC1.0 0x007AACA0 XB1.0 ?.
-void NiPSysGravityFieldModifier::UpdateNoAttenuationNoDist(float fTime, NiPSysData* pkData)
+void NiPSysGravityFieldModifier::UpdateNoAttenuationNoDist(NiTime fTime, NiPSysData* pkData)
 {
     // Find the transform from Gravity Space to Particle Space
     NiTransform kGravity = m_pkFieldObj->GetWorldTransform();

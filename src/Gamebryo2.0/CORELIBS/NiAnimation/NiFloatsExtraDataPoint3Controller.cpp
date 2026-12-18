@@ -99,7 +99,7 @@ NiBlendInterpolator* NiPoint3InterpController::CreateBlendInterpolator(
 
 // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB. Body src: Gamebryo 2.3.0.1 (restructured).
 // FUNCTION PC1.2.1 0x006E28E0 XB1.2.1 0x8268B778 PC1.2 0x0097EEC0 PC1.1 0x00782770 PC1.0 0x007829E0 XB1.0 ?.
-void NiFloatsExtraDataPoint3Controller::Update(float fTime)
+void NiFloatsExtraDataPoint3Controller::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

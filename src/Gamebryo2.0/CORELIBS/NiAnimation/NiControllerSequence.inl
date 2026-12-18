@@ -287,7 +287,7 @@ inline float NiControllerSequence::GetLength()
 
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline float NiControllerSequence::GetLastTime() const
+inline NiTime NiControllerSequence::GetLastTime() const
 {
     return m_fLastTime;
 }
@@ -301,14 +301,14 @@ inline float NiControllerSequence::GetLastScaledTime() const
 
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline float NiControllerSequence::GetOffset() const
+inline NiTime NiControllerSequence::GetOffset() const
 {
     return m_fOffset;
 }
 
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline void NiControllerSequence::SetOffset(float offset)
+inline void NiControllerSequence::SetOffset(NiTime offset)
 {
     m_fOffset = offset;
 }

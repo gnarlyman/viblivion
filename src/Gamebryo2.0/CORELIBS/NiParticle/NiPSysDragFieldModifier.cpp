@@ -28,7 +28,7 @@ NiPSysDragFieldModifier::NiPSysDragFieldModifier()
 
 // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00759370 XB1.2.1 0x82655D20 PC1.2 0x0091E9B0 PC1.1 0x007ACA90 PC1.0 0x007ACB40 XB1.0 ?.
-void NiPSysDragFieldModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysDragFieldModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
 
     // Check for a zero Magnitude, No Particles, or No Drag Object
@@ -202,7 +202,7 @@ static void ClearVelocity(NiParticleInfo& particle)
 
 // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00759030 XB1.2.1 ? PC1.2 0x0091E670 PC1.1 0x007AC780 PC1.0 0x007AC830 XB1.0 ?.
-void NiPSysDragFieldModifier::UpdateNoAttenuationNoDirNoDist(float fTime, NiPSysData* pkData)
+void NiPSysDragFieldModifier::UpdateNoAttenuationNoDirNoDist(NiTime fTime, NiPSysData* pkData)
 {
     float fReduction;
     NiParticleInfo* pkCurrentParticle;
@@ -230,7 +230,7 @@ void NiPSysDragFieldModifier::UpdateNoAttenuationNoDirNoDist(float fTime, NiPSys
 
 // Name & args src: Gamebryo 2.3.0.1.
 // FUNCTION PC1.2.1 0x00759120 XB1.2.1 0x82655AC8 PC1.2 0x0091E760 PC1.1 0x007AC850 PC1.0 0x007AC900 XB1.0 ?.
-void NiPSysDragFieldModifier::UpdateNoAttenuationNoDir(float fTime, NiPSysData* pkData)
+void NiPSysDragFieldModifier::UpdateNoAttenuationNoDir(NiTime fTime, NiPSysData* pkData)
 {
 
     // Find the transform from Drag Space to Particle Space

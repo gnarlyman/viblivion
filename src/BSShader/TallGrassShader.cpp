@@ -957,20 +957,21 @@ UInt32 TallGrassShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInsta
         BSShaderLightingProperty::pShaderLightConstants[27] = NiColorA::BLACK;
     }
     TallGrassGroup* pGroup = ((TallGrassShaderProperty*)pProperty)->pGroup;
-    float fTime;
+    double dTime;
     if (BSShaderManager::pTimerFunction)
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-        fTime = BSShaderManager::pTimerFunction(0);
+        dTime = BSShaderManager::pTimerFunction(0);
 #else
-        fTime = BSShaderManager::pTimerFunction(0, 1);
+        dTime = BSShaderManager::pTimerFunction(0, 1);
 #endif
     else
-        fTime = 1.0f;
-    fWindTimer = fTime / 3600.0 * 6.283180236816406 * pGroup->kGrassParam.fWavePeriod;
-    if (fWindTimer >= 6.283180236816406)
+        dTime = 1.0;
+    double dWindTimer = dTime / 3600.0 * 6.283180236816406 * (double)pGroup->kGrassParam.fWavePeriod;
+    if (dWindTimer >= 6.283180236816406)
     {
-        fWindTimer = fmodf(fWindTimer, 6.283180236816406f);
+        dWindTimer = fmod(dWindTimer, 6.283180236816406);
     }
+    fWindTimer = (float)dWindTimer;
     TallGrassShader::pGroupedVertexConstants[4].a = fWindTimer;
     if ((pProperty->ulFlags & 0x800) > 0)
     {

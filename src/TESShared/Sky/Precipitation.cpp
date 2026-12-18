@@ -951,6 +951,10 @@ void Precipitation::Update(float afSecondsPassed)
             }
         }
     }
+    else
+    {
+        g_fPrecipitationTimer = 10.0f;
+    }
     if (spCurrentPrecipRoot)
     {
         if (bHide)

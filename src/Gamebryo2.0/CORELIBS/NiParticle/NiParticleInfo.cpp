@@ -27,7 +27,9 @@ void NiParticleInfo::LoadBinary(NiStream& kStream)
     NiStreamLoadBinary(kStream, m_fAge);
     NiStreamLoadBinary(kStream, m_fLifeSpan);
 
-    NiStreamLoadBinary(kStream, m_fLastUpdate);
+    float fLastUpdateLoad = 0.0f;
+    NiStreamLoadBinary(kStream, fLastUpdateLoad);
+    m_fLastUpdate = fLastUpdateLoad;
 
     NiStreamLoadBinary(kStream, m_usGeneration);
     NiStreamLoadBinary(kStream, m_usCode);
@@ -42,7 +44,8 @@ void NiParticleInfo::SaveBinary(NiStream& kStream)
     NiStreamSaveBinary(kStream, m_fAge);
     NiStreamSaveBinary(kStream, m_fLifeSpan);
 
-    NiStreamSaveBinary(kStream, m_fLastUpdate);
+    float fLastUpdateSave = NiTimeToFloat(m_fLastUpdate);
+    NiStreamSaveBinary(kStream, fLastUpdateSave);
 
     NiStreamSaveBinary(kStream, m_usGeneration);
     NiStreamSaveBinary(kStream, m_usCode);

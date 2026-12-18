@@ -537,7 +537,7 @@ void NiTListBaseNiPropertyDestruct(NiTListBase<NiTPointerAllocator<unsigned int>
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00707370 XB1.2.1 0x825F1620 PC1.2 0x008D2A50 PC1.1 0x006FCE70 PC1.0 0x006FD020 XB1.0 ?.
-void NiAVObject::Update(float fTime, bool bUpdateControllers)
+void NiAVObject::Update(NiTime fTime, bool bUpdateControllers)
 {
     UpdateDownwardPass(fTime, bUpdateControllers);
 
@@ -547,7 +547,7 @@ void NiAVObject::Update(float fTime, bool bUpdateControllers)
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
 // FUNCTION PC1.2.1 0x00707580 XB1.2.1 0x825F1B50 PC1.2 0x008D2C20 PC1.1 0x006FD1A0 PC1.0 0x006FD390 XB1.0 ?.
-void NiAVObject::UpdateDownwardPass(float fTime, bool bUpdateControllers)
+void NiAVObject::UpdateDownwardPass(NiTime fTime, bool bUpdateControllers)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -564,7 +564,7 @@ void NiAVObject::UpdateDownwardPass(float fTime, bool bUpdateControllers)
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x007073A0 XB1.2.1 0x825F1678 PC1.2 0x008D2A80 PC1.1 0x006FCEA0 PC1.0 0x006FD050 XB1.0 ?.
-void NiAVObject::UpdateSelected(float fTime)
+void NiAVObject::UpdateSelected(NiTime fTime)
 {
     UpdateSelectedDownwardPass(fTime);
 
@@ -574,7 +574,7 @@ void NiAVObject::UpdateSelected(float fTime)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00709E30 XB1.2.1 ? PC1.2 0x008D5580 PC1.1 - PC1.0 - XB1.0 ?.
-void NiAVObject::DoSelectedUpdate(float fTime)
+void NiAVObject::DoSelectedUpdate(NiTime fTime)
 {
     if (GetSelectiveUpdate())
     {
@@ -587,7 +587,7 @@ void NiAVObject::DoSelectedUpdate(float fTime)
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
 // FUNCTION PC1.2.1 0x007075B0 XB1.2.1 0x825F1BB8 PC1.2 0x008D2C50 PC1.1 0x006FD1D0 PC1.0 0x006FD3C0 XB1.0 ?.
-void NiAVObject::UpdateSelectedDownwardPass(float fTime)
+void NiAVObject::UpdateSelectedDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -606,7 +606,7 @@ void NiAVObject::UpdateSelectedDownwardPass(float fTime)
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES();).
 // FUNCTION PC1.2.1 F0x007075B0 XB1.2.1 ? PC1.2 F0x008D2C50 PC1.1 F0x006FD1D0 PC1.0 F0x006FD3C0 XB1.0 ?.
-void NiAVObject::UpdateRigidDownwardPass(float fTime)
+void NiAVObject::UpdateRigidDownwardPass(NiTime fTime)
 {
     UpdateObjectControllers(fTime, GetSelectiveUpdatePropertyControllers());
 
@@ -619,7 +619,7 @@ void NiAVObject::UpdateRigidDownwardPass(float fTime)
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x007075F0 XB1.2.1 0x825F1C30 PC1.2 0x008D2C90 PC1.1 0x006FD210 PC1.0 0x006FD400 XB1.0 ?.
-void NiAVObject::UpdateControllers(float fTime)
+void NiAVObject::UpdateControllers(NiTime fTime)
 {
     UpdateObjectControllers(fTime);
 }

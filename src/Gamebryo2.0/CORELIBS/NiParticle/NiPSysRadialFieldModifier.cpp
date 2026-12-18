@@ -33,7 +33,7 @@ void NiPSysRadialFieldModifier::CopyMembers(NiPSysRadialFieldModifier* pkDest, N
 
 // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (+const; +&).
 // FUNCTION PC1.2.1 0x007551D0 XB1.2.1 0x82650CA0 PC1.2 0x0091A7C0 PC1.1 0x007A8CA0 PC1.0 0x007A8D60 XB1.0 ?.
-void NiPSysRadialFieldModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysRadialFieldModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
 
     // Check for a zero Magnitude, No Particles, or No Radial Object
@@ -149,7 +149,7 @@ NiObject* NiPSysRadialFieldModifier::CreateClone(NiCloningProcess& kCloning)
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x00755030 XB1.2.1 0x82650A98 PC1.2 0x0091A620 PC1.1 0x007A8AE0 PC1.0 0x007A8B40 XB1.0 ?.
-void NiPSysRadialFieldModifier::UpdateNoAttenuationNoDirNoDist(float fTime, NiPSysData* pkData)
+void NiPSysRadialFieldModifier::UpdateNoAttenuationNoDirNoDist(NiTime fTime, NiPSysData* pkData)
 {
     // Find the transform from Radial Space to Particle Space
     NiTransform kRadial = m_pkFieldObj->GetWorldTransform();

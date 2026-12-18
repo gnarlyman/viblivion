@@ -194,18 +194,18 @@ public:
     ~AnimIdle();
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00474E90 XB1.2.1 0x8219FAB8 PC1.2 0x00474DA0 PC1.1 0x0046E390 PC1.0 0x0046E430 XB1.0 ?.
-    void LoadGame(float afTime, Animation* apAnimation);
+    void LoadGame(NiTime afTime, Animation* apAnimation);
     // Writes the idle state and its sequence to the save game (the counterpart of LoadGame).
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x00472C40 XB1.2.1 0x8219F9B0 PC1.2 0x00472B30 PC1.1 0x0046B9B0 PC1.0 0x0046BA40 XB1.0 ?.
-    void SaveGame(float afTimeOffset, Animation* apAnim);
+    void SaveGame(NiTime afTimeOffset, Animation* apAnim);
     // Starts playing the sequence.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x00472C00 XB1.2.1 0x8219F8E0 PC1.2 0x00472AF0 PC1.1 0x0046B940 PC1.0 0x0046B9D0 XB1.0 ?.
     bool PlayAnim(BSAnimGroupSequence* apSeq);
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00475020 XB1.2.1 0x8219FFD0 PC1.2 0x00474F30 PC1.1 0x0046E510 PC1.0 0x0046E5B0 XB1.0 ?.
-    static AnimIdle* LoadAnimIdle(Actor* apActor, Animation* apAnimation, float afTime);
+    static AnimIdle* LoadAnimIdle(Actor* apActor, Animation* apAnimation, NiTime afTime);
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     TESIdleForm* GetIdleForm() { return pIdleForm; }
@@ -234,7 +234,7 @@ public:
 public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00472D10 XB1.2.1 0x8219FE38 PC1.2 0x00472C00 PC1.1 0x0046BB40 PC1.0 0x0046BBD0 XB1.0 ?.
-    static void SaveAnimIdle(Actor* apActor, AnimIdle* apAnimIdle, Animation* apAnimation, float afTime);
+    static void SaveAnimIdle(Actor* apActor, AnimIdle* apAnimIdle, Animation* apAnimation, NiTime afTime);
 };
 
 // Animation state of an actor. Only the members used so far are declared.
@@ -390,7 +390,7 @@ public:
     void BlendOut(ANIM_GROUP_SECTION aeSection);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00474AB0 XB1.2.1 0x8219E2A8 PC1.2 0x004749C0 PC1.1 0x0046D290 PC1.0 0x0046D360 XB1.0 ?.
-    void ForceSection(ANIM_GROUP_SECTION aeSection, UInt16 asNewGroup, ANIM_GROUP_ACTION aeNewAction, float afNewTime, char aiSequenceIndex);
+    void ForceSection(ANIM_GROUP_SECTION aeSection, UInt16 asNewGroup, ANIM_GROUP_ACTION aeNewAction, NiTime afNewTime, char aiSequenceIndex);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00474510 XB1.2.1 INLINEE PC1.2 0x00474420 PC1.1 0x0046CD30 PC1.0 0x0046CE00 XB1.0 ?.
     void UpdateMovement(TESObjectREFR* apRef);
@@ -412,7 +412,7 @@ public:
     SInt16 GetGroupSpeed(UInt16 asAnimGroup);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00476D10 XB1.2.1 0x8219BDD0 PC1.2 0x00476C20 PC1.1 0x004700D0 PC1.0 0x00470190 XB1.0 ?.
-    void Update(TESObjectREFR* ownerObject, float fSecondsPassed, float forceTime);
+    void Update(TESObjectREFR* ownerObject, float fSecondsPassed, NiTime forceTime);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00475440 XB1.2.1 0x821A0780 PC1.2 0x00475350 PC1.1 0x0046D410 PC1.0 0x0046D4E0 XB1.0 ?.
     void SpecialIdleFree(bool abFreeQueued, bool abForceDelete);
@@ -468,7 +468,7 @@ public:
     // Updates the animation of the root node, returning the accumulated movement.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00471230 XB1.2.1 0x821A1DC8 PC1.2 0x00471120 PC1.1 0x00469F00 PC1.0 0x00469FE0 XB1.0 ?.
-    void UpdateBipOnly(float afTime, NiPoint3* apTranslate, bool abControllers);
+    void UpdateBipOnly(NiTime afTime, NiPoint3* apTranslate, bool abControllers);
     // Plays an idle in a section.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00475300 XB1.2.1 0x821A01D8 PC1.2 0x00475210 PC1.1 0x0046E800 PC1.0 0x0046E8A0 XB1.0 ?.
@@ -499,7 +499,7 @@ public:
     NiControllerManager* GetControllerManager() { return spManager; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetTime() { return time; }
+    NiTime GetTime() { return time; }
     // Name src: OR PDB
     float GetTime(NiControllerSequence*);
     // Name src: OR PDB.
@@ -533,7 +533,7 @@ protected:
 public:
     UInt8 pad91[3];                 // 91. Name src: inferred
 protected:
-    float time;                    // 94. Name src: OR PDB
+    NiTime time;                    // 94. Name src: OR PDB
     NiPointer<NiControllerManager> spManager; // 98. Name src: OR PDB
     NiTPointerMap<unsigned short, AnimSequenceBase*>* pAnimSequenceMap;         // 9C. Name src: OR PDB
     BSAnimGroupSequence* pCurrentSequence[5]; // A0. Name src: OR PDB
@@ -557,7 +557,7 @@ public:
     NiNode* GetAccumRoot() { return pAccumRoot; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    void SetTime(float aTime) { time = aTime; }
+    void SetTime(NiTime aTime) { time = aTime; }
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetAttackSpeed() { return m_fAttackSpeed; }

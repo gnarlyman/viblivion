@@ -107,13 +107,13 @@ NiPSysSpawnModifier::NiPSysSpawnModifier()
 
 // Name src: EXE. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 F0x0060CF60 XB1.2.1 ? PC1.2 F0x005A4610 PC1.1 F0x005A7320 PC1.0 F0x00597010 XB1.0 ?.
-void NiPSysSpawnModifier::Update(float, NiPSysData*)
+void NiPSysSpawnModifier::Update(NiTime, NiPSysData*)
 {
 }
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00751DF0 XB1.2.1 0x8264BA78 PC1.2 0x00917410 PC1.1 0x007708C0 PC1.0 0x00770B20 XB1.0 ?.
-void NiPSysSpawnModifier::SpawnParticles(float fCurrentTime, float fSpawnTime, UInt16 usOldIndex, NiParticleSystem* pkOldPSystem)
+void NiPSysSpawnModifier::SpawnParticles(NiTime fCurrentTime, NiTime fSpawnTime, UInt16 usOldIndex, NiParticleSystem* pkOldPSystem)
 {
     NiPSysData* pkOldData = (NiPSysData*) pkOldPSystem->GetModelData();
     NiParticleInfo* pkOldParticle = &pkOldData->GetParticleInfo()[usOldIndex];
@@ -150,7 +150,7 @@ void NiPSysSpawnModifier::SpawnParticles(float fCurrentTime, float fSpawnTime, U
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x00751F10 XB1.2.1 0x8264BBA8 PC1.2 0x00917530 PC1.1 0x007709A0 PC1.0 0x00770C00 XB1.0 ?.
-void NiPSysSpawnModifier::SpawnParticle(float fCurrentTime, float fSpawnTime, unsigned short usOldIndex, NiParticleSystem* pkOldPSystem)
+void NiPSysSpawnModifier::SpawnParticle(NiTime fCurrentTime, NiTime fSpawnTime, unsigned short usOldIndex, NiParticleSystem* pkOldPSystem)
 {
     NiPSysData* pkOldData = static_cast<NiPSysData*>(pkOldPSystem->GetModelData());
     NiParticleInfo* pkOldParticle = &pkOldData->GetParticleInfo()[usOldIndex];

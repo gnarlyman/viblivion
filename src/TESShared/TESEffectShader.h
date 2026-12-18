@@ -161,7 +161,7 @@ public:
     // Creates the particle shader property for a node.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004AD990 XB1.2.1 ? PC1.2 0x004AD6A0 PC1.1 0x004A59F0 PC1.0 0x004A5B60 XB1.0 ?.
-    class ParticleShaderProperty* StartParticleShader(NiAVObject* apGeometry, NiAVObject* apTarget, NiSourceTexture* apTexture, float afAge);
+    class ParticleShaderProperty* StartParticleShader(NiAVObject* apGeometry, NiAVObject* apTarget, NiSourceTexture* apTexture, NiTime afAge);
     // Sets up the particle shader property with a texture.
     // Name & args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004AD630 XB1.2.1 0x821DCE40 PC1.2 0x004AD340 PC1.1 0x004A5730 PC1.0 0x004A58A0 XB1.0 ?.
@@ -177,18 +177,18 @@ public:
     // Returns the new fill alpha for the elapsed time.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004ADBA0 XB1.2.1 ? PC1.2 0x004AD8B0 PC1.1 0x004A5DE0 PC1.0 0x004A5F50 XB1.0 ?.
-    float AnimateParticleEffectBirthrate(float afCurrentBirthrate, float afTimeDelta, float afTime, bool abFade);
+    float AnimateParticleEffectBirthrate(float afCurrentBirthrate, float afTimeDelta, NiTime afTime, bool abFade);
     // Updates the particle system for the elapsed time.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004ADC90 XB1.2.1 0x821DD6E0 PC1.2 0x004AD9A0 PC1.1 0x004A5EA0 PC1.0 0x004A6010 XB1.0 ?.
-    void AnimateTextureEffect(BSShaderPPLightingProperty::TextureEffectData* pData, float afTimeDelta, float afAlphaTime, float afTime, bool abFade);
+    void AnimateTextureEffect(BSShaderPPLightingProperty::TextureEffectData* pData, float afTimeDelta, NiTime afAlphaTime, NiTime afTime, bool abFade);
     // Pulse factors of the fill and edge colors for a time. Names unknown.
     // Name & args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004ACD90 XB1.2.1 ? PC1.2 0x004ACAA0 PC1.1 - PC1.0 - XB1.0 ?.
-    float CalculateEdgeEffectPulse(float afTime);
+    float CalculateEdgeEffectPulse(NiTime afTime);
     // Name & args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004ACDE0 XB1.2.1 ? PC1.2 0x004ACAF0 PC1.1 - PC1.0 - XB1.0 ?.
-    float CalculateFillEffectPulse(float afTime);
+    float CalculateFillEffectPulse(NiTime afTime);
     // FUNCTION PC1.2.1 0x004AC6B0 XB1.2.1 ? PC1.2 0x004AC3C0 PC1.1 0x004A4C80 PC1.0 0x004A4DF0 XB1.0 ?.
     virtual ~TESEffectShader();
 
@@ -205,7 +205,7 @@ public:
     EffectShaderData* GetData() { return &Data; }
     // Name & args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004ACE30 XB1.2.1 0x821DD8D8 PC1.2 0x004ACB40 PC1.1 0x004A4ED0 PC1.0 0x004A5040 XB1.0 ?.
-    float AnimateValue(float afCurrentValue, float afTimeDelta, float afTime, UInt8 abFade, float afFadeIn, float afFadeOut, float afFullTime, float afFullValue, float afPersistentValue);
+    float AnimateValue(float afCurrentValue, float afTimeDelta, NiTime afTime, UInt8 abFade, float afFadeIn, float afFadeOut, float afFullTime, float afFullValue, float afPersistentValue);
 };
 
 #endif

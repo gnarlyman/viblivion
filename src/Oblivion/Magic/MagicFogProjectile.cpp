@@ -601,7 +601,7 @@ void MagicFogProjectile::Init3D()
     pSequence->Activate(0, 0, 1.0f, 0.0f, 0, 0);
     pmanager->SetActive(true);
     pSequence->SetOffset(-NI_INFINITY);
-    pn->Update((float)(fCellAppTime - 0.1f), true);
+    pn->Update(fCellAppTime - 0.1f, true);
 }
 
 // GLOBAL PC1.2.1 0x00B37F20 XB1.2.1 ? PC1.2 0x00B37F20 PC1.1 0x00AF74F8 PC1.0 0x00ADE480 XB1.0 ?. Name src: OR PDB

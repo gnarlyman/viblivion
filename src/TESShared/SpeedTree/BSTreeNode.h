@@ -38,10 +38,10 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x00563EB0 XB1.2.1 0x822BCF40 PC1.2 0x00563E30 PC1.1 0x00557810 PC1.0 0x00557E90 XB1.0 ?.
-    virtual void UpdateDownwardPass(float afTime, bool abUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime afTime, bool abUpdateControllers);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x00563F20 XB1.2.1 0x822BCFE8 PC1.2 0x00563EA0 PC1.1 0x00557880 PC1.0 0x00557F00 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float afTime);
+    virtual void UpdateSelectedDownwardPass(NiTime afTime);
     // Name src: Gamebryo 2.3.0.1. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x00563E80 XB1.2.1 0x822BCEF0 PC1.2 0x00563E00 PC1.1 0x005577E0 PC1.0 0x00557E60 XB1.0 ?.
     virtual void OnVisible(NiCullingProcess& arCuller);
@@ -101,7 +101,7 @@ public:
 protected:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00564E30 XB1.2.1 0x822BD080 PC1.2 0x00564D90 PC1.1 0x00558820 PC1.0 0x00558E70 XB1.0 ?.
-    virtual void UpdateBSTreeNode(float afTime);  // 56
+    virtual void UpdateBSTreeNode(NiTime afTime);  // 56
 public:
     // Builds the tree top Havok phantom from the collision objects.
     // Name & args src: OR PDB.
@@ -112,7 +112,7 @@ protected:
     // Staggers the collision update across iUpdateGroups frames; true when it is due.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x00563F90 XB1.2.1 ? PC1.2 0x00563F10 PC1.1 0x005578E0 PC1.0 0x00557F60 XB1.0 ?.
-    bool CheckForCollision(float afTime);
+    bool CheckForCollision(NiTime afTime);
 public:
     // Shape phantom of the leaf node's collision object.
     // Name src: OR PDB.
@@ -124,7 +124,7 @@ protected:
     NiPointer<NiTriBasedGeom>* pspBranches;     // E0. Name src: OR PDB
     NiPointer<NiTriBasedGeom>* pspLeaves;       // E4. Name src: OR PDB
     NiPointer<NiTriBasedGeom> spBillboard;       // E8. Name src: OR PDB
-    float fNextCollisionCheck;                    // EC. Name src: OR PDB
+    NiTime fNextCollisionCheck;                   // EC. Name src: OR PDB
 };
 
 // Name src: OR PDB.

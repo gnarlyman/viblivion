@@ -54,7 +54,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Args src: OR PDB. Body src: Gamebryo 1.2.2.6 (+bool bUseMaxDistance=m_bUseMaxDistance;; m_bUseMaxDistance -> bUseMaxDistance; m_bUseMaxDistance -> bUseMaxDistance).
     // FUNCTION PC1.2.1 0x0075C810 XB1.2.1 0x826590D0 PC1.2 0x00921EB0 PC1.1 0x007AFD80 PC1.0 0x007AFEF0 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // FUNCTION PC1.2.1 F0x00752C20 XB1.2.1 ? PC1.2 F0x00918240 PC1.1 F0x007A6AF0 PC1.0 F0x007A6C40 XB1.0 ?.
     virtual ~NiPSysAirFieldModifier();
     // Name & args src: Gamebryo 1.2.2.6. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 1.2.2.6 (restructured).
@@ -73,10 +73,10 @@ public:
 protected:
     // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075C2F0 XB1.2.1 0x82658BB0 PC1.2 0x00921990 PC1.1 0x007AF8E0 PC1.0 0x007AFA50 XB1.0 ?.
-    void UpdateNoAttenuationNoInheritNoSpread(float fTime, NiPSysData* pkData);
+    void UpdateNoAttenuationNoInheritNoSpread(NiTime fTime, NiPSysData* pkData);
     // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075C590 XB1.2.1 0x82658E00 PC1.2 0x00921C30 PC1.1 0x007AFB30 PC1.0 0x007AFCA0 XB1.0 ?.
-    void UpdateNoAttenuationNoInheritNoSpreadNoMaxDistance(float fTime, NiPSysData* pkData);
+    void UpdateNoAttenuationNoInheritNoSpreadNoMaxDistance(NiTime fTime, NiPSysData* pkData);
 
 public:
     // Name src: Gamebryo 1.2.2.6.
@@ -126,7 +126,7 @@ public:
     void SetSpread(float fSpread);
 protected:
     NiPoint3 m_kLastFieldPosition;       // 30. Name src: Gamebryo 1.2.2.6
-    float m_fLastUpdateTime;             // 3C. Name src: Gamebryo 1.2.2.6
+    NiTime m_fLastUpdateTime;            // 3C. Name src: Gamebryo 1.2.2.6
     NiPoint3 m_kDirection;               // 40. Name src: Gamebryo 1.2.2.6
     NiPoint3 m_kUnitDirection;           // 4C. Name src: Gamebryo 1.2.2.6
     float m_fAirFriction;                // 58. Name src: Gamebryo 1.2.2.6

@@ -161,7 +161,8 @@ UInt16 MagicHitEffect::GetSaveSize(ActiveEffect* apEffect, TESObjectREFR* apTarg
 // FUNCTION PC1.2.1 0x0069DBB0 XB1.2.1 0x824597B8 PC1.2 0x0069D790 PC1.1 0x00686030 PC1.0 0x00686340 XB1.0 ?.
 void MagicHitEffect::SaveGame(ActiveEffect* apEffect, TESObjectREFR* apTarget)
 {
-    pSaveLoadGame->SaveGameData(&fAge, 4);
+    float fAgeSave = NiTimeToFloat(fAge);
+    pSaveLoadGame->SaveGameData(&fAgeSave, 4);
     pSaveLoadGame->SaveGameData(&bFinished, 1);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x72)
         pSaveLoadGame->SaveGameData(&fLifetime, 4);
@@ -171,7 +172,9 @@ void MagicHitEffect::SaveGame(ActiveEffect* apEffect, TESObjectREFR* apTarget)
 // FUNCTION PC1.2.1 0x0069DBF0 XB1.2.1 0x82459830 PC1.2 0x0069D7D0 PC1.1 0x00686080 PC1.0 0x00686390 XB1.0 ?.
 void MagicHitEffect::LoadGame(ActiveEffect* apEffect, TESObjectREFR* apTarget)
 {
-    pSaveLoadGame->LoadGameData(&fAge, 4);
+    float fAgeLoad = 0.0f;
+    pSaveLoadGame->LoadGameData(&fAgeLoad, 4);
+    fAge = fAgeLoad;
     pSaveLoadGame->LoadGameData(&bFinished, 1);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x72)
         pSaveLoadGame->LoadGameData(&fLifetime, 4);

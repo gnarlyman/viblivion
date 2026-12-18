@@ -98,7 +98,7 @@ protected:
     MagicSystem::EffectID eActiveEffectID;                   // 2C. Name src: OR PDB
     TESBoundObject* pWornObject;                 // 30. Name src: OR PDB
     TESEffectShader* pEffectData;        // 34. Name src: OR PDB
-    float fAlphaTimer;                    // 38. Name src: OR PDB
+    NiTime fAlphaTimer;                   // 38. Name src: OR PDB
     NiPointer<ParticleShaderProperty> spParticleProperty;      // 3C. Name src: OR PDB
     NiPointer<NiNode> spParticleNode;      // 40. Name src: OR PDB
     bool b3rdPerson;                    // 44. Name src: OR PDB
@@ -115,7 +115,7 @@ public:
     bool GetWeaponEnchantment();
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetAlphaTimer() { return fAlphaTimer; }
+    NiTime GetAlphaTimer() { return fAlphaTimer; }
 public:
     // Name src: FNV PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.

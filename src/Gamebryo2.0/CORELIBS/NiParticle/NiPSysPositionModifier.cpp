@@ -22,7 +22,7 @@ NiPSysPositionModifier::NiPSysPositionModifier() throw()
 
 // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x007555F0 XB1.2.1 0x82651068 PC1.2 0x0091ABE0 PC1.1 0x007A9040 PC1.0 0x007A9100 XB1.0 ?.
-void NiPSysPositionModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysPositionModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     // Actually add any particles created by previous modifiers so their
     // positions can be updated.

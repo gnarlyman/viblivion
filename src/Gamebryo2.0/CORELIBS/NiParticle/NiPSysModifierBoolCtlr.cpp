@@ -84,7 +84,7 @@ void NiPSysModifierBoolCtlr::SynchronizePoseInterpolator(NiInterpolator* pkInter
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075F3D0 XB1.2.1 0x8265BF40 PC1.2 0x00924970 PC1.1 0x008120B0 PC1.0 0x00812000 XB1.0 ?.
-void NiPSysModifierBoolCtlr::Update(float fTime)
+void NiPSysModifierBoolCtlr::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

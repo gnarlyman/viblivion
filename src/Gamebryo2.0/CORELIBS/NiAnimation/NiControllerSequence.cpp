@@ -682,7 +682,7 @@ inline void NiControllerSequence::SetState(AnimState eState)
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x006CA950 XB1.2.1 0x8266C698 PC1.2 0x009656A0 PC1.1 0x00715ED0 PC1.0 0x00716130 XB1.0 ?.
-void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
+void NiControllerSequence::Update(NiTime fTime, bool bUpdateInterpolators)
 {
     if (m_eState == INACTIVE)
         return;
@@ -703,8 +703,8 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
         {
             if (fTime < m_fStartTime)
                 fTime = m_fStartTime;
-            fEaseSpinner = (fTime - m_fStartTime) /
-                (m_fEndTime - m_fStartTime);
+            fEaseSpinner = (float)((fTime - m_fStartTime) /
+                (m_fEndTime - m_fStartTime));
         }
         else
             m_eState = ANIMATING;
@@ -714,8 +714,8 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
         {
             if (fTime < m_fStartTime)
                 fTime = m_fStartTime;
-            fTransSpinner = (fTime - m_fStartTime) /
-                (m_fEndTime - m_fStartTime);
+            fTransSpinner = (float)((fTime - m_fStartTime) /
+                (m_fEndTime - m_fStartTime));
         }
         else
         {
@@ -735,8 +735,8 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
         {
             if (fTime < m_fStartTime)
                 fTime = m_fStartTime;
-            fEaseSpinner = (m_fEndTime - fTime) /
-                (m_fEndTime - m_fStartTime);
+            fEaseSpinner = (float)((m_fEndTime - fTime) /
+                (m_fEndTime - m_fStartTime));
         }
         else
         {
@@ -773,8 +773,8 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
         {
             if (fTime < m_fStartTime)
                 fTime = m_fStartTime;
-                fTransSpinner = (m_fEndTime - fTime) / (m_fEndTime -
-                    m_fStartTime);
+                fTransSpinner = (float)((m_fEndTime - fTime) / (m_fEndTime -
+                    m_fStartTime));
         }
         else
         {
@@ -789,7 +789,7 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
 
     if (!bUpdateInterpolators)
         return;
-    float fUpdateTime;
+    NiTime fUpdateTime;
     if (m_fDestFrame != -NI_INFINITY)
         fUpdateTime = m_fDestFrame;
     else if (m_pkPartnerSequence)
@@ -797,9 +797,9 @@ void NiControllerSequence::Update(float fTime, bool bUpdateInterpolators)
             if (m_pkPartnerSequence->GetLastTime() !=
             m_pkPartnerSequence->m_fOffset + fTime)
             m_pkPartnerSequence->Update(fTime, false);
-        fUpdateTime = FindCorrespondingMorphFrame(m_pkPartnerSequence,
+        float fMorphFrame = FindCorrespondingMorphFrame(m_pkPartnerSequence,
             m_pkPartnerSequence->m_fOffset + fTime);
-        fUpdateTime /= m_fFrequency;
+        fUpdateTime = fMorphFrame / m_fFrequency;
     }
     else
         fUpdateTime = m_fOffset + fTime;
@@ -890,7 +890,7 @@ bool NiControllerSequence::Deactivate(float fEaseOutTime, bool bTransition)
         // Store the new offset.
         if (m_fLastTime != -NI_INFINITY)
         {
-            m_fOffset += (m_fWeightedLastTime / m_fFrequency) - m_fLastTime;
+            m_fOffset += NiTimeSub(NiTimeDiv(m_fWeightedLastTime, (double)m_fFrequency), m_fLastTime);
         }
 
         m_eState = INACTIVE;
@@ -966,7 +966,7 @@ bool NiControllerSequence::StartMorph(NiControllerSequence* pkDestSequence, floa
 
 // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
 // FUNCTION PC1.2.1 0x006C6B30 XB1.2.1 0x82669048 PC1.2 0x00961880 PC1.1 0x00712230 PC1.0 0x00712430 XB1.0 ?.
-float NiControllerSequence::FindCorrespondingMorphFrame(NiControllerSequence* pkSourceSequence, float fSourceSequenceTime)
+float NiControllerSequence::FindCorrespondingMorphFrame(NiControllerSequence* pkSourceSequence, NiTime fSourceSequenceTime)
 {
     // This function uses all existing "morph:" key pairs between this
     // sequence and pkSourceSequence to map the time in pkSourceSequence,
@@ -1123,45 +1123,55 @@ float NiControllerSequence::FindCorrespondingMorphFrame(NiControllerSequence* pk
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x006C5FC0 XB1.2.1 0x82667A60 PC1.2 0x00960D60 PC1.1 0x00711750 PC1.0 0x007119A0 XB1.0 ?.
-float NiControllerSequence::ComputeScaledTime(float fTime, bool bStoreLastTime)
+float NiControllerSequence::ComputeScaledTime(NiTime fTime, bool bStoreLastTime)
 {
     // ComputeScaledTime converts the incoming time value to scaled time
     // using the object's frequency and phase values in combination with the
     // cycle type.  The returned scaled time will most often represent the
     // time units found in the animation keys.
 
-    float fScaledTime = 0.0f;
-
-    float fWeightedLastTime = m_fWeightedLastTime;
-    float fDeltaTime;
+    NiTime kWeightedLastTime = m_fWeightedLastTime;
     if (m_fLastTime == -NI_INFINITY)
     {
-        fWeightedLastTime = 0.0f;
-        fDeltaTime = fTime;
+        kWeightedLastTime = NiTimeMul(fTime, (double)m_fFrequency);
     }
     else
     {
-        fDeltaTime = fTime - m_fLastTime;
+        double dDeltaTime = NiTimeDiff(fTime, m_fLastTime);
+        kWeightedLastTime += (double)m_fFrequency * dDeltaTime;
     }
 
-    fWeightedLastTime += m_fFrequency * fDeltaTime;
-    float scaledTime = fWeightedLastTime;
+    float scaledTime;
     if (m_eCycleType == NiTimeController::LOOP)
     {
-        const float fSpan = m_fEndKeyTime - m_fBeginKeyTime;
-        if (fSpan != 0.0f)
+        const double dSpan = (double)m_fEndKeyTime - (double)m_fBeginKeyTime;
+        if (dSpan > 0.0)
         {
-            float fdeltaTime = scaledTime - m_fBeginKeyTime;
-            if (fdeltaTime == fSpan)
+            NiTime kRel = kWeightedLastTime - m_fBeginKeyTime;
+            if (kRel == dSpan)
+            {
                 scaledTime = m_fEndKeyTime;
+            }
             else
-                scaledTime = static_cast<float>(fmod(fdeltaTime, fSpan)) +
-                    m_fBeginKeyTime;
+            {
+                scaledTime = static_cast<float>(NiTimeWrapPos(kRel, dSpan) + (double)m_fBeginKeyTime);
+            }
+        }
+        else if (dSpan < 0.0)
+        {
+            double dRel = NiTimeToDouble(kWeightedLastTime - m_fBeginKeyTime);
+            scaledTime = static_cast<float>(fmod(dRel, dSpan) + (double)m_fBeginKeyTime);
             if (scaledTime < m_fBeginKeyTime)
-                scaledTime += fSpan;
+                scaledTime += static_cast<float>(dSpan);
         }
         else
+        {
             scaledTime = m_fBeginKeyTime;
+        }
+    }
+    else
+    {
+        scaledTime = NiTimeToFloat(kWeightedLastTime);
     }
 
     if (scaledTime > m_fEndKeyTime)
@@ -1171,7 +1181,7 @@ float NiControllerSequence::ComputeScaledTime(float fTime, bool bStoreLastTime)
 
     if (bStoreLastTime)
     {
-        m_fWeightedLastTime = fWeightedLastTime;
+        m_fWeightedLastTime = kWeightedLastTime;
         m_fLastTime = fTime;
         m_fLastScaledTime = scaledTime;
     }
@@ -2175,7 +2185,7 @@ float NiControllerSequence::GetTimeAt(const char* pcTextKey, float fCurrentTime)
 {
     // Need to find first occurence of pcTextKey _after_ fCurrentTime.
     float fMatchFrame = m_fBeginKeyTime;
-    float fCurrentFrame = ComputeScaledTime(fCurrentTime + m_fOffset, false);
+    float fCurrentFrame = ComputeScaledTime(NiTime(fCurrentTime) + m_fOffset, false);
 
     bool bFirstMatch = (m_eCycleType == NiTimeController::LOOP);
     bool bExactMatch = false;

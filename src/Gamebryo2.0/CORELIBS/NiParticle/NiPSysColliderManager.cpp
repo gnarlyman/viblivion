@@ -22,7 +22,7 @@ NiPSysColliderManager::NiPSysColliderManager() : m_spColliders(0) {}
 
 // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075A570 XB1.2.1 0x82656700 PC1.2 0x0091FB90 PC1.1 0x007ADCB0 PC1.0 0x007ADD60 XB1.0 ?.
-void NiPSysColliderManager::Update(float fTime, NiPSysData* pkData)
+void NiPSysColliderManager::Update(NiTime fTime, NiPSysData* pkData)
 {
     // Set the resolve constants for all of the colliders
     if (m_spColliders && (pkData->GetNumParticles() > 0))
@@ -32,8 +32,8 @@ void NiPSysColliderManager::Update(float fTime, NiPSysData* pkData)
     {
         // Determine first collider, if it exists.
         NiPSysCollider* pkFirstCollider = NULL;
-        float fTimeStepStart = m_pkTarget->GetLastTime();
-        float fCollisionTime = fTime;
+        NiTime fTimeStepStart = m_pkTarget->GetLastTime();
+        NiTime fCollisionTime = fTime;
         if (m_spColliders)
         {
             pkFirstCollider = m_spColliders->Resolve(fTimeStepStart,

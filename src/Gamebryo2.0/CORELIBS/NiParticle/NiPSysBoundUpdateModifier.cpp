@@ -22,7 +22,7 @@ NiImplementRTTI(NiPSysBoundUpdateModifier, NiPSysModifier);
 
 // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiMeshPSysData::IsKindOf; +&; +::ms_RTTI).
 // FUNCTION PC1.2.1 0x0075ACE0 XB1.2.1 0x82657138 PC1.2 0x00920320 PC1.1 0x007AE420 PC1.0 0x007AE4F0 XB1.0 ?.
-void NiPSysBoundUpdateModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysBoundUpdateModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     unsigned short usNumParticles = pkData->GetNumParticles();
 
@@ -132,7 +132,7 @@ void NiPSysBoundUpdateModifier::Update(float fTime, NiPSysData* pkData)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075AA90 XB1.2.1 0x82656E40 PC1.2 0x009200D0 PC1.1 0x007AE1C0 PC1.0 0x007AE290 XB1.0 ?.
-void NiPSysBoundUpdateModifier::UpdateMeshBounds(float fTime, NiMeshPSysData* pkMeshData)
+void NiPSysBoundUpdateModifier::UpdateMeshBounds(NiTime fTime, NiMeshPSysData* pkMeshData)
 {
     unsigned short usNumParticles = pkMeshData->GetNumParticles();
 

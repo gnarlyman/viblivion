@@ -2,6 +2,7 @@
 #ifndef TESSHARED_BSTIMER_H
 #define TESSHARED_BSTIMER_H
 
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "Types.h"
 
 // Frame timer driven by GetTickCount. Field names unknown.
@@ -63,6 +64,8 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetStartTimeSeconds() const { return iFirstTime * 0.001f; }
+    NiTime GetPreciseTimeSeconds() const { return kPreciseTimeSeconds; }
+    NiTime GetPreciseTimeMs() const { return kPreciseTimeMs; }
 
 protected:
     UInt8 cDisableCounter;           // 00 nested Disable() calls. Name src: OR PDB
@@ -73,6 +76,8 @@ public:  // read directly by the frame loop callers
 protected:
     UInt32 iLastTime;                   // 10. Name src: OR PDB
     UInt32 iFirstTime;              // 14 Name src: OR PDB. Name src: OR PDB
+    NiTime kPreciseTimeSeconds;
+    NiTime kPreciseTimeMs;
 };
 
 extern BSTimer appTimer;

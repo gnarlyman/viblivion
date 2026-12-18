@@ -197,7 +197,7 @@ public:
     virtual void LinkObject(NiStream& kStream);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x006DDB50 XB1.2.1 0x82685E20 PC1.2 0x0097A130 PC1.1 0x0077D930 PC1.0 0x0077DB10 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
 protected:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x008B8350 XB1.2.1 ? PC1.2 F0x0097C950 PC1.1 F0x00729940 PC1.0 F0x007796E0 XB1.0 ?.

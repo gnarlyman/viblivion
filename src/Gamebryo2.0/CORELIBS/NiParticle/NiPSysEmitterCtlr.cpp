@@ -102,7 +102,7 @@ UInt16 NiPSysEmitterCtlr::GetInterpolatorCount() const
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x00750260 XB1.2.1 0x82649CD8 PC1.2 0x00915880 PC1.1 0x00765550 PC1.0 0x00765640 XB1.0 ?.
-void NiPSysEmitterCtlr::Update(float fTime)
+void NiPSysEmitterCtlr::Update(NiTime fTime)
 {
     // Detect negative time.
     if (m_fLastTime > fTime)
@@ -263,7 +263,7 @@ void NiPSysEmitterCtlr::Update(float fTime)
 
         // If it is active, we can emit particles and skip the ensuing logic.
         float fLastScaledTime = m_fLastScaledTime;
-        float fPSysLastTime = ((NiParticleSystem*) m_pTarget)->GetLastTime();
+        NiTime fPSysLastTime = ((NiParticleSystem*) m_pTarget)->GetLastTime();
         m_fLastScaledTime = fScaledTime;
         float fBirthRate;
 
@@ -581,7 +581,7 @@ void NiPSysEmitterCtlr::Update(float fTime)
 
         // We have to parameterize the current time relative to the particle 
         // system's notion of time.
-        float fPSysLastTime = ((NiParticleSystem*)m_pTarget)->GetLastTime();
+        NiTime fPSysLastTime = ((NiParticleSystem*)m_pTarget)->GetLastTime();
         if (bHasLooped)
             fPSysLastTime += m_fHiKeyTime - m_fLoKeyTime;
 
@@ -615,7 +615,7 @@ void NiPSysEmitterCtlr::Update(float fTime)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (restructured).
 // FUNCTION PC1.2.1 0x00750040 XB1.2.1 0x826497E8 PC1.2 0x00915660 PC1.1 0x00765390 PC1.0 0x00765480 XB1.0 ?.
-void NiPSysEmitterCtlr::EmitParticles(float fTime, float fCurTime, float fLastTime, float fEmitStart, float fEmitStop, float fBirthRate)
+void NiPSysEmitterCtlr::EmitParticles(NiTime fTime, float fCurTime, float fLastTime, float fEmitStart, float fEmitStop, float fBirthRate)
 {
     if (fBirthRate > 0.0f && fEmitStart < fEmitStop &&
         fCurTime > fEmitStart && fLastTime < fEmitStop)

@@ -54,7 +54,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pStrings);
     // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006D91B0 XB1.2.1 0x82680BD0 PC1.2 0x00975780 PC1.1 0x00779470 PC1.0 0x00779710 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // FUNCTION PC1.2.1 F0x006EC810 XB1.2.1 ? PC1.2 F0x00987020 PC1.1 F0x007DDD80 PC1.0 F0x007DDD50 XB1.0 ?.
     virtual ~NiRollController();
 protected:

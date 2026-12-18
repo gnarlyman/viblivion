@@ -67,7 +67,7 @@ public:
     virtual void ProcessClone(NiCloningProcess& kCloning);
     // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006CF9D0 XB1.2.1 0x826759E8 PC1.2 0x0096A710 PC1.1 0x00729240 PC1.0 0x007294A0 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006CFB50 XB1.2.1 0x826757C0 PC1.2 0x0096A890 PC1.1 0x007293B0 PC1.0 0x00729610 XB1.0 ?.
     virtual UInt16 GetInterpolatorCount() const;

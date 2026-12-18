@@ -201,9 +201,9 @@ void NiTreeCtrl::AddSequenceItem(HTREEITEM ahParent, NiControllerSequence* apSeq
         pcState = "MORPHSOURCE";
         break;
     }
-    float fOffset = apSequence->GetOffset();
-    if (fOffset < 0.0f)
-        fOffset = 0.0f;
+    double fOffset = NiTimeToDouble(apSequence->GetOffset());
+    if (fOffset < 0.0)
+        fOffset = 0.0;
     sprintf(acText, "%s: %s, Offset: %.2f, Count: %d", apSequence->GetName(), pcState, fOffset, apSequence->GetArraySize());
     kInsert.item.pszText = acText;
     kInsert.hParent = ahParent;

@@ -202,7 +202,7 @@ void NiPathController::GetPercentLoc(float fPercent, UInt32& uiI1, UInt32& uiI2,
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x006DDB50 XB1.2.1 0x82685E20 PC1.2 0x0097A130 PC1.1 0x0077D930 PC1.0 0x0077DB10 XB1.0 ?.
-void NiPathController::Update(float fTime)
+void NiPathController::Update(NiTime fTime)
 {
     if (!m_spPctData)
         return;

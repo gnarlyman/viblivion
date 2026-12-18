@@ -337,7 +337,7 @@ SettingT<INISettingCollection> BSTreeManager::bForceFullLOD("bForceFullLOD:Speed
 #include "TESShared/BSTimer.h"
 // Accumulated tree time.
 // GLOBAL PC1.2.1 0x00B39F18 XB1.2.1 ? PC1.2 0x00B39F18 PC1.1 0x00AF9A1C PC1.0 0x00AE099C XB1.0 ?. Name src: inferred
-float g_fSpeedTreeTime;
+NiTime g_fSpeedTreeTime;
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 addition: the background tree map
 // Name & args src: OR PDB.
@@ -650,7 +650,7 @@ void BSTreeManager::ClearModelCache(bool abClearManagerOnlyHeldOnly)
 
 // Wind state of the trees.
 // GLOBAL PC1.2.1 0x00B39F00 XB1.2.1 ? PC1.2 0x00B39F00 PC1.1 0x00AF9A04 PC1.0 0x00AE0984 XB1.0 ?. Name src: inferred
-float g_afWindPhase[4];
+NiTime g_afWindPhase[4];
 // GLOBAL PC1.2.1 0x00B12538 XB1.2.1 ? PC1.2 0x00B12538 PC1.1 0x00AF9824 PC1.0 0x00AE07A4 XB1.0 ?. Name src: inferred
 float g_afWindFrequency[4][2] = { { 0.15f, 0.17f }, { 0.25f, 0.15f }, { 0.19f, 0.05f }, { 0.15f, 0.22f } };
 
@@ -672,18 +672,18 @@ void BSTreeManager::UpdateWindMatrices()
     float fTotal = 0.0f;
     for (SInt32 i = 0; i < 4; i++)
     {
-        float fPhase = g_afWindPhase[i] + appTimer.fDelta;
-        g_afWindPhase[i] = fPhase;
-        if (fWindSpeed != 0.0f)
+        NiTime kPhase = g_afWindPhase[i] + appTimer.fDelta;
+        g_afWindPhase[i] = kPhase;
+        if (fWindSpeed != 0.0f && s_fLastWindSpeed != fWindSpeed)
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
             // 1.0/1.1: re-reads the stored phase, multiplied before the divide.
-            g_afWindPhase[i] = (g_afWindPhase[i] * s_fLastWindSpeed) / fWindSpeed;
+            g_afWindPhase[i] = NiTimeDiv(NiTimeMul(g_afWindPhase[i], (double)s_fLastWindSpeed), (double)fWindSpeed);
 #else
-            g_afWindPhase[i] = fPhase * s_fLastWindSpeed / fWindSpeed;
+            g_afWindPhase[i] = NiTimeDiv(NiTimeMul(kPhase, (double)s_fLastWindSpeed), (double)fWindSpeed);
 #endif
         float fScale = fWindSpeed * 20.0f;
-        float fSin = sinf(g_afWindFrequency[i][0] * fScale * g_afWindPhase[i]);
-        float fCos = cosf(g_afWindFrequency[i][1] * fScale * g_afWindPhase[i]);
+        float fSin = (float)sin(NiTimeScaledWrapPos(g_afWindPhase[i], (double)g_afWindFrequency[i][0] * (double)fScale, 6.2831853071795865));
+        float fCos = (float)cos(NiTimeScaledWrapPos(g_afWindPhase[i], (double)g_afWindFrequency[i][1] * (double)fScale, 6.2831853071795865));
         if (i == 2)
         {
             float fAbsSin = fabsf(fSin);

@@ -24,7 +24,7 @@ bool NiLightColorController::InterpTargetIsCorrectType(NiObjectNET* pkTarget) co
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (-NiDynamicCast; +*)NiLight::DynamicCast(&NiLight::ms_RTTI).
 // FUNCTION PC1.2.1 0x006E0A80 XB1.2.1 0x82689308 PC1.2 0x0097CF90 PC1.1 0x00780660 PC1.0 0x00780820 XB1.0 ?.
-void NiLightColorController::Update(float fTime)
+void NiLightColorController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

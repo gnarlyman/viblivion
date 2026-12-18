@@ -43,16 +43,17 @@ NiMultiTargetTransformController::~NiMultiTargetTransformController()
 
 // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
 // FUNCTION PC1.2.1 0x006CF9D0 XB1.2.1 0x826759E8 PC1.2 0x0096A710 PC1.1 0x00729240 PC1.0 0x007294A0 XB1.0 ?.
-void NiMultiTargetTransformController::Update(float fTime)
+void NiMultiTargetTransformController::Update(NiTime fTime)
 {
     if (!GetActive())
         return;
+    float fInterpTime = GetManagerControlled() ? 0.0f : ComputeScaledTime(fTime);
     NiQuatTransform kTransform;
     for (int us = 0; us < m_usNumInterps; ++us)
     {
         if (!m_ppkTargets[us] || !m_ppkTargets[us]->GetSelectiveUpdate())
             continue;
-        if (!m_pkBlendInterps[us].Update(fTime, m_ppkTargets[us], kTransform))
+        if (!m_pkBlendInterps[us].Update(fInterpTime, m_ppkTargets[us], kTransform))
             continue;
         if (kTransform.IsTranslateValid())
             m_ppkTargets[us]->SetTranslate(kTransform.GetTranslate());

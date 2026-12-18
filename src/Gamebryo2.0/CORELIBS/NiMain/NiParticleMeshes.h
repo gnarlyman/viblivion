@@ -25,7 +25,7 @@ public:
     virtual NiObject* CreateClone(NiCloningProcess& kCloning);
     // Name src: Gamebryo 2.3.0.1. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x00740630 XB1.2.1 0x8263B440 PC1.2 0x0090CA00 PC1.1 0x007E5E90 PC1.0 0x007E5D00 XB1.0 ?.
-    virtual void UpdateDownwardPass(float fTime, bool bUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime fTime, bool bUpdateControllers);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007407C0 XB1.2.1 0x8263B5F0 PC1.2 0x0090CB60 PC1.1 0x007E6010 PC1.0 0x007E5E30 XB1.0 ?.
     virtual void SetSelectiveUpdateFlags(bool& bSelectiveUpdate,
@@ -52,10 +52,10 @@ public:
     virtual ~NiParticleMeshes();
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x00740660 XB1.2.1 0x8263B450 PC1.2 0x0090CA30 PC1.1 0x007E5EB0 PC1.0 0x007E5D20 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float fTime);
+    virtual void UpdateSelectedDownwardPass(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x00740660 XB1.2.1 ? PC1.2 F0x0090CA30 PC1.1 F0x007E5EB0 PC1.0 F0x007E5D20 XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float fTime);
+    virtual void UpdateRigidDownwardPass(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x007406F0 XB1.2.1 ? PC1.2 F0x008E2F70 PC1.1 F0x007E5F60 PC1.0 F0x0072C090 XB1.0 ?.
     virtual bool IsEqual(NiObject* object);
@@ -70,7 +70,7 @@ public:
     virtual bool RegisterStreamables(NiStream& stream);
 
 protected:
-    float m_fTime;                      // C0. Name src: Gamebryo 1.2.2.6
+    NiTime m_fTime;                     // C0. Name src: Gamebryo 1.2.2.6
     bool m_bUpdateControllers;          // C4. Name src: Gamebryo 1.2.2.6
 public:
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).

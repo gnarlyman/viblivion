@@ -85,7 +85,7 @@ void bhkForceTargetBody::ApplyForce(float afDeltaTime, const hkVector4& arForce)
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x008B8770 XB1.2.1 0x827C8068 PC1.2 0x00710B20 PC1.1 0x0076C470 PC1.0 0x0076C770 XB1.0 ?.
-void bhkForceController::Update(float afTime)
+void bhkForceController::Update(NiTime afTime)
 {
     fDeltaTime = 0.016f;
     bool bActive = (m_uFlags >> 3) & 1;

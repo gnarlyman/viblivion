@@ -17,7 +17,7 @@ public:
     // Restores the playback state from the save game.
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x0049F5F0 XB1.2.1 0x821CE030 PC1.2 0x0049F470 PC1.1 0x00497BD0 PC1.0 0x00497CD0 XB1.0 ?.
-    void LoadGame(float afTime);
+    void LoadGame(NiTime afTime);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x0049F490 XB1.2.1 0x821CD710 PC1.2 0x0049F310 PC1.1 0x00497AB0 PC1.0 0x00497BB0 XB1.0 ?.
     virtual NiObject* CreateClone(NiCloningProcess& arCloneData);
@@ -45,7 +45,7 @@ public:
     // Writes the playback state to the save game.
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x0049F570 XB1.2.1 0x821CDF68 PC1.2 0x0049F3F0 PC1.1 0x00497B40 PC1.0 0x00497C40 XB1.0 ?.
-    void SaveGame(float afTime);
+    void SaveGame(NiTime afTime);
     // Bytes SaveGame writes: the extra time field is only written before save version 0x71.
     // Name src: OR PDB
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
@@ -62,7 +62,7 @@ public:
     // Scaled time of the sequence while it is animating, else zero. Name src: OR PDB
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0049F4A0 XB1.2.1 ? PC1.2 0x0049F320 PC1.1 0x00497AC0 PC1.0 0x00497BC0 XB1.0 ?.
-    float GetScaledTime(float afTime);
+    float GetScaledTime(NiTime afTime);
 
     // Priority of the interpolator whose target has a name, or zero. Name src: OR PDB
     // Name & args src: OR PDB.

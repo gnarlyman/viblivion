@@ -35,7 +35,7 @@ public:
     virtual bool IsEqual(NiObject* apObject);
     // Name src: EXE. Args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006FAB80 XB1.2.1 0x825A6A18 PC1.2 0x007B3820 PC1.1 0x00721290 PC1.0 0x00721560 XB1.0 ?.
-    virtual void Update(float afTime, NiPSysData* apData);
+    virtual void Update(NiTime afTime, NiPSysData* apData);
 
     // Sets the global wind vector from a speed and a heading.
     // Name & args & locals src: OR PDB.

@@ -524,7 +524,7 @@ public:
     void RunAnimations();
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004D4970 XB1.2.1 0x8220C7F0 PC1.2 0x004D49E0 PC1.1 0x004C9080 PC1.0 0x004C91E0 XB1.0 ?.
-    void UpdateManagedNodes(float afTime);
+    void UpdateManagedNodes(NiTime afTime);
     // Turns the collision geometry of the cell on or off.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004D5320 XB1.2.1 ? PC1.2 0x004D5390 PC1.1 0x004CCB60 PC1.0 0x004CCCF0 XB1.0 ?.
@@ -1051,7 +1051,7 @@ public:
 public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004CCCE0 XB1.2.1 ? PC1.2 0x004CCD10 PC1.1 0x004C5510 PC1.0 0x004C55B0 XB1.0 ?.
-    static void UpdateExteriorWorld(float afTime);
+    static void UpdateExteriorWorld(NiTime afTime);
 public:
     // Name src: FNV PDB. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x004CB070 XB1.2.1 0x82204FB8 PC1.2 0x004CB090 PC1.1 0x004C2FE0 PC1.0 0x004C2FD0 XB1.0 ?.

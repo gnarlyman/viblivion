@@ -156,7 +156,7 @@ void NiFlipController::GetTargetFloatValue(float& fValue)
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x006D1960 XB1.2.1 0x82676938 PC1.2 0x0096C620 PC1.1 0x0073DEE0 PC1.0 0x0073E090 XB1.0 ?.
-void NiFlipController::Update(float fTime)
+void NiFlipController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

@@ -2,6 +2,7 @@
 #ifndef GAME_MAGICHITEFFECT_H
 #define GAME_MAGICHITEFFECT_H
 
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "TESShared/BSSimpleList.h"
 #include "TESShared/TempEffects/BSTempEffect.h"
 
@@ -73,7 +74,7 @@ public:
 protected:
     ActiveEffect* pEffect;            // 18. Name src: OR PDB
     TESObjectREFR* pTarget;                   // 1C. Name src: OR PDB
-    float fAge;                    // 20. Name src: OR PDB
+    NiTime fAge;                   // 20. Name src: OR PDB
     bool bFinished;                    // 24. Name src: OR PDB
 public:
     UInt8 pad25[3];                 // 25. Name src: inferred

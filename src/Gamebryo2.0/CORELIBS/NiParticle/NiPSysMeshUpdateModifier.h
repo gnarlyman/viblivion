@@ -57,7 +57,7 @@ public:
     virtual void PostLinkObject(NiStream& kStream);
     // Name src: EXE. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x0074D550 XB1.2.1 ? PC1.2 0x00912A30 PC1.1 0x00762A00 PC1.0 0x00762B30 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x0074D9E0 XB1.2.1 0x826424C8 PC1.2 0x00912EC0 PC1.1 0x00762E50 PC1.0 0x00762F80 XB1.0 ?.
     virtual void Initialize(NiPSysData* pkData, UInt16 usNewParticle);

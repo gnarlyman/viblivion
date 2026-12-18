@@ -20,7 +20,7 @@ BSWindModifier::BSWindModifier() : fStrength(1.0f)
 
 // Name src: EXE. Args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x006FAB80 XB1.2.1 0x825A6A18 PC1.2 0x007B3820 PC1.1 0x00721290 PC1.0 0x00721560 XB1.0 ?.
-void BSWindModifier::Update(float afTime, NiPSysData* apData)
+void BSWindModifier::Update(NiTime afTime, NiPSysData* apData)
 {
     if (!apData->GetNumParticles())
         return;
@@ -28,7 +28,7 @@ void BSWindModifier::Update(float afTime, NiPSysData* apData)
     UInt32 I = apData->GetNumParticles();
     while (I--)
     {
-        pcurrentParticle->m_kVelocity += BSWindModifier::WindDir * (fStrength * (afTime - pcurrentParticle->m_fLastUpdate));
+        pcurrentParticle->m_kVelocity += BSWindModifier::WindDir * (fStrength * (float)(afTime - pcurrentParticle->m_fLastUpdate));
         pcurrentParticle++;
     }
 }

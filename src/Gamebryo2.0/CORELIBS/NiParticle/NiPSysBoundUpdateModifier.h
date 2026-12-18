@@ -50,7 +50,7 @@ public:
     virtual void LoadBinary(NiStream& stream);
     // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiMeshPSysData::IsKindOf; +&; +::ms_RTTI).
     // FUNCTION PC1.2.1 0x0075ACE0 XB1.2.1 0x82657138 PC1.2 0x00920320 PC1.1 0x007AE420 PC1.0 0x007AE4F0 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075B180 XB1.2.1 0x826575B0 PC1.2 0x009207C0 PC1.1 0x007AE850 PC1.0 0x007AE920 XB1.0 ?.
     virtual void SaveBinary(NiStream& stream);
@@ -72,7 +72,7 @@ public:
 protected:
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075AA90 XB1.2.1 0x82656E40 PC1.2 0x009200D0 PC1.1 0x007AE1C0 PC1.0 0x007AE290 XB1.0 ?.
-    void UpdateMeshBounds(float fTime, NiMeshPSysData* pkMeshData);
+    void UpdateMeshBounds(NiTime fTime, NiMeshPSysData* pkMeshData);
 
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.

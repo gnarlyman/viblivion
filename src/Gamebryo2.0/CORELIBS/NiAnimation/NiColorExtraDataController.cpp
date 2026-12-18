@@ -79,7 +79,7 @@ NiBlendInterpolator* NiColorExtraDataController::CreateBlendInterpolator(
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiColorExtraData::IsKindOf; +&; +::ms_RTTI).
 // FUNCTION PC1.2.1 0x006E4240 XB1.2.1 0x8268D050 PC1.2 0x009801D0 PC1.1 0x00784190 PC1.0 0x00784420 XB1.0 ?.
-void NiColorExtraDataController::Update(float fTime)
+void NiColorExtraDataController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

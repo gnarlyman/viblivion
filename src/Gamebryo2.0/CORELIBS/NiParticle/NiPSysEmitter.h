@@ -52,10 +52,10 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x0060CF60 XB1.2.1 ? PC1.2 F0x005A4610 PC1.1 F0x005A7320 PC1.0 F0x00597010 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name src: Gamebryo 1.2.2.6. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x0074EE70 XB1.2.1 0x82643440 PC1.2 0x009142F0 PC1.1 0x00764180 PC1.0 0x007642C0 XB1.0 ?.
-    virtual void EmitParticles(float fTime, UInt16 usNumParticles, const float* pfAges);
+    virtual void EmitParticles(NiTime fTime, UInt16 usNumParticles, const float* pfAges);
     virtual void ComputeInitialPositionAndVelocity(
         NiPoint3& kPosition, NiPoint3& kVelocity) = 0;
 

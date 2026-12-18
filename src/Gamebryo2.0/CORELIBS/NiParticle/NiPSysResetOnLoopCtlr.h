@@ -22,7 +22,7 @@ public:
     virtual NiObject* CreateClone(NiCloningProcess& kCloning);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00754EC0 XB1.2.1 0x82650870 PC1.2 0x0091A470 PC1.1 0x007A8930 PC1.0 0x007A89D0 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
 protected:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x00753D30 XB1.2.1 ? PC1.2 0x0091A4D0 PC1.1 0x007A8990 PC1.0 F0x007A79F0 XB1.0 ?.

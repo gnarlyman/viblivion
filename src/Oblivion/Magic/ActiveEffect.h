@@ -2,6 +2,7 @@
 #ifndef TESSHARED_ACTIVEEFFECT_H
 #define TESSHARED_ACTIVEEFFECT_H
 
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiTPointerMap.h"
 #include "TESShared/BSSimpleList.h"
 #include "TESShared/Magic/EffectItem.h"
@@ -215,7 +216,7 @@ public:
 protected:
     BSSimpleList<MagicHitEffect*>* pHitEffects; // 34 hit effects linked in saves. Name src: OR PDB
 #ifdef VIBLIVION
-    double dElapsedSeconds;
+    NiTime kElapsedSeconds;
     float fLastElapsedSeconds;
     bool bHasElapsedSeconds;
 #endif
@@ -237,6 +238,11 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetElapsedTime() { return fElapsedSeconds; }
+#ifdef VIBLIVION
+    NiTime GetElapsedTimePrecise() const { return kElapsedSeconds; }
+#else
+    NiTime GetElapsedTimePrecise() const { return fElapsedSeconds; }
+#endif
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     bool IsStarted();

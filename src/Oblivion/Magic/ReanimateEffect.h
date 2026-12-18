@@ -60,6 +60,9 @@ protected:
     bhkRigidBody* pBody;          // 38. Name src: OR PDB
     SInt32 iState;                   // 3C. Name src: OR PDB
     float fSaveTime;                    // 40. Name src: OR PDB
+#ifdef VIBLIVION
+    NiTime kSaveTime;
+#endif
     NiPoint3 StartPos;                 // 44. Name src: OR PDB
     NiQuaternion StartRot;             // 50. Name src: OR PDB
 public:

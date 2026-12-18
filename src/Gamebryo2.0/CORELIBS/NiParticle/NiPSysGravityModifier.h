@@ -57,7 +57,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 2.3.0.1.
     // FUNCTION PC1.2.1 0x00750BC0 XB1.2.1 0x8264A950 PC1.2 0x009161E0 PC1.1 0x0076B1C0 PC1.0 0x0076B4A0 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x006EC2C0 XB1.2.1 ? PC1.2 F0x0091C400 PC1.1 F0x00770820 PC1.0 F0x007AF4B0 XB1.0 ?.
     virtual bool RegisterStreamables(NiStream& stream);

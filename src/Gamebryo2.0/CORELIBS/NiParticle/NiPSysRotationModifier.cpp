@@ -48,7 +48,7 @@ NiPSysRotationModifier::NiPSysRotationModifier()
 // GLOBAL PC1.2.1 0x00B40A74 XB1.2.1 ? PC1.2 0x00BA53F8 PC1.1 0x00B6379C PC1.0 0x00B49B1C XB1.0 ? `NiPSysRotationModifier::Update'::`7'::fTenPi. Name src: Gamebryo 1.2.2.6
 // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (NIASSERT -> assert).
 // FUNCTION PC1.2.1 0x0074DEB0 XB1.2.1 0x82642A40 PC1.2 0x00913390 PC1.1 0x00763350 PC1.0 0x00763480 XB1.0 ?.
-void NiPSysRotationModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysRotationModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     float* pfRotationAngles = pkData->GetRotationAngles();
     if (pfRotationAngles)

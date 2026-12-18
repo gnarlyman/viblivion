@@ -54,6 +54,7 @@ NiTimeController::NiTimeController()
     m_fLastTime = -NI_INFINITY;
     m_fWeightedLastTime = 0.0f;
     m_fScaledTime = -NI_INFINITY;
+    m_kPreciseScaledTime = -NI_INFINITY;
     m_pTarget = NULL;
     m_spNext = 0;
     m_bComputeScaledTime = true;
@@ -83,7 +84,7 @@ UInt32 NiTimeController::ItemsInList() const
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00715540 XB1.2.1 0x82608360 PC1.2 0x008E0B40 PC1.1 0x00724A20 PC1.0 0x00724C80 XB1.0 ?.
-void NiTimeController::Start(float fTime)
+void NiTimeController::Start(NiTime fTime)
 {
     SetActive(true);
     m_fLastTime = -NI_INFINITY;
@@ -107,15 +108,14 @@ void NiTimeController::Stop()
 
 // Name src: Gamebryo 1.2.2.6. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
 // FUNCTION PC1.2.1 0x007155A0 XB1.2.1 0x826083C8 PC1.2 0x008E0BA0 PC1.1 0x00724A80 PC1.0 0x00724CE0 XB1.0 ?.
-float NiTimeController::ComputeScaledTime(float fTime)
+float NiTimeController::ComputeScaledTime(NiTime fTime)
 {
     static CycleType seLastCycle = MAX_CYCLE_TYPES;
     static float sfLastHi;
     static float sfLastLo;
-    static float sfLastTime;
+    static NiTime skLastTime;
     static float sfLastScaled;
-
-    float fScaledTime = 0.0f;
+    static NiTime skLastPreciseScaled;
 
     // If this is the first time Update is being called then we start
     // the animation at m_fPhase.  If the animation is APP_INIT, reset
@@ -125,41 +125,41 @@ float NiTimeController::ComputeScaledTime(float fTime)
         m_fStartTime = fTime;
     }
 
-    float fDeltaTime;
     if (m_fLastTime == -NI_INFINITY)
     {
-        m_fWeightedLastTime = 0.0f;
-
         if (GetAnimType() == APP_INIT)
         {
-            fDeltaTime = 0.0f;
+            m_fWeightedLastTime = 0.0f;
         }
         else
         {
-            fDeltaTime = fTime;
+            m_fWeightedLastTime = NiTimeMul(fTime, (double)m_fFrequency);
         }
     }
     else
     {
+        if (fTime < m_fLastTime)
+            m_fLastTime = fTime;
         // Calculate time since last update
-        fDeltaTime = fTime - m_fLastTime;
+        double dDeltaTime = NiTimeDiff(fTime, m_fLastTime);
+        m_fWeightedLastTime += dDeltaTime * (double)m_fFrequency;
     }
 
-    // Scale time linearly by frequency and phase values 
+    // Scale time linearly by frequency and phase values
     // specified by the application.
     //
     // time' = freq * time + phase
     //
-    m_fWeightedLastTime += fDeltaTime * m_fFrequency;
-    fScaledTime = m_fWeightedLastTime + m_fPhase;
+    NiTime kUnboundedScaled = m_fWeightedLastTime + m_fPhase;
 
     m_fLastTime = fTime;
     CycleType eCycle = GetCycleType();
 
     ms_kCachedValuesLock.Lock();
-    if (sfLastHi == m_fHiKeyTime && sfLastLo == m_fLoKeyTime && 
-        sfLastTime == fScaledTime && seLastCycle == eCycle)
+    if (sfLastHi == m_fHiKeyTime && sfLastLo == m_fLoKeyTime &&
+        skLastTime == kUnboundedScaled && seLastCycle == eCycle)
     {
+        m_kPreciseScaledTime = skLastPreciseScaled;
         float fReturn = sfLastScaled;
         ms_kCachedValuesLock.Unlock();
         return fReturn;
@@ -167,9 +167,10 @@ float NiTimeController::ComputeScaledTime(float fTime)
 
     sfLastHi = m_fHiKeyTime;
     sfLastLo = m_fLoKeyTime;
-    sfLastTime = fScaledTime;
+    skLastTime = kUnboundedScaled;
     seLastCycle = eCycle;
 
+    NiTime kPrecise = kUnboundedScaled;
     if (m_fHiKeyTime == -NI_INFINITY || m_fLoKeyTime == NI_INFINITY)
     {
         // Avoiding overflow from span computation -
@@ -179,57 +180,43 @@ float NiTimeController::ComputeScaledTime(float fTime)
     {
         case LOOP:
         {
-            //
-            // Loop -- only need fractional time
-            //
-            float fSpan = m_fHiKeyTime - m_fLoKeyTime;
-
-            if (fSpan != 0.0f)
+            double dSpan = (double)m_fHiKeyTime - (double)m_fLoKeyTime;
+            if (dSpan > 0.0)
             {
-                fScaledTime = NiFmod(fScaledTime - m_fLoKeyTime, fSpan) +
-                    m_fLoKeyTime;
-
-                if (fScaledTime < m_fLoKeyTime)
-                {
-                    fScaledTime += fSpan;
-                }
+                double dWrapped = NiTimeWrapPos(kUnboundedScaled - m_fLoKeyTime, dSpan) + (double)m_fLoKeyTime;
+                kPrecise = NiTime(dWrapped);
+            }
+            else if (dSpan < 0.0)
+            {
+                double dWrapped = fmod(NiTimeToDouble(kUnboundedScaled - m_fLoKeyTime), dSpan) + (double)m_fLoKeyTime;
+                if (dWrapped < (double)m_fLoKeyTime)
+                    dWrapped += dSpan;
+                kPrecise = NiTime(dWrapped);
             }
             else
             {
-                fScaledTime = m_fLoKeyTime;
+                kPrecise = NiTime(m_fLoKeyTime);
             }
 
             break;
         }
         case REVERSE:
         {
-            //
-            // Reverse -- If the integer portion of the scaled 
-            // time divided by the delta time is odd, then the 
-            // animation is on a reverse leg of the sequence.
-            //
-            // assert: m_fHiKeyTime != m_fLoKeyTime
-            //
-            float fSpan = m_fHiKeyTime - m_fLoKeyTime;
-            float fTimeFract;
-
-            if (fSpan != 0.0f)
+            double dSpan = (double)m_fHiKeyTime - (double)m_fLoKeyTime;
+            if (dSpan > 0.0)
             {
-                float fDoubleSpan = 2.0f * fSpan;
-                fTimeFract = NiFmod(fScaledTime, fDoubleSpan);
-                if (fTimeFract < 0.0f)
-                {
-                    fTimeFract += fDoubleSpan;
-                }
-
-                if (fTimeFract > fSpan)
-                    fScaledTime = fDoubleSpan - fTimeFract + m_fLoKeyTime;
+                double dDoubleSpan = 2.0 * dSpan;
+                double dTimeFract = NiTimeWrapPos(kUnboundedScaled, dDoubleSpan);
+                if (dTimeFract > dSpan)
+                    kPrecise = NiTime(dDoubleSpan - dTimeFract + (double)m_fLoKeyTime);
                 else
-                    fScaledTime = fTimeFract + m_fLoKeyTime;
+                    kPrecise = NiTime(dTimeFract + (double)m_fLoKeyTime);
             }
             else
-                fScaledTime = m_fLoKeyTime;
-            
+            {
+                kPrecise = NiTime(m_fLoKeyTime);
+            }
+
             break;
         }
         case CLAMP:
@@ -242,16 +229,19 @@ float NiTimeController::ComputeScaledTime(float fTime)
             break;
     }
 
-    if (fScaledTime > m_fHiKeyTime)
-        fScaledTime = m_fHiKeyTime;
-    else if (fScaledTime < m_fLoKeyTime)
-        fScaledTime = m_fLoKeyTime;
+    if (kPrecise > m_fHiKeyTime)
+        kPrecise = NiTime(m_fHiKeyTime);
+    else if (kPrecise < m_fLoKeyTime)
+        kPrecise = NiTime(m_fLoKeyTime);
 
     if (GetPlayBackwards())
     {
-        fScaledTime = m_fHiKeyTime - (fScaledTime - m_fLoKeyTime);
+        kPrecise = NiTime((double)m_fHiKeyTime - (NiTimeToDouble(kPrecise) - (double)m_fLoKeyTime));
     }
 
+    float fScaledTime = NiTimeToFloat(kPrecise);
+    m_kPreciseScaledTime = kPrecise;
+    skLastPreciseScaled = kPrecise;
     sfLastScaled = fScaledTime;
     ms_kCachedValuesLock.Unlock();
 
@@ -323,6 +313,7 @@ void NiTimeController::CopyMembers(NiTimeController* pkDest, NiCloningProcess& k
     pkDest->m_fStartTime = m_fStartTime;
     pkDest->m_fLastTime = m_fLastTime;
     pkDest->m_fWeightedLastTime = m_fWeightedLastTime;
+    pkDest->m_kPreciseScaledTime = m_kPreciseScaledTime;
 
     if (m_pTarget)
     {
@@ -479,21 +470,22 @@ bool NiTimeController::IsEqual(NiObject* pkObject)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x006C36B0 XB1.2.1 0x826494B0 PC1.2 0x00914EE0 PC1.1 0x006FF090 PC1.0 0x006FF2A0 XB1.0 ?.
-bool NiTimeController::DontDoUpdate(float fTime)
+bool NiTimeController::DontDoUpdate(NiTime fTime)
 {
     if (!GetActive() || (m_fLastTime == fTime && !m_bForceUpdate))
         return true;
 
     if (m_bComputeScaledTime)
     {
+        NiTime kPrevPrecise = m_kPreciseScaledTime;
         float fScaledTime = ComputeScaledTime(fTime);
-        if (m_fScaledTime == fScaledTime && !m_bForceUpdate)
+        if (m_fScaledTime == fScaledTime && m_kPreciseScaledTime == kPrevPrecise && !m_bForceUpdate)
             return true;
 
         m_fScaledTime = fScaledTime;
     }
 
-    m_bForceUpdate = false;    
+    m_bForceUpdate = false;
     return false;
 }
 
@@ -606,7 +598,7 @@ void NiTimeController::StartAnimations(NiObjectNET* pkObj)
 
 // Name & args & locals src: Gamebryo 2.3.0.1.
 // FUNCTION PC1.2.1 0x00715C10 XB1.2.1 0x82608B60 PC1.2 0x008E1210 PC1.1 0x00725090 PC1.0 0x007252F0 XB1.0 ?.
-void NiTimeController::StartAnimations(NiObjectNET* pkObj, float fTime)
+void NiTimeController::StartAnimations(NiObjectNET* pkObj, NiTime fTime)
 {
     // Recurse down the scene graph calling start on all NiTimeController
     // derived classes with the specified time.

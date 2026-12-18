@@ -29,7 +29,7 @@ NiPSysGravityModifier::NiPSysGravityModifier() : m_pkGravityObj(NULL),
 
 // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 2.3.0.1.
 // FUNCTION PC1.2.1 0x00750BC0 XB1.2.1 0x8264A950 PC1.2 0x009161E0 PC1.1 0x0076B1C0 PC1.0 0x0076B4A0 XB1.0 ?.
-void NiPSysGravityModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysGravityModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
 
     if ((pkData->GetNumParticles() == 0) || (!m_pkGravityObj))

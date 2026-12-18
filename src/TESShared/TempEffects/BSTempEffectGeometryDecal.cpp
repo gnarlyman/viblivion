@@ -853,7 +853,7 @@ void BSTempEffectGeometryDecal::CreateGeometry(NiTriBasedGeom* apGeometry, UInt1
     pnewDecal->SetRotate(((NiAVObject*)(NiObject*)spTargetGeom)->GetRotate());
     pnewDecal->SetScale(((NiAVObject*)(NiObject*)spTargetGeom)->GetScale());
     ((NiNode*)(NiObject*)spParent)->AttachChild(pnewDecal, true);
-    pnewDecal->Update((float)appTimer.GetTime() / 1000.0f, false);
+    pnewDecal->Update(appTimer.GetPreciseTimeSeconds(), false);
     pnewDecal->UpdateProperties();
     spDecalGeometry = pnewDecal;
     pGeometry = spTargetGeom;

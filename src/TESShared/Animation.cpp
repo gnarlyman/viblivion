@@ -347,7 +347,7 @@ const BSAnimGroupSequence* NiTPointerListBase<DFALL<const BSAnimGroupSequence*>,
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00471230 XB1.2.1 0x821A1DC8 PC1.2 0x00471120 PC1.1 0x00469F00 PC1.0 0x00469FE0 XB1.0 ?.
-void Animation::UpdateBipOnly(float afTime, NiPoint3* apTranslate, bool abControllers)
+void Animation::UpdateBipOnly(NiTime afTime, NiPoint3* apTranslate, bool abControllers)
 {
     if (pAccumRoot)
         pAccumRoot->SetTranslate(AccumRootTranslate);
@@ -1194,7 +1194,7 @@ void AnimIdle::Loaded(KFModel* apKFModel)
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00474E90 XB1.2.1 0x8219FAB8 PC1.2 0x00474DA0 PC1.1 0x0046E390 PC1.0 0x0046E430 XB1.0 ?.
-void AnimIdle::LoadGame(float afTime, Animation* apAnimation)
+void AnimIdle::LoadGame(NiTime afTime, Animation* apAnimation)
 {
     pSaveLoadGame->LoadGameData(&eFlags, 4);
     pSaveLoadGame->LoadGameData(&eType, 4);
@@ -1891,7 +1891,7 @@ void Animation::UpdateSceneGraphNoController()
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00474AB0 XB1.2.1 0x8219E2A8 PC1.2 0x004749C0 PC1.1 0x0046D290 PC1.0 0x0046D360 XB1.0 ?.
-void Animation::ForceSection(ANIM_GROUP_SECTION aeSection, UInt16 asNewGroup, ANIM_GROUP_ACTION aeNewAction, float afNewTime, char aiSequenceIndex)
+void Animation::ForceSection(ANIM_GROUP_SECTION aeSection, UInt16 asNewGroup, ANIM_GROUP_ACTION aeNewAction, NiTime afNewTime, char aiSequenceIndex)
 {
     ANIM_GROUP_SECTION esection = aeSection;
     switch (aeSection)
@@ -2972,7 +2972,7 @@ static inline void Animation_GetTranslate(NiAVObject* apObject, NiPoint3* apOut)
 // times passed. Ragdoll-only animations (state 5) just update the root.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00476D10 XB1.2.1 0x8219BDD0 PC1.2 0x00476C20 PC1.1 0x004700D0 PC1.0 0x00470190 XB1.0 ?.
-void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float forceTime)
+void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, NiTime forceTime)
 {
     if (GetAnimsLoading())
     {
@@ -3019,7 +3019,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
     movementDelta = NiPoint3::ZERO;
     if (cSkipUpdate == 5)
     {
-        float fTime = forceTime == -1.0f ? time : forceTime;
+        NiTime fTime = forceTime == -1.0f ? time : forceTime;
         pRoot->Update(fTime, true);
         return;
     }
@@ -3071,9 +3071,8 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
             continue;
         if (Animation_IsFrozen(cSkipUpdate, esection))
         {
-            float fnewPhase = pseq->GetOffset() - pseq->GetBeginKeyTime();
-            fnewPhase = fnewPhase - fSecondsPassed;
-            pseq->SetOffset(fnewPhase + pseq->GetBeginKeyTime());
+            if (pseq->GetOffset() != -NI_INFINITY)
+                pseq->SetOffset(pseq->GetOffset() - (double)fSecondsPassed);
             continue;
         }
         if (pseq->GetState() != NiControllerSequence::ANIMATING)
@@ -3081,15 +3080,13 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
         // Unsigned range checks as in retail: idle groups 0-2 (GetUp included) keep normal speed.
         if ((UInt32)(egroup - 3) <= 0xD)
         {
-            float fnewPhase = pseq->GetOffset() - pseq->GetBeginKeyTime();
-            fnewPhase = (m_fMoveSpeed * fSecondsPassed - fSecondsPassed) + fnewPhase;
-            pseq->SetOffset(fnewPhase + pseq->GetBeginKeyTime());
+            if (pseq->GetOffset() != -NI_INFINITY)
+                pseq->SetOffset(pseq->GetOffset() + ((double)(m_fMoveSpeed * fSecondsPassed) - (double)fSecondsPassed));
         }
         else if ((UInt32)(egroup - 0x11) <= 9)
         {
-            float fnewPhase = pseq->GetOffset() - pseq->GetBeginKeyTime();
-            fnewPhase = (m_fAttackSpeed * fSecondsPassed - fSecondsPassed) + fnewPhase;
-            pseq->SetOffset(fnewPhase + pseq->GetBeginKeyTime());
+            if (pseq->GetOffset() != -NI_INFINITY)
+                pseq->SetOffset(pseq->GetOffset() + ((double)(m_fAttackSpeed * fSecondsPassed) - (double)fSecondsPassed));
         }
         if (pseq->GetState() != NiControllerSequence::ANIMATING)
             continue;
@@ -3101,12 +3098,12 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
             if (action[esection] < 3)
             {
                 pGroup = pseq->GetAnimGroup();
-                dTime = (float)(pseq->GetOffset() + time);
+                dTime = NiTimeToDouble(pseq->GetOffset() + time);
                 if (pGroup->GetTime((ANIM_GROUP_ACTION)(action[esection] + 1)) < dTime)
                     action[esection] = (ANIM_GROUP_ACTION)(action[esection] + 1);
             }
             pGroup = pseq->GetAnimGroup();
-            dTime = (float)(pseq->GetOffset() + time);
+            dTime = NiTimeToDouble(pseq->GetOffset() + time);
             if (!(enextGroup != 0xFF))
             {
                 if (pGroup->GetTime(AGA_ATTACK_STOP) <= dTime)
@@ -3130,19 +3127,19 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
             if (action[esection] < 4)
             {
                 pGroup = pseq->GetAnimGroup();
-                dTime = (float)(pseq->GetOffset() + time);
+                dTime = NiTimeToDouble(pseq->GetOffset() + time);
                 if (pGroup->GetTime((ANIM_GROUP_ACTION)(action[esection] + 1)) < dTime)
                 {
                     action[esection] = (ANIM_GROUP_ACTION)(action[esection] + 1);
                     if (esection == 3 && action[3] == 2)
                     {
-                        float fTime = time;
-                        pseq->SetOffset(pseq->GetAnimGroup()->GetTime(AGA_ATTACK_SWITCH) - fTime);
+                        NiTime fTime = time;
+                        pseq->SetOffset((double)pseq->GetAnimGroup()->GetTime(AGA_ATTACK_SWITCH) - fTime);
                     }
                 }
             }
             pGroup = pseq->GetAnimGroup();
-            dTime = (float)(pseq->GetOffset() + time);
+            dTime = NiTimeToDouble(pseq->GetOffset() + time);
             if (enextGroup != 0xFF)
             {
                 if (pGroup->GetTime(AGA_BOW_STOP) <= dTime)
@@ -3166,12 +3163,12 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
             if (action[esection] < 2)
             {
                 pGroup = pseq->GetAnimGroup();
-                dTime = (float)(pseq->GetOffset() + time);
+                dTime = NiTimeToDouble(pseq->GetOffset() + time);
                 if (pGroup->GetTime((ANIM_GROUP_ACTION)(action[esection] + 1)) < dTime)
                     action[esection] = (ANIM_GROUP_ACTION)(action[esection] + 1);
             }
             pGroup = pseq->GetAnimGroup();
-            dTime = (float)(pseq->GetOffset() + time);
+            dTime = NiTimeToDouble(pseq->GetOffset() + time);
             if (enextGroup != 0xFF)
             {
                 if (pGroup->GetTime(AGA_ATTACK_SWITCH) <= dTime)
@@ -3195,7 +3192,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
                 while (action[esection] < 1)
                 {
                     pGroup = pseq->GetAnimGroup();
-                    dTime = (float)(pseq->GetOffset() + time);
+                    dTime = NiTimeToDouble(pseq->GetOffset() + time);
                     if (!(pGroup->GetTime((ANIM_GROUP_ACTION)action[esection]) < dTime))
                         break;
                     switch (action[esection])
@@ -3206,7 +3203,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
                     }
                 }
                 pGroup = pseq->GetAnimGroup();
-                dTime = (float)(pseq->GetOffset() + time);
+                dTime = NiTimeToDouble(pseq->GetOffset() + time);
                 if (enextGroup != 0xFF)
                 {
                     if (pGroup->GetTime(AGA_STOP) <= dTime)
@@ -3220,17 +3217,16 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
                 else if (pGroup->GetTime(AGA_STOP) <= dTime && loopCount[esection])
                 {
                     action[esection] = AGA_START;
-                    float fLength = -(pseq->GetEndKeyTime() - pseq->GetBeginKeyTime());
-                    float fnewPhase = pseq->GetOffset() - pseq->GetBeginKeyTime();
-                    fnewPhase = fLength + fnewPhase;
-                    pseq->SetOffset(fnewPhase + pseq->GetBeginKeyTime());
+                    double dLength = (double)pseq->GetEndKeyTime() - (double)pseq->GetBeginKeyTime();
+                    if (pseq->GetOffset() != -NI_INFINITY)
+                        pseq->SetOffset(pseq->GetOffset() - dLength);
                     if (loopCount[esection] != (UInt32)-1)
                         loopCount[esection]--;
                 }
                 else
                 {
                     pGroup = pseq->GetAnimGroup();
-                    dTime = (float)(pseq->GetOffset() + time);
+                    dTime = NiTimeToDouble(pseq->GetOffset() + time);
                     if (pGroup->GetTime(AGA_STOP) <= dTime)
                         {
                             BlendOut(esection);
@@ -3243,12 +3239,12 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
                 if (!action[esection])
                 {
                     pGroup = pseq->GetAnimGroup();
-                    dTime = (float)(pseq->GetOffset() + time);
+                    dTime = NiTimeToDouble(pseq->GetOffset() + time);
                     if (pGroup->GetTime(AGA_START) < dTime)
                         action[esection] = AGA_STOP;
                 }
                 pGroup = pseq->GetAnimGroup();
-                dTime = (float)(pseq->GetOffset() + time);
+                dTime = NiTimeToDouble(pseq->GetOffset() + time);
                 if (enextGroup != 0xFF)
                 {
                     if (pGroup->GetTime(AGA_STOP) <= dTime)
@@ -3343,7 +3339,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
                 }
             }
         }
-        float fTime = time;
+        NiTime fTime = time;
         if (pAccumRoot)
             pAccumRoot->SetTranslate(AccumRootTranslate);
         ((BSBipNode*)pAnimRoot)->UpdateBipOnly(fTime, pAccumRoot);
@@ -3418,7 +3414,7 @@ void Animation::Update(TESObjectREFR* ownerObject, float fSecondsPassed, float f
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x00472C40 XB1.2.1 0x8219F9B0 PC1.2 0x00472B30 PC1.1 0x0046B9B0 PC1.0 0x0046BA40 XB1.0 ?.
-void AnimIdle::SaveGame(float afTime, Animation* apAnimation)
+void AnimIdle::SaveGame(NiTime afTime, Animation* apAnimation)
 {
     pSaveLoadGame->SaveGameData(&eFlags, 4);
     pSaveLoadGame->SaveGameData(&eType, 4);
@@ -3442,7 +3438,7 @@ void AnimIdle::SaveGame(float afTime, Animation* apAnimation)
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00472D10 XB1.2.1 0x8219FE38 PC1.2 0x00472C00 PC1.1 0x0046BB40 PC1.0 0x0046BBD0 XB1.0 ?.
-void AnimIdle::SaveAnimIdle(Actor* apActor, AnimIdle* apAnimIdle, Animation* apAnimation, float afTime)
+void AnimIdle::SaveAnimIdle(Actor* apActor, AnimIdle* apAnimIdle, Animation* apAnimation, NiTime afTime)
 {
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     SAVE_BLOCK_BEGIN_LOG();
@@ -3521,7 +3517,7 @@ UInt32 Animation::iAnimationsCloned;
 
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00475020 XB1.2.1 0x8219FFD0 PC1.2 0x00474F30 PC1.1 0x0046E510 PC1.0 0x0046E5B0 XB1.0 ?.
-AnimIdle* AnimIdle::LoadAnimIdle(Actor* apActor, Animation* apAnimation, float afTime)
+AnimIdle* AnimIdle::LoadAnimIdle(Actor* apActor, Animation* apAnimation, NiTime afTime)
 {
     AnimIdle* panimIdle = NULL;
     LOAD_BLOCK_BEGIN_OUTER(OBLIVION_SRC_LINE(0xF7E, 0xF6C, 0xF6C), "..\\TES Shared\\Animation.cpp");

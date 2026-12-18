@@ -5667,7 +5667,7 @@ void TESObjectREFR::GetMapNameForLocation(BSStringT<char>& aOutMapName)
 
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x004DA7F0 XB1.2.1 0x82215118 PC1.2 0x004DA7F0 PC1.1 0x004D0280 PC1.0 0x004D0480 XB1.0 ?.
-void TESObjectREFR::SaveControllerManager(NiControllerManager* apManager, float afTime)
+void TESObjectREFR::SaveControllerManager(NiControllerManager* apManager, NiTime afTime)
 {
     if (afTime == -1.0f)
         afTime = fCellAppTime;
@@ -7234,7 +7234,7 @@ UInt32 TESObjectREFR::GetSeed()
 // saved time, and the particle systems under the node are stepped up to that time.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x004DA8F0 XB1.2.1 0x82215250 PC1.2 0x004DA8F0 PC1.1 0x004D0390 PC1.0 0x004D0590 XB1.0 ?.
-void TESObjectREFR::LoadControllerManager(NiControllerManager* apManager, NiAVObject* apObj3D, float afTime)
+void TESObjectREFR::LoadControllerManager(NiControllerManager* apManager, NiAVObject* apObj3D, NiTime afTime)
 {
     if (afTime == -1.0f)
         afTime = fCellAppTime;
@@ -7289,21 +7289,22 @@ void TESObjectREFR::LoadControllerManager(NiControllerManager* apManager, NiAVOb
             pseq->LoadGame(afTime);
             if (apObj3D && HasParticleSystem(apObj3D))
             {
-                float fsequenceTime = pseq->GetOffset() + afTime;
-                float fStepTime = fsequenceTime;
-                float fstartTime = afTime - fsequenceTime;
-                if (fstartTime < 0.0f)
-                    fstartTime = 0.0f;
-                fStepTime = (float)(fStepTime / 20.0f);
-                fStepTime = (fStepTime < 0.016666600480675697f) ? 0.016666600480675697f : fStepTime;
-                float fCur = fstartTime;
-                if (fCur < afTime)
+                double dSequenceTime = NiTimeToDouble(pseq->GetOffset() + afTime);
+                if (dSequenceTime > 300.0)
+                    dSequenceTime = 300.0;
+                NiTime kStartTime = afTime - dSequenceTime;
+                if (kStartTime < 0.0f)
+                    kStartTime = 0.0f;
+                double dStepTime = NiTimeDiff(afTime, kStartTime) / 20.0;
+                dStepTime = (dStepTime < 0.016666600480675697) ? 0.016666600480675697 : dStepTime;
+                NiTime kCur = kStartTime;
+                if (kCur < afTime)
                 {
                     do
                     {
-                        apObj3D->UpdateSelected(fCur);
-                        fCur += fStepTime;
-                    } while (fCur < afTime);
+                        apObj3D->UpdateSelected(kCur);
+                        kCur += dStepTime;
+                    } while (kCur < afTime);
                 }
             }
             banyFound = true;

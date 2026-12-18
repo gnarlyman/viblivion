@@ -88,7 +88,7 @@ public:
     virtual void ProcessClone(NiCloningProcess& kCloning);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0070A310 XB1.2.1 0x825F7528 PC1.2 0x008D5A60 PC1.1 0x007008B0 PC1.0 0x00700B10 XB1.0 ?.
-    virtual void UpdateControllers(float fTime);
+    virtual void UpdateControllers(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0070A9C0 XB1.2.1 0x825F6C40 PC1.2 0x008D6110 PC1.1 0x00700F50 PC1.0 0x007011B0 XB1.0 ?.
     virtual void UpdateNodeBound();
@@ -105,13 +105,13 @@ public:
         bool bSelectiveUpdateTransforms, bool& bRigid);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
     // FUNCTION PC1.2.1 0x0070A0D0 XB1.2.1 0x825F71E8 PC1.2 0x008D5820 PC1.1 0x00700660 PC1.0 0x007008C0 XB1.0 ?.
-    virtual void UpdateDownwardPass(float fTime, bool bUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime fTime, bool bUpdateControllers);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x0070A190 XB1.2.1 0x825F7308 PC1.2 0x008D58E0 PC1.1 0x00700720 PC1.0 0x00700980 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float fTime);
+    virtual void UpdateSelectedDownwardPass(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
     // FUNCTION PC1.2.1 0x0070A280 XB1.2.1 0x825F7458 PC1.2 0x008D59D0 PC1.1 0x00700810 PC1.0 0x00700A70 XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float fTime);
+    virtual void UpdateRigidDownwardPass(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiPropertyStatePtr -> NiPointer<NiPropertyState>).
     // FUNCTION PC1.2.1 0x0070A840 XB1.2.1 0x825F6B70 PC1.2 0x008D5F90 PC1.1 0x00700E10 PC1.0 0x00701070 XB1.0 ?.
     virtual void UpdatePropertiesDownward(NiPropertyState* pkParentState);

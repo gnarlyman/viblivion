@@ -391,20 +391,20 @@ void GethitShader::Render(NiGeometry* apGeometry, BSRenderedTexture** appSource,
     g_afGethitTexRatio1[2] = 0.0f;
     g_afGethitTexRatio1[3] = 0.0f;
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-    float fAngle = (BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0) : 0.0f) / 3600.0 * 6.28318f;
+    double dAngle = (BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0) : 0.0) / 3600.0 * 6.28318;
 #else
-    float fAngle = (BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 1) : 0.0f) / 3600.0 * 6.28318f;
+    double dAngle = (BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 1) : 0.0) / 3600.0 * 6.28318;
 #endif
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-    float fTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1) : 0.0f;
+    float fTime = (float)(BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1) : 0.0);
 #else
-    float fTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0f;
+    float fTime = (float)(BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0);
 #endif
     g_fGethitIntensity = g_fGethitIntensity - fTime * 0.02f;
     if (!(g_fGethitIntensity > 0.0f))
         g_fGethitIntensity = 0.0f;
-    g_afGethitDoubleVis[0] = (float)sin(fAngle) * g_fGethitIntensity;
-    g_afGethitDoubleVis[1] = (float)cos(fAngle) * g_fGethitIntensity;
+    g_afGethitDoubleVis[0] = (float)sin(dAngle) * g_fGethitIntensity;
+    g_afGethitDoubleVis[1] = (float)cos(dAngle) * g_fGethitIntensity;
     g_afGethitDoubleVis[2] = fRatioX;
     g_afGethitDoubleVis[3] = fRatioY;
 #if OBLIVION_VERSION < OBLIVION_1_2_0214

@@ -64,7 +64,7 @@ NiPSysUpdateTask* NiPSysUpdateTask::GetFreeObject()
 
 // Name & args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
 // FUNCTION PC1.2.1 0x0075DFF0 XB1.2.1 0x8264D100 PC1.2 0x00923620 PC1.1 0x007B43D0 PC1.0 0x007B44F0 XB1.0 ?.
-void NiPSysUpdateTask::Init(NiParticleSystem* pkSystem, float fTime)
+void NiPSysUpdateTask::Init(NiParticleSystem* pkSystem, NiTime fTime)
 {
     m_spSystem = pkSystem;
     m_fTime = fTime;

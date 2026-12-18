@@ -53,7 +53,7 @@ void NiMeshParticleSystem::SetModelData(NiGeometryData* pkModelData)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiPSysUpdateCtlr::IsKindOf; +&; +::ms_RTTI).
 // FUNCTION PC1.2.1 0x0074E8B0 XB1.2.1 0x82648450 PC1.2 0x00913D80 PC1.1 0x00763C10 PC1.0 0x00763D50 XB1.0 ?.
-void NiMeshParticleSystem::UpdateDownwardPass(float fTime, bool bUpdateControllers)
+void NiMeshParticleSystem::UpdateDownwardPass(NiTime fTime, bool bUpdateControllers)
 {
     NiPSysUpdateCtlr* pkUpdateController = NULL;
 
@@ -104,7 +104,7 @@ void NiMeshParticleSystem::UpdateDownwardPass(float fTime, bool bUpdateControlle
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0074E7A0 XB1.2.1 0x82648320 PC1.2 0x00913C70 PC1.1 0x00763B10 PC1.0 0x00763C50 XB1.0 ?.
-void NiMeshParticleSystem::UpdateSelectedDownwardPass(float fTime)
+void NiMeshParticleSystem::UpdateSelectedDownwardPass(NiTime fTime)
 {
     NiParticleSystem::UpdateSelectedDownwardPass(fTime);
 
@@ -113,7 +113,7 @@ void NiMeshParticleSystem::UpdateSelectedDownwardPass(float fTime)
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-void NiMeshParticleSystem::UpdateRigidDownwardPass(float fTime)
+void NiMeshParticleSystem::UpdateRigidDownwardPass(NiTime fTime)
 {
     NiParticleSystem::UpdateRigidDownwardPass(fTime);
     m_fTime = fTime;

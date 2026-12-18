@@ -421,16 +421,16 @@ public:
     float GetLength();
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetLastTime() const;
+    NiTime GetLastTime() const;
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetLastScaledTime() const;
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetOffset() const;
+    NiTime GetOffset() const;
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    void SetOffset(float offset);
+    void SetOffset(NiTime offset);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     NiInterpolator* GetInterpolatorAt(UInt32 index) const;
@@ -466,7 +466,7 @@ public:
     NiAVObject* GetAccumRoot() const;
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x006CA950 XB1.2.1 0x8266C698 PC1.2 0x009656A0 PC1.1 0x00715ED0 PC1.0 0x00716130 XB1.0 ?.
-    void Update(float fTime, bool bUpdateInterpolators = true);
+    void Update(NiTime fTime, bool bUpdateInterpolators = true);
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     void ChangeBlendInterpolator(UInt32 uiIndex, NiInterpController* pkCtlr, NiBlendInterpolator* pkBlend);
@@ -562,11 +562,11 @@ public:
     // Public in Gamebryo 1.2; NiActorManager calls them.
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x006C5FC0 XB1.2.1 0x82667A60 PC1.2 0x00960D60 PC1.1 0x00711750 PC1.0 0x007119A0 XB1.0 ?.
-    float ComputeScaledTime(float fTime, bool bStoreLastTime = true);
+    float ComputeScaledTime(NiTime fTime, bool bStoreLastTime = true);
     // Name & args src: Gamebryo 1.2.2.6. Locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006C6B30 XB1.2.1 0x82669048 PC1.2 0x00961880 PC1.1 0x00712230 PC1.0 0x00712430 XB1.0 ?.
     float FindCorrespondingMorphFrame(NiControllerSequence* pkSourceSequence,
-        float fSourceSequenceTime);
+        NiTime fSourceSequenceTime);
     // Name src: OR PDB. Body: Gamebryo 1.2 donor
     // without m_fPhase, which 2.0 does not have.
     // Name src: Gamebryo 1.2.2.6.
@@ -589,14 +589,14 @@ protected:
     float m_fFrequency;                                  // 28. Name src: Gamebryo 1.2.2.6
     float m_fBeginKeyTime;                               // 2C. Name src: Gamebryo 1.2.2.6
     float m_fEndKeyTime;                                 // 30. Name src: Gamebryo 1.2.2.6
-    float m_fLastTime;                                   // 34. Name src: Gamebryo 1.2.2.6
-    float m_fWeightedLastTime;                           // 38. Name src: Gamebryo 1.2.2.6
+    NiTime m_fLastTime;                                  // 34. Name src: Gamebryo 1.2.2.6
+    NiTime m_fWeightedLastTime;                          // 38. Name src: Gamebryo 1.2.2.6
     float m_fLastScaledTime;                             // 3C. Name src: Gamebryo 1.2.2.6
     NiControllerManager* m_pkOwner;                      // 40. Name src: Gamebryo 1.2.2.6
     AnimState m_eState;                                  // 44. Name src: Gamebryo 1.2.2.6
-    float m_fOffset;                                     // 48. Name src: Gamebryo 1.2.2.6
-    float m_fStartTime;                                  // 4C. Name src: Gamebryo 1.2.2.6
-    float m_fEndTime;                                    // 50. Name src: Gamebryo 1.2.2.6
+    NiTime m_fOffset;                                    // 48. Name src: Gamebryo 1.2.2.6
+    NiTime m_fStartTime;                                 // 4C. Name src: Gamebryo 1.2.2.6
+    NiTime m_fEndTime;                                   // 50. Name src: Gamebryo 1.2.2.6
     float m_fDestFrame;                                  // 54. Name src: Gamebryo 1.2.2.6
     NiControllerSequence* m_pkPartnerSequence;           // 58. Name src: Gamebryo 1.2.2.6
     char* m_pcAccumRoot;                             // 5C. Name src: Gamebryo 1.2.2.6

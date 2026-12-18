@@ -38,7 +38,7 @@ void NiAlphaController::GetTargetFloatValue(float& fValue)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x006D22C0 XB1.2.1 0x826772C8 PC1.2 0x0096CF20 PC1.1 0x00743730 PC1.0 0x00743890 XB1.0 ?.
-void NiAlphaController::Update(float fTime)
+void NiAlphaController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

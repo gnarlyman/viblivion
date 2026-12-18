@@ -73,7 +73,7 @@ NiPSysMeshUpdateModifier::NiPSysMeshUpdateModifier()
 
 // Name src: EXE. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x0074D550 XB1.2.1 ? PC1.2 0x00912A30 PC1.1 0x00762A00 PC1.0 0x00762B30 XB1.0 ?.
-void NiPSysMeshUpdateModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysMeshUpdateModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     assert(NiMeshPSysData::IsKindOf(&NiMeshPSysData::ms_RTTI, pkData));
     NiMeshPSysData* pkMeshData = (NiMeshPSysData*) pkData;

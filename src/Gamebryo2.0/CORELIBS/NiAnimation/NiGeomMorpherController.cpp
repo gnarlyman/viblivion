@@ -169,7 +169,7 @@ void NiGeomMorpherController::SetInterpolator(NiInterpolator* pkInterpolator, UI
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x006D13C0 XB1.2.1 0x82666BA8 PC1.2 0x0096C0E0 PC1.1 0x0072E530 PC1.0 0x0072E7E0 XB1.0 ?.
-void NiGeomMorpherController::Update(float fTime)
+void NiGeomMorpherController::Update(NiTime fTime)
 {
     if (!m_spMorphData)
     {

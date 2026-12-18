@@ -1716,7 +1716,7 @@ void CSpeedTreeRT::SetCamera(const float *pPosition, const float* pDirection)
 //  CSpeedTreeRT::SetTime definition
 // Name src: EXE. Args src: SpeedTreeRT. Body src: SpeedTreeRT (verbatim).
 // FUNCTION PC1.2.1 0x0078D3F0 XB1.2.1 0x826A2BF0 PC1.2 0x0092EBA0 PC1.1 0x0093D840 PC1.0 0x0093D6E0 XB1.0 ?.
-void CSpeedTreeRT::SetTime(float fTime)
+void CSpeedTreeRT::SetTime(NiTime fTime)
 {
     try
     {

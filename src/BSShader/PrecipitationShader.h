@@ -76,6 +76,6 @@ public:
     virtual UInt32 PreProcessPipeline(NiGeometry* pkGeometry, const NiSkinInstance* pkSkin, NiGeometryData::RendererData* pkRendererData, const NiPropertyState* pkState, const NiDynamicEffectState* pkEffects, const NiTransform& kWorld, const NiBound& kWorldBound);
 };
 
-extern float g_fPrecipitationTimer;
+extern NiTime g_fPrecipitationTimer;
 
 #endif

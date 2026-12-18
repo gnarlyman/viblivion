@@ -67,7 +67,7 @@ public:
     // Skips the update of a faded-out node that nothing keeps awake.
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x004A0D50 XB1.2.1 0x821CF098 PC1.2 0x004A0BD0 PC1.1 0x00498BF0 PC1.0 0x00498CF0 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float afTime);
+    virtual void UpdateSelectedDownwardPass(NiTime afTime);
     // Name src: Gamebryo 2.3.0.1. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x004A0920 XB1.2.1 0x821CEC70 PC1.2 0x004A07A0 PC1.1 0x00498F80 PC1.0 0x00499080 XB1.0 ?.
     virtual void OnVisible(NiCullingProcess& arCuller);

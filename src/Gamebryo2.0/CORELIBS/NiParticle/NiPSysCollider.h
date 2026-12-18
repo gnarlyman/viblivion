@@ -77,11 +77,11 @@ public:
     virtual void ProcessClone(NiCloningProcess& kCloning);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075ED20 XB1.2.1 0x8265B460 PC1.2 0x009242D0 PC1.1 0x008119C0 PC1.0 0x00811910 XB1.0 ?.
-    virtual NiPSysCollider* Resolve(float fInitialTime, float& fCollisionTime,
+    virtual NiPSysCollider* Resolve(NiTime fInitialTime, NiTime& fCollisionTime,
         NiPSysData* pkData, UInt16 usCurParticle) = 0;
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075EC40 XB1.2.1 0x8265B4A8 PC1.2 0x009241F0 PC1.1 0x008118E0 PC1.0 0x00811830 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData, UInt16 usCurParticle);
+    virtual void Update(NiTime fTime, NiPSysData* pkData, UInt16 usCurParticle);
     virtual void SetResolveConstants() = 0;
 
 protected:
@@ -94,7 +94,7 @@ protected:
     bool m_bDieOnCollide;               // 0D. Name src: Gamebryo 1.2.2.6
     NiPSysSpawnModifier* m_pkSpawnModifier; // 10. Name src: Gamebryo 1.2.2.6
     NiPoint3 m_kCollisionPoint;          // 14. Name src: Gamebryo 1.2.2.6
-    float m_fCollisionTime;              // 20. Name src: Gamebryo 1.2.2.6
+    NiTime m_fCollisionTime;             // 20. Name src: Gamebryo 1.2.2.6
     NiPSysColliderManager* m_pkManager;  // 24. Name src: Gamebryo 1.2.2.6
     NiPointer<NiPSysCollider> m_spNext;  // 28. Name src: Gamebryo 1.2.2.6
 

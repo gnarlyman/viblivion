@@ -2244,8 +2244,8 @@ void ShadowLightShader::UpdateTexEffectConstants(NiGeometry* apGeometry, BSShade
     {
         ShadowLightShader::FillColor = pData->CurrentFillColor;
         ShadowLightShader::RimColor = pData->CurrentRimColor;
-        g_SL_00B44ED0 = pData->fTextureUOffset;
-        g_SL_00B44ED4 = pData->fTextureVOffset;
+        g_SL_00B44ED0 = (float)NiTimeWrapPos(pData->fTextureUOffset, 1.0);
+        g_SL_00B44ED4 = (float)NiTimeWrapPos(pData->fTextureVOffset, 1.0);
         ShadowLightShader::fVars.r = pData->fEdgeExponent;
         ShadowLightShader::fVars.g = 1.0f;
     }

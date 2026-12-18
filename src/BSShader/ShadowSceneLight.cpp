@@ -522,9 +522,9 @@ void ShadowSceneLight::TestFrustumCull(NiCullingProcess& arCuller)
         float fExtra;
         if (BSShaderManager::pTimerFunction)
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-            fExtra = BSShaderManager::pTimerFunction(1);
+            fExtra = (float)BSShaderManager::pTimerFunction(1);
 #else
-            fExtra = BSShaderManager::pTimerFunction(1, 1);
+            fExtra = (float)BSShaderManager::pTimerFunction(1, 1);
 #endif
         else
             fExtra = 0.0f;

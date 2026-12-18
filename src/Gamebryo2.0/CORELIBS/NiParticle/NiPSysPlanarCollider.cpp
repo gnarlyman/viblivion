@@ -56,7 +56,7 @@ static const float gs_fEpsilon = 0.001f;
 // GLOBAL PC1.2.1 0x00B41020 XB1.2.1 ? PC1.2 0x00BA59A4 PC1.1 0x00B65CC8 PC1.0 0x00B4C048 XB1.0 ? `NiPSysPlanarCollider::Resolve'::`16'::$S1. Name src: EXE
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (+kDisplacementFromCenter;).
 // FUNCTION PC1.2.1 0x00755790 XB1.2.1 0x826512A0 PC1.2 0x0091AD90 PC1.1 0x007A91C0 PC1.0 0x007A9280 XB1.0 ?.
-NiPSysCollider* NiPSysPlanarCollider::Resolve(float fInitialTime, float& fCollisionTime, NiPSysData* pkData, UInt16 usCurParticle)
+NiPSysCollider* NiPSysPlanarCollider::Resolve(NiTime fInitialTime, NiTime& fCollisionTime, NiPSysData* pkData, UInt16 usCurParticle)
 {
     bool bCollision = false;
 
@@ -175,7 +175,7 @@ NiPSysCollider* NiPSysPlanarCollider::Resolve(float fInitialTime, float& fCollis
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00755D90 XB1.2.1 0x826516B8 PC1.2 0x0091B390 PC1.1 0x007A9660 PC1.0 0x007A9720 XB1.0 ?.
-void NiPSysPlanarCollider::Update(float fTime, NiPSysData* pkData, UInt16 usCurParticle)
+void NiPSysPlanarCollider::Update(NiTime fTime, NiPSysData* pkData, UInt16 usCurParticle)
 {
     NiParticleInfo* pkCurParticle = &pkData->GetParticleInfo()[usCurParticle];
 

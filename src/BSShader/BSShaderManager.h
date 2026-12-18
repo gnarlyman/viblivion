@@ -219,7 +219,7 @@ public:
     static float fSunlightDimmer;
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
     // GLOBAL PC1.2.1 0x00B43078 XB1.2.1 ? PC1.2 0x00B9EBB8 PC1.1 - PC1.0 - XB1.0 ?. Name src: OR PDB
-    static float kfGriddArrayLerpStart;
+    static double kfGriddArrayLerpStart;
 #endif
     // GLOBAL PC1.2.1 0x00B2C678 XB1.2.1 ? PC1.2 0x00B27508 PC1.1 0x00AE7598 PC1.0 0x00AD1F80 XB1.0 ?. Name src: OR PDB
     static UInt32 uiObjectTypeShadowMask;
@@ -229,9 +229,9 @@ public:
     typedef UInt32 (*OBJECTTYPEFUNC)(NiAVObject*);
     // Name src: OR PDB
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-    typedef float (*FPTIMERFUNC)(bool);
+    typedef double (*FPTIMERFUNC)(bool);
 #else
-    typedef float (*FPTIMERFUNC)(bool, bool);
+    typedef double (*FPTIMERFUNC)(bool, bool);
 #endif
     // GLOBAL PC1.2.1 0x00B42EB4 XB1.2.1 0x82A874C4 PC1.2 0x00B9E9F4 PC1.1 0x00B68E58 PC1.0 0x00B4F1A0 XB1.0 ?. Name src: inferred
     static OBJECTTYPEFUNC pObjectTypeCallback;
@@ -261,7 +261,7 @@ public:
     static FPTIMERFUNC pTimerFunction;
     // Name + args src: OR PDB
     // FUNCTION PC1.2.1 - XB1.2.1 - PC1.2 - PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    static float GetTimer(bool abFrame, bool abGameTime);
+    static double GetTimer(bool abFrame, bool abGameTime);
     // GLOBAL PC1.2.1 0x00B42F48 XB1.2.1 0x82A87424 PC1.2 0x00B9EA88 PC1.1 0x00B68EF8 PC1.0 0x00B4F240 XB1.0 ?. Name src: FNV PDB
     static SInt32 eShaderLevel;
     // Name src: OR PDB.
@@ -397,13 +397,13 @@ public:
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
 // 1.2 calls it.
 // FUNCTION PC1.2.1 - XB1.2.1 - PC1.2 - PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline float BSShaderManager::GetTimer(bool abFrame, bool abGameTime)
+inline double BSShaderManager::GetTimer(bool abFrame, bool abGameTime)
 {
-    float result;
+    double result;
     if (BSShaderManager::pTimerFunction)
         result = BSShaderManager::pTimerFunction(abFrame);
     else
-        result = 0.0f;
+        result = 0.0;
     return result;
 }
 #endif

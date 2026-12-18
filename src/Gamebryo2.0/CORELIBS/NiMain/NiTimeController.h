@@ -4,6 +4,7 @@
 
 #include "Gamebryo2.0/CORELIBS/NiMain/NiObject.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiSmartPointer.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiCriticalSection.h"
 
 class NiObjectNET;
@@ -24,7 +25,7 @@ protected:
 public:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetStartTime() const { return m_fStartTime; }
+    NiTime GetStartTime() const { return m_fStartTime; }
     // Args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00715990 XB1.2.1 0x826088D8 PC1.2 0x008E0F90 PC1.1 0x00724E50 PC1.0 0x007250B0 XB1.0 ?.
     NiTimeController();
@@ -166,10 +167,11 @@ public:
     NiObjectNET* GetTarget() const { return m_pTarget; }
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    float GetLastTime() const { return m_fLastTime; }
+    NiTime GetLastTime() const { return m_fLastTime; }
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     float GetLastScaledTime() const { return m_fScaledTime; }
+    NiTime GetPreciseScaledTime() const { return m_kPreciseScaledTime; }
     // Name src: Gamebryo 1.2.2.6. Locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00715B20 XB1.2.1 0x82608338 PC1.2 0x008E1120 PC1.1 0x00724FD0 PC1.0 0x00725230 XB1.0 ?.
     UInt32 ItemsInList() const;
@@ -202,11 +204,11 @@ public:
     virtual void ProcessClone(NiCloningProcess& kCloning);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00715540 XB1.2.1 0x82608360 PC1.2 0x008E0B40 PC1.1 0x00724A20 PC1.0 0x00724C80 XB1.0 ?.
-    virtual void Start(float fTime = -3.402823466e+38F);
+    virtual void Start(NiTime fTime = -3.402823466e+38F);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00715570 XB1.2.1 0x82608390 PC1.2 0x008E0B70 PC1.1 0x00724A50 PC1.0 0x00724CB0 XB1.0 ?.
     virtual void Stop();
-    virtual void Update(float fTime) = 0;
+    virtual void Update(NiTime fTime) = 0;
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiGeometry::IsKindOf; +&; +::ms_RTTI).
     // FUNCTION PC1.2.1 0x00715CE0 XB1.2.1 0x82608C70 PC1.2 0x008E12E0 PC1.1 0x00725150 PC1.0 0x007253B0 XB1.0 ?.
     virtual void SetTarget(NiObjectNET* pkTarget);
@@ -218,7 +220,7 @@ public:
     virtual bool IsVertexController(void) const { return false; }
     // Name src: Gamebryo 1.2.2.6. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x007155A0 XB1.2.1 0x826083C8 PC1.2 0x008E0BA0 PC1.1 0x00724A80 PC1.0 0x00724CE0 XB1.0 ?.
-    virtual float ComputeScaledTime(float fTime);
+    virtual float ComputeScaledTime(NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x0060D0A0 XB1.2.1 ? PC1.2 F0x009569D0 PC1.1 F0x005287E0 PC1.0 F0x00463110 XB1.0 ?.
     virtual void OnPreDisplay();
@@ -237,7 +239,7 @@ public:
     static void StartAnimations(NiObjectNET* pkRoot);
     // Name & args & locals src: Gamebryo 2.3.0.1.
     // FUNCTION PC1.2.1 0x00715C10 XB1.2.1 0x82608B60 PC1.2 0x008E1210 PC1.1 0x00725090 PC1.0 0x007252F0 XB1.0 ?.
-    static void StartAnimations(NiObjectNET* pkRoot, float fTime);
+    static void StartAnimations(NiObjectNET* pkRoot, NiTime fTime);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006C61E0 XB1.2.1 ? PC1.2 0x008F4330 PC1.1 0x00747E30 PC1.0 0x006F1D80 XB1.0 ?.
     inline void SetNext(NiTimeController* pkNext)
@@ -246,7 +248,7 @@ public:
     }
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006C36B0 XB1.2.1 0x826494B0 PC1.2 0x00914EE0 PC1.1 0x006FF090 PC1.0 0x006FF2A0 XB1.0 ?.
-    bool DontDoUpdate(float fTime);
+    bool DontDoUpdate(NiTime fTime);
 
     // Name & args & locals src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x007158A0 XB1.2.1 0x826087C0 PC1.2 0x008E0EA0 PC1.1 0x00724D70 PC1.0 0x00724FD0 XB1.0 ?.
@@ -266,10 +268,11 @@ protected:
     float m_fPhase;                      // 10. Name src: Gamebryo 1.2.2.6
     float m_fLoKeyTime;                  // 14. Name src: Gamebryo 1.2.2.6
     float m_fHiKeyTime;                  // 18. Name src: Gamebryo 1.2.2.6
-    float m_fStartTime;                  // 1C. Name src: Gamebryo 1.2.2.6
-    float m_fLastTime;                   // 20. Name src: Gamebryo 1.2.2.6
-    float m_fWeightedLastTime;           // 24. Name src: Gamebryo 1.2.2.6
+    NiTime m_fStartTime;                 // 1C. Name src: Gamebryo 1.2.2.6
+    NiTime m_fLastTime;                  // 20. Name src: Gamebryo 1.2.2.6
+    NiTime m_fWeightedLastTime;          // 24. Name src: Gamebryo 1.2.2.6
     float m_fScaledTime;                 // 28. Name src: Gamebryo 1.2.2.6
+    NiTime m_kPreciseScaledTime;
     bool m_bComputeScaledTime;           // 2C. Name src: Gamebryo 1.2.2.6
     NiObjectNET* m_pTarget;             // 30. Name src: Gamebryo 1.2.2.6
     NiPointer<NiTimeController> m_spNext; // 34. Name src: Gamebryo 1.2.2.6

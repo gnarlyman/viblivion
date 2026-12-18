@@ -1185,9 +1185,9 @@ void TESWaterSystem::UpdateWadingWaterGeometry(WadingWaterData* apData, bool abR
     float fTime;
     if (BSShaderManager::pTimerFunction)
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-        fTime = BSShaderManager::pTimerFunction(1);
+        fTime = (float)BSShaderManager::pTimerFunction(1);
 #else
-        fTime = BSShaderManager::pTimerFunction(1, 1);
+        fTime = (float)BSShaderManager::pTimerFunction(1, 1);
 #endif
     else
         fTime = 0.0f;
@@ -2537,7 +2537,7 @@ void TESWater::Update(NiCamera* apCamera, NiNode* apRoot, bool abForce)
         return;
     NiTimeController* pFlip = spFlipControl;
     if (pFlip)
-        pFlip->Update((float)appTimer.GetTime());
+        pFlip->Update(appTimer.GetPreciseTimeMs());
 }
 
 class WadingWaterData;

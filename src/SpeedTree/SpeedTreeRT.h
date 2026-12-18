@@ -25,6 +25,7 @@
 
 //  define static or dynamic library build
 #include <cstddef>
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 
 #ifdef SPEEDTREERT_DYNAMIC_LIB
     #ifdef IDV_SPEEDTREERT_EXPORTS
@@ -342,7 +343,7 @@ static  void EXP_ST_RT          SetCamera(const float* pPosition, const float* p
         ///////////////////////////////////////////////////////////////////////  
         //  Wind 
 
-static  void EXP_ST_RT          SetTime(float fTime);
+static  void EXP_ST_RT          SetTime(NiTime fTime);
         void                    ComputeWindEffects(bool bBranches, bool bLeaves, bool bFronds = true);
         void                    ResetLeafWindState(void);
 

@@ -19,7 +19,7 @@ NiImplementRTTI(NiPSysGrowFadeModifier, NiPSysModifier);
 
 // Name src: EXE. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
 // FUNCTION PC1.2.1 0x00756CA0 XB1.2.1 0x82652A80 PC1.2 0x0091C2C0 PC1.1 0x007AA480 PC1.0 0x007AA5C0 XB1.0 ?.
-void NiPSysGrowFadeModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysGrowFadeModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     for (unsigned short us = 0; us < pkData->GetNumParticles(); us++)
     {

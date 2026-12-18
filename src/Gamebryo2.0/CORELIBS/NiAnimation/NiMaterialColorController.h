@@ -56,7 +56,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006DEB70 XB1.2.1 0x82687058 PC1.2 0x0097B050 PC1.1 0x0077E850 PC1.0 0x0077EA10 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x006DEB00 XB1.2.1 ? PC1.2 0x0097AFB0 PC1.1 0x0077E7E0 PC1.0 0x0077E9A0 XB1.0 ?.
     virtual const char* GetCtlrID();

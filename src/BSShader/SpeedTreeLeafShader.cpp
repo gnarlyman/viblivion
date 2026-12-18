@@ -397,9 +397,9 @@ void SpeedTreeLeafShader::UpdatePipelineForInstance(NiGeometry* apGeometry, cons
     SpeedTreeLeafShaderProperty* pstlsprop = uiMatch ? (SpeedTreeLeafShaderProperty*)pProperty : 0;
     memcpy(pLeafMaps, pstlsprop->GetLeafMaps(), sizeof(pLeafMaps));
     float fLeaf18 = pstlsprop->GetLeafData()->fRockSpeed;
-    pGroupedVertexConstants[4].g = fLeaf18 * fRockTime;
+    pGroupedVertexConstants[4].g = (float)NiTimeScaledWrapPos(fRockTime, (double)fLeaf18, 2.0);
     float fLeaf1C = pstlsprop->GetLeafData()->fRustleSpeed;
-    pGroupedVertexConstants[5].g = fLeaf1C * fRustleTime;
+    pGroupedVertexConstants[5].g = (float)NiTimeScaledWrapPos(fRustleTime, (double)fLeaf1C, 2.0);
     pGroupedVertexConstants[4].b = pstlsprop->GetLeafData()->fRustle;
     pGroupedVertexConstants[5].b = pstlsprop->GetLeafData()->fRock;
     g_afSpeedTreeTreeData[0] = 0.0f;

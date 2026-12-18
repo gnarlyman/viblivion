@@ -35,7 +35,7 @@ protected:
 public:
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x0060E1C0 XB1.2.1 0x8239F070 PC1.2 0x0060DE60 PC1.1 0x005FDAF0 PC1.0 0x005FDBF0 XB1.0 ?.
-    virtual void Update(float time);
+    virtual void Update(NiTime time);
 protected:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 F0x008B8350 XB1.2.1 0x82680BB0 PC1.2 F0x0097C950 PC1.1 0x00729940 PC1.0 F0x007796E0 XB1.0 ?.

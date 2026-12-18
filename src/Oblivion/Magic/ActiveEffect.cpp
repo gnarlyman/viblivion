@@ -331,7 +331,7 @@ ActiveEffect::ActiveEffect(MagicCaster* apCaster, MagicItem* apSpell, EffectItem
     this->pEffect = apEffect;
     fElapsedSeconds = 0.0f;
 #ifdef VIBLIVION
-    dElapsedSeconds = 0.0;
+    kElapsedSeconds = 0.0;
     fLastElapsedSeconds = 0.0f;
     bHasElapsedSeconds = true;
 #endif
@@ -396,7 +396,7 @@ void ActiveEffect::CopyData(ActiveEffect* apDestination)
     ActiveEffect* other = apDestination;
     other->fElapsedSeconds = fElapsedSeconds;
 #ifdef VIBLIVION
-    other->dElapsedSeconds = dElapsedSeconds;
+    other->kElapsedSeconds = kElapsedSeconds;
     other->fLastElapsedSeconds = fLastElapsedSeconds;
     other->bHasElapsedSeconds = bHasElapsedSeconds;
 #endif
@@ -511,7 +511,7 @@ void ActiveEffect::LoadGame(Actor* apActor)
 {
     pSaveLoadGame->LoadGameData(&fElapsedSeconds, 4);
 #ifdef VIBLIVION
-    dElapsedSeconds = (double)fElapsedSeconds;
+    kElapsedSeconds = (double)fElapsedSeconds;
     fLastElapsedSeconds = fElapsedSeconds;
     bHasElapsedSeconds = true;
 #endif
@@ -948,7 +948,7 @@ void ActiveEffect::UpdateEffect(float afSecondsElapsed)
                 this->bStarted = 1;
                 fElapsedSeconds = 0.0f;
 #ifdef VIBLIVION
-                dElapsedSeconds = 0.0;
+                kElapsedSeconds = 0.0;
                 fLastElapsedSeconds = 0.0f;
                 bHasElapsedSeconds = true;
 #endif
@@ -959,20 +959,20 @@ void ActiveEffect::UpdateEffect(float afSecondsElapsed)
         {
             float fupdateTime = afSecondsElapsed;
 #ifdef VIBLIVION
-            // Accumulate elapsed seconds in double so long-lived effects advance accurately at high frame rates.
+            // Accumulate elapsed seconds in 64-bit NiTime so long-lived effects advance accurately at high frame rates.
             if (!bHasElapsedSeconds || fElapsedSeconds != fLastElapsedSeconds)
-                dElapsedSeconds = (double)fElapsedSeconds;
+                kElapsedSeconds = (double)fElapsedSeconds;
             if (eSpellType != 4 && eSpellType != 1 && !FromWornEnchantment() &&
-                (double)fupdateTime + dElapsedSeconds > (double)fDuration)
+                kElapsedSeconds + (double)fupdateTime > (double)fDuration)
             {
-                fupdateTime = (float)((double)fDuration - dElapsedSeconds);
-                dElapsedSeconds = (double)fDuration;
+                fupdateTime = (float)NiTimeDiff(NiTime((double)fDuration), kElapsedSeconds);
+                kElapsedSeconds = (double)fDuration;
                 fElapsedSeconds = fDuration;
             }
             else
             {
-                dElapsedSeconds = (double)fupdateTime + dElapsedSeconds;
-                fElapsedSeconds = (float)dElapsedSeconds;
+                kElapsedSeconds += (double)fupdateTime;
+                fElapsedSeconds = NiTimeToFloat(kElapsedSeconds);
             }
             fLastElapsedSeconds = fElapsedSeconds;
             bHasElapsedSeconds = true;

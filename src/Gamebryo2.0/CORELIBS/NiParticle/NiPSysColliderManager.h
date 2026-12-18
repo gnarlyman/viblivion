@@ -52,7 +52,7 @@ public:
     virtual void ProcessClone(NiCloningProcess& kCloning);
     // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075A570 XB1.2.1 0x82656700 PC1.2 0x0091FB90 PC1.1 0x007ADCB0 PC1.0 0x007ADD60 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
 
 protected:
     NiPointer<NiPSysCollider> m_spColliders; // 18. Name src: Gamebryo 1.2.2.6

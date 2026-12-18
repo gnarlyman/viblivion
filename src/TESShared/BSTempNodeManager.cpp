@@ -26,7 +26,7 @@ namespace
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x0047CE10 XB1.2.1 0x821A8828 PC1.2 0x0047CC50 PC1.1 0x00475BC0 PC1.0 0x00475C50 XB1.0 ?.
-void BSTempNodeManager::UpdateDownwardPass(float afTime, bool abUpdateControllers)
+void BSTempNodeManager::UpdateDownwardPass(NiTime afTime, bool abUpdateControllers)
 {
     RemoveExpired(afTime);
     NiNode::UpdateDownwardPass(afTime, abUpdateControllers);
@@ -34,7 +34,7 @@ void BSTempNodeManager::UpdateDownwardPass(float afTime, bool abUpdateController
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x0047CE40 XB1.2.1 0x821A8880 PC1.2 0x0047CC80 PC1.1 0x00475BE0 PC1.0 0x00475C70 XB1.0 ?.
-void BSTempNodeManager::UpdateSelectedDownwardPass(float afTime)
+void BSTempNodeManager::UpdateSelectedDownwardPass(NiTime afTime)
 {
     RemoveExpired(afTime);
     NiNode::UpdateSelectedDownwardPass(afTime);
@@ -42,7 +42,7 @@ void BSTempNodeManager::UpdateSelectedDownwardPass(float afTime)
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x0047CE70 XB1.2.1 0x821A88C8 PC1.2 0x0047CCB0 PC1.1 0x00475C00 PC1.0 0x00475C90 XB1.0 ?.
-void BSTempNodeManager::UpdateRigidDownwardPass(float afTime)
+void BSTempNodeManager::UpdateRigidDownwardPass(NiTime afTime)
 {
     RemoveExpired(afTime);
     NiNode::UpdateRigidDownwardPass(afTime);
@@ -50,9 +50,9 @@ void BSTempNodeManager::UpdateRigidDownwardPass(float afTime)
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0047CCE0 XB1.2.1 0x821A8910 PC1.2 0x0047CB20 PC1.1 0x00475A90 PC1.0 0x00475B20 XB1.0 ?.
-void BSTempNodeManager::RemoveExpired(float afTime)
+void BSTempNodeManager::RemoveExpired(NiTime afTime)
 {
-    afTime = CalcDelta(afTime);
+    float fDelta = CalcDelta(afTime);
 
     UInt32 I = GetArrayCount();
     while (I != 0)
@@ -69,7 +69,7 @@ void BSTempNodeManager::RemoveExpired(float afTime)
         if (!ptn)
             continue;
 
-        if (ptn->UpdateTime(afTime))
+        if (ptn->UpdateTime(fDelta))
         {
             DetachChildAt(I);
         }

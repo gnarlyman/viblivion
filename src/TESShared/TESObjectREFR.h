@@ -160,7 +160,7 @@ public:
     static void GetCollisionObjectSize(bhkNiCollisionObject* apCollision, bhkWorld::ObjectRecData& arData);
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004DA7F0 XB1.2.1 0x82215118 PC1.2 0x004DA7F0 PC1.1 0x004D0280 PC1.0 0x004D0480 XB1.0 ?.
-    static void SaveControllerManager(NiControllerManager* apManager, float afTime);
+    static void SaveControllerManager(NiControllerManager* apManager, NiTime afTime);
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004E26F0 XB1.2.1 0x82222708 PC1.2 0x004E26F0 PC1.1 0x004D6870 PC1.0 0x004D6A30 XB1.0 ?.
     static bool AddFlames(NiNode* apNode);
@@ -1058,7 +1058,7 @@ public:
     static void DebugDisplayCallback(NiAVObject* apObject);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004DA8F0 XB1.2.1 0x82215250 PC1.2 0x004DA8F0 PC1.1 0x004D0390 PC1.0 0x004D0590 XB1.0 ?.
-    static void LoadControllerManager(NiControllerManager* apManager, NiAVObject* apObj3D, float afTime);
+    static void LoadControllerManager(NiControllerManager* apManager, NiAVObject* apObj3D, NiTime afTime);
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004DE320 XB1.2.1 0x82222C88 PC1.2 0x004DE320 PC1.1 0x004D30C0 PC1.0 0x004D3290 XB1.0 ?.
     static bool HasFlames(NiNode* apNode);

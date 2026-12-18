@@ -79,7 +79,7 @@ void BSDoorHavokController::AttachController(TESObjectREFR* apDoor)
 
 // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0060DF20 XB1.2.1 0x8239EDB8 PC1.2 0x0060DBC0 PC1.1 0x005FD890 PC1.0 0x005FD9A0 XB1.0 ?.
-void BSDoorHavokController::Update(float afTime)
+void BSDoorHavokController::Update(NiTime afTime)
 {
     if (GetActive())
     {

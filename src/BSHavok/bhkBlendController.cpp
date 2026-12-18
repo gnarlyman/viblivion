@@ -493,7 +493,7 @@ void bhkBlendController::GetViewerStrings(NiViewerStringsArray* apStrings)
 
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x008AAD60 XB1.2.1 0x827B4C00 PC1.2 0x00703120 PC1.1 0x007527F0 PC1.0 0x007527B0 XB1.0 ?.
-void bhkBlendController::Update(float afTime)
+void bhkBlendController::Update(NiTime afTime)
 {
     if (!m_pTarget || !(((m_uFlags & 0x8) ? true : false)) || !pBlendKeyA.m_uiESize)
         return;

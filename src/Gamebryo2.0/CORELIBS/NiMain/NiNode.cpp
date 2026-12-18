@@ -313,7 +313,7 @@ void NiNode::ApplyTransform(const NiMatrix3& kMat, const NiPoint3& kTrn, bool bO
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
 // FUNCTION PC1.2.1 0x0070A0D0 XB1.2.1 0x825F71E8 PC1.2 0x008D5820 PC1.1 0x00700660 PC1.0 0x007008C0 XB1.0 ?.
-void NiNode::UpdateDownwardPass(float fTime, bool bUpdateControllers)
+void NiNode::UpdateDownwardPass(NiTime fTime, bool bUpdateControllers)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -355,7 +355,7 @@ void NiNode::UpdateDownwardPass(float fTime, bool bUpdateControllers)
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x0070A190 XB1.2.1 0x825F7308 PC1.2 0x008D58E0 PC1.1 0x00700720 PC1.0 0x00700980 XB1.0 ?.
-void NiNode::UpdateSelectedDownwardPass(float fTime)
+void NiNode::UpdateSelectedDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -401,7 +401,7 @@ void NiNode::UpdateSelectedDownwardPass(float fTime)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
 // FUNCTION PC1.2.1 0x0070A280 XB1.2.1 0x825F7458 PC1.2 0x008D59D0 PC1.1 0x00700810 PC1.0 0x00700A70 XB1.0 ?.
-void NiNode::UpdateRigidDownwardPass(float fTime)
+void NiNode::UpdateRigidDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -430,7 +430,7 @@ void NiNode::UpdateRigidDownwardPass(float fTime)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0070A310 XB1.2.1 0x825F7528 PC1.2 0x008D5A60 PC1.1 0x007008B0 PC1.0 0x00700B10 XB1.0 ?.
-void NiNode::UpdateControllers(float fTime)
+void NiNode::UpdateControllers(NiTime fTime)
 {
     UpdateObjectControllers(fTime);
 

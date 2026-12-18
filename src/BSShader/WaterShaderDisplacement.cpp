@@ -471,9 +471,9 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
         kRect.m_top = fRatioY;
     }
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-    float fDelta = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1) : 0.0f;
+    float fDelta = (float)(BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1) : 0.0);
 #else
-    float fDelta = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0f;
+    float fDelta = (float)(BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0);
 #endif
     afTime[0] = fDelta;
     afTime[3] += fDelta;

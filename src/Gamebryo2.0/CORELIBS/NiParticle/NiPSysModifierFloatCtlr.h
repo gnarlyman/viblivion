@@ -45,7 +45,7 @@ public:
     virtual bool IsEqual(NiObject* object);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075F650 XB1.2.1 0x8265C270 PC1.2 0x00924C10 PC1.1 0x00812310 PC1.0 0x00812260 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0075F530 XB1.2.1 0x8265C0D0 PC1.2 0x00924AD0 PC1.1 0x00812220 PC1.0 0x00812170 XB1.0 ?.
     virtual NiInterpolator* CreatePoseInterpolator(UInt16 usIndex = 0);

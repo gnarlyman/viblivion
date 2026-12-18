@@ -53,7 +53,7 @@ public:
     virtual void ProcessClone(NiCloningProcess& kCloning);
     // Name src: EXE. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x0075BC50 XB1.2.1 0x826583C8 PC1.2 0x00921290 PC1.1 0x007AF280 PC1.0 0x007AF350 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x006EC2C0 XB1.2.1 ? PC1.2 F0x0091C400 PC1.1 F0x00770820 PC1.0 0x007AF4B0 XB1.0 ?.
     virtual bool RegisterStreamables(NiStream& stream);

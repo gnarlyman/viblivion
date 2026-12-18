@@ -43,13 +43,13 @@ public:
 
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x007219C0 XB1.2.1 0x826164B8 PC1.2 0x008ED2F0 PC1.1 0x00740790 PC1.0 0x00740920 XB1.0 ?.
-    virtual void UpdateDownwardPass(float fTime, bool bUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime fTime, bool bUpdateControllers);
     // Name src: Gamebryo 1.2.2.6. Args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x007219F0 XB1.2.1 0x82616420 PC1.2 0x008ED320 PC1.1 0x007407C0 PC1.0 0x00740950 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float fTime);
+    virtual void UpdateSelectedDownwardPass(NiTime fTime);
     // Name src: Gamebryo 1.2.2.6. Args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x00721A20 XB1.2.1 0x82616468 PC1.2 0x008ED350 PC1.1 0x007407F0 PC1.0 0x00740980 XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float fTime);
+    virtual void UpdateRigidDownwardPass(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00722340 XB1.2.1 0x82616FB8 PC1.2 0x008EDC60 PC1.1 0x00741070 PC1.0 0x00741200 XB1.0 ?.
     virtual void UpdateWorldBound();
@@ -140,7 +140,7 @@ protected:
         UInt16 m_uFlags;                   // DC. Name src: OR PDB
         UInt8 m_aucDC[2];  // Name src: inferred
     };
-    float m_fSavedTime;                 // E0. Name src: Gamebryo 1.2.2.6
+    NiTime m_fSavedTime;                // E0. Name src: Gamebryo 1.2.2.6
 };
 
 #include "Gamebryo2.0/CORELIBS/NiMain/NiBillboardNode.inl"

@@ -222,7 +222,7 @@ bool MagicShaderHitEffect::Init()
     float fswordLength;
     if (pEffect)
     {
-        fAge = pEffect->GetElapsedTime();
+        fAge = pEffect->GetElapsedTimePrecise();
         bFinished = !pEffect->GetEffectSetting()->IsFlagSet(EffectSetting::PERSIST);
         if (pEffect->IsFlagSet(ActiveEffect::NO_INTIAL_FLARE))
             fAlphaTimer = 100.0f;
@@ -316,7 +316,7 @@ bool MagicShaderHitEffect::Init()
             if (reset)
             {
                 ((ParticleShaderProperty*)(NiObject*)this->spParticleProperty)->InitParticleData(0.0f);
-                ((ParticleShaderProperty*)(NiObject*)this->spParticleProperty)->UpdateParticles((float)(this->fAlphaTimer - 0.166f), 0, 1);
+                ((ParticleShaderProperty*)(NiObject*)this->spParticleProperty)->UpdateParticles(this->fAlphaTimer - 0.166, 0, 1);
                 ((ParticleShaderProperty*)(NiObject*)this->spParticleProperty)->UpdateParticles(this->fAlphaTimer, 0, 1);
             }
         }
@@ -545,7 +545,7 @@ void MagicShaderHitEffect::FinishInitLoadGame(ActiveEffect* apEffect, TESObjectR
         pEffectData = apEffect->GetSpell()->GetAVEffect((MagicSystem::Range)0)->GetEffectShader();
     else
         this->pEffectData = (TESEffectShader*)apData;
-    float ftempAge = fAge;
+    NiTime ftempAge = fAge;
     bool btempFinished = bFinished;
     Init();
     fAge = ftempAge;
@@ -558,7 +558,8 @@ void MagicShaderHitEffect::FinishInitLoadGame(ActiveEffect* apEffect, TESObjectR
 void MagicShaderHitEffect::SaveGame(ActiveEffect* apEffect, TESObjectREFR* apTarget)
 {
     MagicHitEffect::SaveGame(apEffect, apTarget);
-    pSaveLoadGame->SaveGameData(&fAlphaTimer, 4);
+    float fAlphaTimerSave = NiTimeToFloat(fAlphaTimer);
+    pSaveLoadGame->SaveGameData(&fAlphaTimerSave, 4);
     if (pSaveLoadGame->GetCurrentVersion() >= 0x37)
     {
         pSaveLoadGame->SaveGameData(&bWeaponEnchantment, 1);
@@ -575,7 +576,9 @@ void MagicShaderHitEffect::SaveGame(ActiveEffect* apEffect, TESObjectREFR* apTar
 void MagicShaderHitEffect::LoadGame(ActiveEffect* apEffect, TESObjectREFR* apTarget)
 {
     MagicHitEffect::LoadGame(apEffect, apTarget);
-    pSaveLoadGame->LoadGameData(&fAlphaTimer, 4);
+    float fAlphaTimerLoad = 0.0f;
+    pSaveLoadGame->LoadGameData(&fAlphaTimerLoad, 4);
+    fAlphaTimer = fAlphaTimerLoad;
     if (pSaveLoadGame->GetCurrentVersion() >= 0x37)
     {
         pSaveLoadGame->LoadGameData(&bWeaponEnchantment, 1);

@@ -37,7 +37,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* strings);
     // Name src: EXE. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x006FF0A0 XB1.2.1 0x825AB7A0 PC1.2 0x007B7E40 PC1.1 0x007A0630 PC1.0 0x007A0820 XB1.0 ?.
-    virtual void Update(float afTime, NiPSysData* apData);
+    virtual void Update(NiTime afTime, NiPSysData* apData);
     // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006FEF50 XB1.2.1 0x825AB668 PC1.2 0x007B7CF0 PC1.1 0x007A04E0 PC1.0 0x007A06B0 XB1.0 ?.
     virtual void Initialize(NiPSysData* apData, UInt16 aiNewParticle);
@@ -47,7 +47,7 @@ public:
     // FUNCTION PC1.2.1 F0x007573C0 XB1.2.1 ? PC1.2 F0x00912160 PC1.1 F0x007A86A0 PC1.0 F0x007AF520 XB1.0 ?.
 
     float fLastTimeDelta;              // 18. Name src: OR PDB
-    float fTimeLast;            // 1C. Name src: OR PDB
+    NiTime fTimeLast;           // 1C. Name src: OR PDB
     float fDamping;             // 20. Name src: OR PDB
     NiPoint3 pntLast;      // 24. Name src: OR PDB
     NiPoint3 velLast;          // 30. Name src: OR PDB

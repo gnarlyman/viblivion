@@ -397,7 +397,7 @@ void BSTreeNode::OnVisible(NiCullingProcess& arCuller)
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x00563EB0 XB1.2.1 0x822BCF40 PC1.2 0x00563E30 PC1.1 0x00557810 PC1.0 0x00557E90 XB1.0 ?.
-void BSTreeNode::UpdateDownwardPass(float afTime, bool abUpdateControllers)
+void BSTreeNode::UpdateDownwardPass(NiTime afTime, bool abUpdateControllers)
 {
     if (!BSTreeManager::AreTreesVisible())
         return;
@@ -409,7 +409,7 @@ void BSTreeNode::UpdateDownwardPass(float afTime, bool abUpdateControllers)
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x00563F20 XB1.2.1 0x822BCFE8 PC1.2 0x00563EA0 PC1.1 0x00557880 PC1.0 0x00557F00 XB1.0 ?.
-void BSTreeNode::UpdateSelectedDownwardPass(float afTime)
+void BSTreeNode::UpdateSelectedDownwardPass(NiTime afTime)
 {
     if (!BSTreeManager::AreTreesVisible()) return;
     if (afTime > 0.0f && !NodeInFrustum(this, BSTreeManager::pWorldCamera)) return;
@@ -425,7 +425,7 @@ float RandomFloat0To1();   // [0, 1)
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00564E30 XB1.2.1 0x822BD080 PC1.2 0x00564D90 PC1.1 0x00558820 PC1.0 0x00558E70 XB1.0 ?.
-void BSTreeNode::UpdateBSTreeNode(float afTime)
+void BSTreeNode::UpdateBSTreeNode(NiTime afTime)
 {
     if (spModel)
         spModel->Update(this);
@@ -550,7 +550,7 @@ void BSTreeNode::UpdateBSTreeNode(float afTime)
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x00563F90 XB1.2.1 ? PC1.2 0x00563F10 PC1.1 0x005578E0 PC1.0 0x00557F60 XB1.0 ?.
-bool BSTreeNode::CheckForCollision(float afTime)
+bool BSTreeNode::CheckForCollision(NiTime afTime)
 {
     if (afTime == 0.0f)
         return true;

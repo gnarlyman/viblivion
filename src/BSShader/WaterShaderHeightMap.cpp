@@ -199,10 +199,10 @@ UInt32 WaterShaderHeightMap::UpdatePipeline(NiGeometry* apGeometry, const NiSkin
 {
     ResetPasses();
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-    m_fTime = (BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0) : 0.0f) * 0.04f * WaterShaderHeightMap::fFrequency;
+    m_fTime = (float)((BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0) : 0.0) * 0.04 * (double)WaterShaderHeightMap::fFrequency);
 #else
-    float fTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 1) : 0.0f;
-    m_fTime = fTime / 25.0 * WaterShaderHeightMap::fFrequency;
+    double dTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 1) : 0.0;
+    m_fTime = (float)(dTime / 25.0 * (double)WaterShaderHeightMap::fFrequency);
 #endif
     spPassD4->m_kStages.GetAt(0)->m_pkTexture = 0;
     spPassD4->m_kStages.GetAt(1)->m_pkTexture = 0;

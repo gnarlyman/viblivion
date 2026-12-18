@@ -57,7 +57,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00753890 XB1.2.1 0x8264EEE8 PC1.2 0x00918E00 PC1.1 0x007A7400 PC1.0 0x007A7520 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // FUNCTION PC1.2.1 F0x00752C20 XB1.2.1 ? PC1.2 F0x00918240 PC1.1 F0x007A6AF0 PC1.0 F0x007A6C40 XB1.0 ?.
     virtual ~NiPSysVortexFieldModifier();
     // Name & args src: Gamebryo 1.2.2.6. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 1.2.2.6 (restructured).
@@ -74,10 +74,10 @@ protected:
         NiPoint3& kDirection, NiPoint3& kParticle);
     // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00753400 XB1.2.1 ? PC1.2 0x00918A00 PC1.1 0x007A6FD0 PC1.0 0x007A7120 XB1.0 ?.
-    void UpdateNoAttenuation(float fTime, NiPSysData* pkData);
+    void UpdateNoAttenuation(NiTime fTime, NiPSysData* pkData);
     // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00753610 XB1.2.1 ? PC1.2 0x00918C10 PC1.1 0x007A71B0 PC1.0 0x007A7300 XB1.0 ?.
-    void UpdateNoAttenuationNoDist(float fTime, NiPSysData* pkData);
+    void UpdateNoAttenuationNoDist(NiTime fTime, NiPSysData* pkData);
 
     NiPoint3 m_kDirection;              // 30. Name src: Gamebryo 1.2.2.6
 

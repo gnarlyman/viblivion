@@ -766,7 +766,7 @@ void MagicBallProjectile::Init3D()
     pseq->Activate(0, 0, 1.0f, 0.0f, 0, 0);
     pmanager->SetActive(true);
     pseq->SetOffset(-NI_INFINITY);
-    pn->Update((float)(fCellAppTime - 0.1f), true);
+    pn->Update(fCellAppTime - 0.1f, true);
 }
 
 // GLOBAL PC1.2.1 0x00B37EE8 XB1.2.1 ? PC1.2 0x00B37EE8 PC1.1 0x00AF75E4 PC1.0 0x00ADE6C0 XB1.0 ?. Name src: OR PDB

@@ -34,7 +34,7 @@ public:
     void GenerateFromRay(UInt32 aiIndex);
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x007E51F0 XB1.2.1 0x82700978 PC1.2 0x007F4220 PC1.1 0x00889460 PC1.0 0x0088AFA0 XB1.0 ?.
-    void UpdateParticles(float afTime, bool abNeedsOffset, bool abGenerateNew);
+    void UpdateParticles(NiTime afTime, bool abNeedsOffset, bool abGenerateNew);
     // Sets the node the shader follows.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x007E5C30 XB1.2.1 0x82701320 PC1.2 0x007F4C50 PC1.1 0x00889EB0 PC1.0 0x0088B9F0 XB1.0 ?.
@@ -42,11 +42,11 @@ public:
     // Resets the shader particles.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x007E4800 XB1.2.1 0x826FFD00 PC1.2 0x007F3830 PC1.1 0x00888AB0 PC1.0 0x0088A5F0 XB1.0 ?.
-    void InitParticleData(float afTime);
+    void InitParticleData(NiTime afTime);
     // Sets the shader fill alpha.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x007E4700 XB1.2.1 0x826FFBB0 PC1.2 0x007F3730 PC1.1 0x008889B0 PC1.0 0x0088A4F0 XB1.0 ?.
-    void RewindTimer(float afNewTime);
+    void RewindTimer(NiTime afNewTime);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x007E56D0 XB1.2.1 0x82700EA0 PC1.2 0x007F4700 PC1.1 0x00889990 PC1.0 0x0088B4D0 XB1.0 ?.
     NiDeclareRTTI;
@@ -91,6 +91,7 @@ public:
     float ScaleTime1;               // F0. Name src: FNV PDB
     float ScaleTime2;               // F4. Name src: FNV PDB
     float fTimer;                     // F8. Name src: FNV PDB
+    NiTime kPreciseTimer;
     UInt32 eSrcBlendMode;           // FC. Name src: FNV PDB
     UInt32 eDestBlendMode;          // 100. Name src: FNV PDB
     UInt32 eBlendOperation;         // 104. Name src: FNV PDB

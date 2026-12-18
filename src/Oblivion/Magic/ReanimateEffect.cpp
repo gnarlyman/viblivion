@@ -30,6 +30,9 @@ ActiveEffect* ReanimateEffect::Copy()
     presult->pBody = pBody;
     presult->iState = iState;
     presult->fSaveTime = fSaveTime;
+#ifdef VIBLIVION
+    presult->kSaveTime = kSaveTime;
+#endif
     presult->StartPos = StartPos;
     presult->StartRot = StartRot;
     return presult;
@@ -168,6 +171,9 @@ void ReanimateEffect::LoadGame(Actor* apActor)
     ActiveEffect::LoadGame(apActor);
     pSaveLoadGame->LoadGameData(&iState, 4);
     pSaveLoadGame->LoadGameData(&fSaveTime, 4);
+#ifdef VIBLIVION
+    kSaveTime = (double)fSaveTime;
+#endif
     pSaveLoadGame->LoadGameData(&StartPos, 0xC);
     pSaveLoadGame->LoadGameData(&StartRot, 0x10);
 }
@@ -219,6 +225,9 @@ ReanimateEffect::ReanimateEffect(MagicCaster* apCaster, MagicItem* apSpell, Effe
 {
     pBody = 0;
     fSaveTime = 0.0f;
+#ifdef VIBLIVION
+    kSaveTime = 0.0;
+#endif
     iState = 0;
     NiPoint3 zero;
     zero.x = 0.0f;
@@ -254,6 +263,9 @@ void ReanimateEffect::Update(float afSecondsElapsed)
     if (!iState)
     {
         fSaveTime = 0.0f;
+#ifdef VIBLIVION
+        kSaveTime = 0.0;
+#endif
         iState = 0xA;
     }
     if (iState == 0xA)
@@ -267,6 +279,11 @@ void ReanimateEffect::Update(float afSecondsElapsed)
         if (dElapsed > 5.0f)
             iState = 0x14;
         float fT = NiMin(1.0f, dElapsed * 0.25f);
+#elif defined(VIBLIVION)
+        double dElapsed = NiTimeDiff(GetElapsedTimePrecise(), kSaveTime);
+        if (dElapsed > 5.0)
+            iState = 0x14;
+        float fT = NiMin(1.0f, (float)(dElapsed * 0.25));
 #else
         double dElapsed = fElapsedSeconds - fSaveTime;
         if (dElapsed > 5.0)
@@ -310,13 +327,24 @@ void ReanimateEffect::Update(float afSecondsElapsed)
             static_cast<HighProcess*>(pprocess)->SetCurrentlyReanimating(false);
         ptarget->GetExtra()->SetRagDollData(0);
         fSaveTime = this->fElapsedSeconds;
+#ifdef VIBLIVION
+        kSaveTime = GetElapsedTimePrecise();
+#endif
     }
     else if (iState == 0x1E)
     {
+#ifdef VIBLIVION
+        if (!(NiTimeDiff(GetElapsedTimePrecise(), kSaveTime) > 2.0))
+            return;
+        iState = 0x28;
+        kSaveTime = GetElapsedTimePrecise();
+        fSaveTime = NiTimeToFloat(kSaveTime);
+#else
         if (!(fElapsedSeconds - fSaveTime > 2.0f))
             return;
         iState = 0x28;
         fSaveTime = fElapsedSeconds;
+#endif
         NiNode* p3D = (NiNode*)ptarget->Get3D();
         if (p3D)
             bhkWorld::SetMotion(p3D, hkMotion::MOTION_KEYFRAMED, true, false);
@@ -329,8 +357,13 @@ void ReanimateEffect::Update(float afSecondsElapsed)
     }
     else if (iState == 0x28)
     {
+#ifdef VIBLIVION
+        if (!(NiTimeDiff(GetElapsedTimePrecise(), kSaveTime) > 1.0))
+            return;
+#else
         if (!(fElapsedSeconds - fSaveTime > 1.0f))
             return;
+#endif
         iState = 0x32;
         ptarget->SetLifeState(ACTOR_LIFE_STATE_REANIMATE);
         ptarget->SetGhost(false);

@@ -207,6 +207,7 @@ ParticleShaderProperty::ParticleShaderProperty() : spBaseTexture(0), TargetArray
     iParticleCount = 0;
     fMaxParticleRatio = 1.0f;
     fTimer = 0.0f;
+    kPreciseTimer = 0.0f;
     fLifetime = 0.0f;
     fLifeVar = 0.0f;
     fNormalSpeed = 0.0f;
@@ -242,26 +243,20 @@ SInt32 MenuBGShader::GetShaderType()
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x007E4700 XB1.2.1 0x826FFBB0 PC1.2 0x007F3730 PC1.1 0x008889B0 PC1.0 0x0088A4F0 XB1.0 ?.
-void ParticleShaderProperty::RewindTimer(float afNewTime)
+void ParticleShaderProperty::RewindTimer(NiTime afNewTime)
 {
-    float fDelta = afNewTime - fTimer;
-    SInt32 iCount = ParticleShader::GetNumParticles();
-    for (SInt32 i = 0; i < iCount; i++)
-    {
-        if (pInstanceData[i].fXPos != 3.402823466e+38F)
-            pInstanceData[i].fBirthTime += fDelta;
-    }
-    fTimer = afNewTime;
+    kPreciseTimer = afNewTime;
 }
 
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x007E4800 XB1.2.1 0x826FFD00 PC1.2 0x007F3830 PC1.1 0x00888AB0 PC1.0 0x0088A5F0 XB1.0 ?.
-void ParticleShaderProperty::InitParticleData(float afTime)
+void ParticleShaderProperty::InitParticleData(NiTime afTime)
 {
     UInt32 uiCount = ParticleShader::GetNumParticles();
     float fRange = (fLifeVar + fLifeVar) / fLifetime;
     float fBase = (fLifetime - fLifeVar) / fLifetime;
-    fTimer = afTime;
+    fTimer = 0.0f;
+    kPreciseTimer = afTime;
     for (UInt32 i = 0; i < uiCount; i++)
     {
         pInstanceData[i].fXPos = 3.402823466e+38f;
@@ -566,15 +561,54 @@ void ParticleShaderProperty::GenerateFromCollisionBones(UInt32 aiIndex)
 // Ages the shader particles and spawns new ones.
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x007E51F0 XB1.2.1 0x82700978 PC1.2 0x007F4220 PC1.1 0x00889460 PC1.0 0x0088AFA0 XB1.0 ?.
-void ParticleShaderProperty::UpdateParticles(float afTime, bool abNeedsOffset, bool abGenerateNew)
+void ParticleShaderProperty::UpdateParticles(NiTime afTime, bool abNeedsOffset, bool abGenerateNew)
 {
-    float fDelta = fabs(afTime - fTimer);
+    double dSignedDelta = NiTimeDiff(afTime, kPreciseTimer);
+    double dAbsDelta = fabs(dSignedDelta);
     SInt32 iCount = ParticleShader::GetNumParticles();
+    float fNewGpuTimer;
+    if (fabs((double)fTimer + dSignedDelta) >= 64.0)
+    {
+        if (fabs(dSignedDelta) >= 64.0)
+        {
+            double dShift = (double)fTimer + dSignedDelta;
+            if (dShift > 10000.0)
+                dShift = 10000.0;
+            else if (dShift < -10000.0)
+                dShift = -10000.0;
+            float fShift = (float)dShift;
+            for (SInt32 i = 0; i < iCount; i++)
+            {
+                if (pInstanceData[i].fXPos != FLT_MAX)
+                    pInstanceData[i].fBirthTime -= fShift;
+            }
+            fTimer = 0.0f;
+            fNewGpuTimer = 0.0f;
+        }
+        else
+        {
+            float fOldTimer = fTimer;
+            for (SInt32 i = 0; i < iCount; i++)
+            {
+                if (pInstanceData[i].fXPos != FLT_MAX)
+                    pInstanceData[i].fBirthTime -= fOldTimer;
+            }
+            fTimer = 0.0f;
+            fNewGpuTimer = (float)dSignedDelta;
+        }
+    }
+    else
+    {
+        fNewGpuTimer = (float)((double)fTimer + dSignedDelta);
+    }
+    fTimer = fNewGpuTimer;
+    kPreciseTimer = afTime;
     SInt32 iMax = (SInt32)(fMaxParticleRatio * iCount);
     SInt32 iLimit = iCount;
     if (iCount >= iMax)
         iLimit = iMax;
-    SInt32 iSpawn = (SInt32)(iLimit * (fDelta / fLifetime));
+    double dSpawn = fLifetime > 0.0f ? (double)iLimit * (dAbsDelta / (double)fLifetime) : (double)iLimit;
+    SInt32 iSpawn = dSpawn >= (double)iLimit ? iLimit : (SInt32)dSpawn;
     NiPoint3 offset = *(const NiPoint3*)((float*)&NiPoint3::ZERO.x);
     if ((UInt8)abNeedsOffset)
     {
@@ -589,7 +623,7 @@ void ParticleShaderProperty::UpdateParticles(float afTime, bool abNeedsOffset, b
     }
     for (SInt32 i = 0; i < iCount; i++)
     {
-        float fAge = afTime - ((float*)pInstanceData)[i * 8 + 3];
+        float fAge = fNewGpuTimer - ((float*)pInstanceData)[i * 8 + 3];
         if (!(fAge < 0.0f || fAge * ((float*)pInstanceData)[i * 8 + 7] > fLifetime))
             continue;
         if (((float*)pInstanceData)[i * 8 + 0] != FLT_MAX)
@@ -621,5 +655,4 @@ void ParticleShaderProperty::UpdateParticles(float afTime, bool abNeedsOffset, b
             }
         }
     }
-    fTimer = afTime;
 }

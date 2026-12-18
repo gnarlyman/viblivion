@@ -27,7 +27,7 @@ public:
     static NiPSysUpdateTask* GetFreeObject();
     // Name & args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x0075DFF0 XB1.2.1 0x8264D100 PC1.2 0x00923620 PC1.1 0x007B43D0 PC1.0 0x007B44F0 XB1.0 ?.
-    void Init(NiParticleSystem* pkSystem, float fTime);
+    void Init(NiParticleSystem* pkSystem, NiTime fTime);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x0075DF70 XB1.2.1 ? PC1.2 0x009235A0 PC1.1 0x007B4350 PC1.0 0x007B4470 XB1.0 ?.
     NiDeclareRTTI;
@@ -46,7 +46,7 @@ protected:
     static NiCriticalSection ms_kPoolCriticalSection;
 
     NiPointer<NiParticleSystem> m_spSystem; // 0C. Name src: Gamebryo 2.3.0.1
-    float m_fTime;                      // 10. Name src: Gamebryo 2.3.0.1
+    NiTime m_fTime;                     // 10. Name src: Gamebryo 2.3.0.1
 };
 
 #endif

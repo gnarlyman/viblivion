@@ -2372,7 +2372,7 @@ void HighProcess::UpdateWadingWater(Actor* apActor)
     else if (this->pWadingWater)
     {
         if (this->pWadingWater->fTimer < 10.0f)
-            this->pWadingWater->fTimer += BSShaderManager::GetTimer(1, 1);
+            this->pWadingWater->fTimer += (float)BSShaderManager::GetTimer(1, 1);
         else
         {
             this->pWadingWater->bRemoveMe = true;

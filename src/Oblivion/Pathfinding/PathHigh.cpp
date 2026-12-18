@@ -467,7 +467,7 @@ struct STRAIGHT_PATH
     Actor* pActor;       // 00. Name src: OR PDB
     NiPoint3 StartCoord; // 04. Name src: OR PDB
     NiPoint3 EndCoord;   // 10. Name src: OR PDB
-    float fTime;         // 1C. Name src: OR PDB
+    NiTime fTime;        // 1C. Name src: OR PDB
     bool bSuccess;       // 20. Name src: OR PDB
     UInt8 pad21[3];      // 21. Name src: inferred
 };
@@ -632,7 +632,7 @@ bool PathHigh::FindCachedStraightPath(Actor* apActor, const NiPoint3& aStart, co
         return false;
     bool bfound = false;
     abOutSuccess = 0;
-    float ftime = (float)appTimer.GetTime();
+    NiTime ftime = appTimer.GetPreciseTimeMs();
     BSSimpleList<STRAIGHT_PATH*>* plist = &PathHigh::CachedStraightPaths;
     BSSimpleList<STRAIGHT_PATH*>* plastlist = 0;
     do
@@ -678,7 +678,7 @@ bool PathHigh::FindCachedStraightPath(Actor* apActor, const NiPoint3& aStart, co
 // FUNCTION PC1.2.1 0x00685BE0 XB1.2.1 0x824403F0 PC1.2 0x006855C0 PC1.1 0x0066EE10 PC1.0 0x0066F0F0 XB1.0 ?.
 void PathHigh::AddCachedStraightPath(Actor* apActor, const NiPoint3& aStart, const NiPoint3& aEnd, bool abSuccess)
 {
-    float fcurrenttime = (float)appTimer.GetTime();
+    NiTime fcurrenttime = appTimer.GetPreciseTimeMs();
     STRAIGHT_PATH* pactorpath = 0;
     BSSimpleList<STRAIGHT_PATH*>* plist = &PathHigh::CachedStraightPaths;
     BSSimpleList<STRAIGHT_PATH*>* plastlist = 0;
@@ -877,7 +877,7 @@ struct STAND_POINT
 {
     Actor* pActor;          // 00. Name src: OR PDB
     WaypointNode StandNode; // 04. Name src: OR PDB
-    float fTime;            // 18. Name src: OR PDB
+    NiTime fTime;           // 18. Name src: OR PDB
     bool bSuccess;          // 1C. Name src: OR PDB
 };
 
@@ -1145,7 +1145,7 @@ bool PathHigh::FindCachedStandPoint(Actor* apActor, const NiPoint3& aPoint, Wayp
         return false;
     bool bfound = false;
     abOutSuccess = false;
-    float ftime = (float)appTimer.GetTime();
+    NiTime ftime = appTimer.GetPreciseTimeMs();
     BSSimpleList<STAND_POINT*>* plist = &PathHigh::CachedStandPoints;
     BSSimpleList<STAND_POINT*>* plastlist = 0;
     while (plist)
@@ -1190,7 +1190,7 @@ bool PathHigh::FindCachedStandPoint(Actor* apActor, const NiPoint3& aPoint, Wayp
 // FUNCTION PC1.2.1 0x00684530 XB1.2.1 0x82440878 PC1.2 0x00683F10 PC1.1 0x0066EFE0 PC1.0 0x0066F2C0 XB1.0 ?.
 void PathHigh::AddCachedStandPoint(Actor* apActor, WaypointNode* apStandNode, bool abSuccess)
 {
-    float fcurrenttime = (float)appTimer.GetTime();
+    NiTime fcurrenttime = appTimer.GetPreciseTimeMs();
     STAND_POINT* pactorpoint = 0;
     BSSimpleList<STAND_POINT*>* plist = &PathHigh::CachedStandPoints;
     BSSimpleList<STAND_POINT*>* plastlist = 0;

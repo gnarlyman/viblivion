@@ -170,7 +170,7 @@ UInt32 PrecipitationShader::SetupTransformations(NiGeometry* geometry, const NiS
 
 // Precipitation fall parameter.
 // GLOBAL PC1.2.1 0x00B2DAEC XB1.2.1 ? PC1.2 0x00B2899C PC1.1 0x00AE7BB4 PC1.0 0x00AD25A4 XB1.0 ?. Name src: inferred
-float g_fPrecipitationTimer = 10.0f;
+NiTime g_fPrecipitationTimer = 10.0f;
 
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x007EF6B0 XB1.2.1 0x82709AC8 PC1.2 0x007FE910 PC1.1 0x00893950 PC1.0 0x008936C0 XB1.0 ?.
@@ -210,8 +210,27 @@ UInt32 PrecipitationShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinI
                     spPass->SetVertexShader(PrecipitationShader::spVertexShader[0]);
                 spPass->SetPixelShader(PrecipitationShader::spPixelShader[0]);
             }
-            fParams.x = g_fPrecipitationTimer;
             pProperty->GetParameters(kVelocity, kMin, kMax, fParams.z);
+            int iNonZeroAxes = (kVelocity.x != 0.0f) + (kVelocity.y != 0.0f) + (kVelocity.z != 0.0f);
+            double dBoxPeriod = 0.0;
+            if (iNonZeroAxes == 1)
+            {
+                int iAxis = (kVelocity.x != 0.0f) ? 0 : ((kVelocity.y != 0.0f) ? 1 : 2);
+                double dSpan = (double)(&kMax.x)[iAxis] - (double)(&kMin.x)[iAxis];
+                double dSpeed = fabs((double)(&kVelocity.x)[iAxis]);
+                if (dSpan > 0.0 && dSpeed > 0.0)
+                    dBoxPeriod = dSpan / dSpeed;
+            }
+            if (dBoxPeriod > 0.0)
+            {
+                fParams.x = (float)(NiTimeWrapPos(g_fPrecipitationTimer, dBoxPeriod) + dBoxPeriod);
+                if (fParams.z != 0.0f && fParams.x != 0.0f)
+                    fParams.z = (float)(NiTimeScaledWrapPos(g_fPrecipitationTimer, (double)fParams.z, 6.2831853071795865) / (double)fParams.x);
+            }
+            else
+            {
+                fParams.x = NiTimeToFloat(g_fPrecipitationTimer);
+            }
             m_kPasses.SetAt(m_uiPassCount, spPass);
             ++m_uiPassCount;
         }
@@ -293,9 +312,9 @@ bool PrecipitationShader::SetupGeometry(NiGeometry* apGeometry)
 
 // Precipitation tuning values.
 // GLOBAL PC1.2.1 0x00B4672C XB1.2.1 ? PC1.2 0x00BA22AC PC1.1 0x00B6C700 PC1.0 0x00B52A78 XB1.0 ?. Name src: FNV PDB
-float SpeedTreeLeafShader::fRockTime;
+NiTime SpeedTreeLeafShader::fRockTime;
 // GLOBAL PC1.2.1 0x00B46730 XB1.2.1 ? PC1.2 0x00BA22B0 PC1.1 0x00B6C704 PC1.0 0x00B52A7C XB1.0 ?. Name src: FNV PDB
-float SpeedTreeLeafShader::fRustleTime;
+NiTime SpeedTreeLeafShader::fRustleTime;
 
 // Name src: inferred.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.

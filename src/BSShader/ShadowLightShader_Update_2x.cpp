@@ -2569,8 +2569,8 @@ void ShadowLightShader::UpdatePipeline2x_LANDLO_A(NiGeometry* apGeometry, const 
     pstage = ppass->m_kStages.GetAt(2);
     pstage->m_pkTexture = (NiTexture*)g_spShaderTerrainNoiseTexture;
     NiPoint3 translate = apGeometry->m_kWorld.m_Translate;
-    float fTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 0) : 0.0f;
-    float t = (float)min(1.0, max(0.0, (fTime - BSShaderManager::kfGriddArrayLerpStart) / 5000.0));
+    double dTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 0) : 0.0;
+    float t = (float)min(1.0, max(0.0, (dTime - BSShaderManager::kfGriddArrayLerpStart) / 5000.0));
     NiPoint2 lerpedcenter = BSShaderManager::kGridArrayCenter + t * (BSShaderManager::kOldGridArrayCenter - BSShaderManager::kGridArrayCenter);
     BSShaderPPLightingProperty* pProp = (BSShaderPPLightingProperty*)apBSSProp;
     float fR = pProp->pHairTintColor.r;

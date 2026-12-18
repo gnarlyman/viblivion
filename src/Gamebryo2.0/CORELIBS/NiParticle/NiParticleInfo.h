@@ -3,6 +3,7 @@
 #define GAMEBRYO_NIPARTICLEINFO_H
 
 #include "Gamebryo2.0/CORELIBS/NiMain/NiPoint3.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "Types.h"
 
 class NiStream;
@@ -28,7 +29,7 @@ public:
     NiPoint3 m_kVelocity;       // 00. Name src: Gamebryo 1.2.2.6
     float m_fAge;               // 0C. Name src: Gamebryo 1.2.2.6
     float m_fLifeSpan;          // 10. Name src: Gamebryo 1.2.2.6
-    float m_fLastUpdate;        // 14. Name src: Gamebryo 1.2.2.6
+    NiTime m_fLastUpdate;       // 14. Name src: Gamebryo 1.2.2.6
     UInt16 m_usGeneration;      // 18. Name src: Gamebryo 1.2.2.6
     UInt16 m_usCode;            // 1A. Name src: Gamebryo 1.2.2.6
 };

@@ -50,7 +50,7 @@ inline void NiPSysTurbulenceFieldModifier::CopyMembers(NiPSysTurbulenceFieldModi
 
 // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (+const; +&).
 // FUNCTION PC1.2.1 0x007541D0 XB1.2.1 0x8264FA18 PC1.2 0x009197A0 PC1.1 0x007A7CF0 PC1.0 0x007A7E40 XB1.0 ?.
-void NiPSysTurbulenceFieldModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysTurbulenceFieldModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
 
     // Check for the Next Update Time
@@ -121,7 +121,7 @@ void NiPSysTurbulenceFieldModifier::Update(float fTime, NiPSysData* pkData)
 
 // Name & args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 1.2.2.6 (+const; +&).
 // FUNCTION PC1.2.1 0x00753F80 XB1.2.1 0x8264F788 PC1.2 0x009194F0 PC1.1 0x007A7AD0 PC1.0 0x007A7C20 XB1.0 ?.
-void NiPSysTurbulenceFieldModifier::UpateNoAttenuation(float fTime, NiPSysData* pkData)
+void NiPSysTurbulenceFieldModifier::UpateNoAttenuation(NiTime fTime, NiPSysData* pkData)
 {
     // Find the transform from Turbulence Space to Particle Space
     NiTransform kTurbulence = m_pkFieldObj->GetWorldTransform();
@@ -179,7 +179,7 @@ static inline float InlineSymmetricRandom()
 
 // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00753E20 XB1.2.1 0x8264F6E0 PC1.2 0x00919390 PC1.1 0x007A7990 PC1.0 0x007A7AE0 XB1.0 ?.
-void NiPSysTurbulenceFieldModifier::UpateNoAttenuationNoDistance(float fTime, NiPSysData* pkData)
+void NiPSysTurbulenceFieldModifier::UpateNoAttenuationNoDistance(NiTime fTime, NiPSysData* pkData)
 {
     NiPoint3 kDeltaV;
 

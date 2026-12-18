@@ -75,10 +75,10 @@ public:
     virtual void PostLinkObject(NiStream& kStream);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x006C4200 XB1.2.1 0x8266DA00 PC1.2 0x0095F2C0 PC1.1 0x00702E90 PC1.0 0x007030F0 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    virtual void Start(float fTime);
+    virtual void Start(NiTime fTime);
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     virtual void Start();

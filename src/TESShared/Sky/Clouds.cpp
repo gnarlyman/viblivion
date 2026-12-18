@@ -146,7 +146,7 @@ void Clouds::Update(Sky* apSky, float afSecondsPassed)
 }
 
 // GLOBAL PC1.2.1 0x00B4315C XB1.2.1 ? PC1.2 0x00B9EC9C PC1.1 0x00B690F0 PC1.0 0x00B4F438 XB1.0 ?. Name src: inferred
-float g_afCloudScroll[2];
+NiTime g_afCloudScroll[2];
 
 // FUNCTION PC1.2.1 0x0053C010 XB1.2.1 0x8228FA38 PC1.2 0x0053C080 PC1.1 0x005307E0 PC1.0 0x00530D90 XB1.0 ?.
 

@@ -337,7 +337,7 @@ inline void NiAVObject::SetCollisionObject(NiCollisionObject* pkCollisionObject)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0047C930 XB1.2.1 0x821A8390 PC1.2 0x0047C770 PC1.1 0x004754F0 PC1.0 0x00475580 XB1.0 ?.
-inline void NiAVObject::UpdateObjectControllers(float fTime, bool bProperties)
+inline void NiAVObject::UpdateObjectControllers(NiTime fTime, bool bProperties)
 {
     if (bProperties)
     {

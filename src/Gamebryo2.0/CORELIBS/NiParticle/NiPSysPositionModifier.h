@@ -46,7 +46,7 @@ public:
     virtual bool IsEqual(NiObject* object);
     // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007555F0 XB1.2.1 0x82651068 PC1.2 0x0091ABE0 PC1.1 0x007A9040 PC1.0 0x007A9100 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name src: EXE. Args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x00755740 XB1.2.1 0x826511A0 PC1.2 0x0091AD40 PC1.1 0x007A9170 PC1.0 0x007A9230 XB1.0 ?.
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);

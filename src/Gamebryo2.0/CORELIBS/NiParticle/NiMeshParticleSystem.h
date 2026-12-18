@@ -71,13 +71,13 @@ public:
         bool bSelectiveUpdateTransforms, bool& bRigid);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiPSysUpdateCtlr::IsKindOf; +&; +::ms_RTTI).
     // FUNCTION PC1.2.1 0x0074E8B0 XB1.2.1 0x82648450 PC1.2 0x00913D80 PC1.1 0x00763C10 PC1.0 0x00763D50 XB1.0 ?.
-    virtual void UpdateDownwardPass(float fTime, bool bUpdateControllers);
+    virtual void UpdateDownwardPass(NiTime fTime, bool bUpdateControllers);
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x0074E7A0 XB1.2.1 0x82648320 PC1.2 0x00913C70 PC1.1 0x00763B10 PC1.0 0x00763C50 XB1.0 ?.
-    virtual void UpdateSelectedDownwardPass(float fTime);
+    virtual void UpdateSelectedDownwardPass(NiTime fTime);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    virtual void UpdateRigidDownwardPass(float fTime);
+    virtual void UpdateRigidDownwardPass(NiTime fTime);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (NiIsKindOf -> NiMeshPSysData::IsKindOf; +&; +::ms_RTTI).
     // FUNCTION PC1.2.1 0x0074E980 XB1.2.1 0x826485A0 PC1.2 0x00913E50 PC1.1 0x00763CC0 PC1.0 0x00763E00 XB1.0 ?.
     virtual void UpdatePropertiesDownward(NiPropertyState* pkParentState);
@@ -108,7 +108,7 @@ protected:
     void CopyMembers(NiMeshParticleSystem* destination,
         NiCloningProcess& cloning);
 
-    float m_fTime;                  // F0. Name src: Gamebryo 1.2.2.6
+    NiTime m_fTime;                 // F0. Name src: Gamebryo 1.2.2.6
     bool m_bUpdateControllers;      // F4. Name src: Gamebryo 1.2.2.6
 };
 

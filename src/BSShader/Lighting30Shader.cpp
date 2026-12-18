@@ -1012,8 +1012,8 @@ void Lighting30Shader::UpdateTexEffectConstants(NiGeometry* apGeometry, BSShader
     {
         *(NiColorA*)&g_afL30FillColor[0] = pData->CurrentFillColor;
         *(NiColorA*)&g_afL30RimColor[0] = pData->CurrentRimColor;
-        g_fL30UOffset = pData->fTextureUOffset;
-        g_fL30VOffset = pData->fTextureVOffset;
+        g_fL30UOffset = (float)NiTimeWrapPos(pData->fTextureUOffset, 1.0);
+        g_fL30VOffset = (float)NiTimeWrapPos(pData->fTextureVOffset, 1.0);
         g_afL30Vars[0] = pData->fEdgeExponent;
         g_afL30Vars[1] = 1.0f;
     }
@@ -2012,7 +2012,7 @@ void Lighting30Shader::UpdateSkyConstants(BSShaderPPLightingProperty* apLight, c
         NiColor kEmit = apMaterial->GetEmittance();
         Lighting30Shader::pPSConstant[8].r = kEmit.r * 0.255f;
         if (auiId == 0x158)
-            Lighting30Shader::pVSConstant[19].r = BSShaderManager::GetTimer(0, 1) / 3600.0f * 6.28318023681640625f * kEmit.g * 255.0f;
+            Lighting30Shader::pVSConstant[19].r = (float)(BSShaderManager::GetTimer(0, 1) / 3600.0 * 6.28318023681640625 * (double)kEmit.g * 255.0);
     }
     else
     {
@@ -2020,7 +2020,7 @@ void Lighting30Shader::UpdateSkyConstants(BSShaderPPLightingProperty* apLight, c
         if (auiId == 0x158)
         {
             SInt32 iPeriod = apLight->iRefractionFirePeriod;
-            Lighting30Shader::pVSConstant[19].r = BSShaderManager::GetTimer(0, 1) / 3600.0f * 6.28318023681640625f * iPeriod;
+            Lighting30Shader::pVSConstant[19].r = (float)(BSShaderManager::GetTimer(0, 1) / 3600.0 * 6.28318023681640625 * (double)iPeriod);
         }
     }
 }

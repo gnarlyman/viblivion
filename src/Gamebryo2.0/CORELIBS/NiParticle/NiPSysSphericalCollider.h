@@ -56,11 +56,11 @@ public:
     virtual void ProcessClone(NiCloningProcess& kCloning);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x007562D0 XB1.2.1 ? PC1.2 F0x0091B8E0 PC1.1 F0x00811C70 PC1.0 F0x00811BC0 XB1.0 ?.
-    virtual NiPSysCollider* Resolve(float fInitialTime, float& fCollisionTime,
+    virtual NiPSysCollider* Resolve(NiTime fInitialTime, NiTime& fCollisionTime,
         NiPSysData* pkData, UInt16 usCurParticle);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00754810 XB1.2.1 ? PC1.2 0x00919DE0 PC1.1 0x007A8290 PC1.0 0x007A83E0 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData, UInt16 usCurParticle);
+    virtual void Update(NiTime fTime, NiPSysData* pkData, UInt16 usCurParticle);
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007549C0 XB1.2.1 0x826501B8 PC1.2 0x00919F80 PC1.1 0x007A8440 PC1.0 0x007A8560 XB1.0 ?.
     virtual void SetResolveConstants();

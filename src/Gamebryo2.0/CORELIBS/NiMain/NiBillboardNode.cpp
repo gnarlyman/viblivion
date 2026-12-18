@@ -218,7 +218,7 @@ void NiBillboardNode::OnVisible(NiCullingProcess& kCuller)
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x007219C0 XB1.2.1 0x826164B8 PC1.2 0x008ED2F0 PC1.1 0x00740790 PC1.0 0x00740920 XB1.0 ?.
-void NiBillboardNode::UpdateDownwardPass(float fTime, bool bUpdateControllers)
+void NiBillboardNode::UpdateDownwardPass(NiTime fTime, bool bUpdateControllers)
 {
     m_uFlags |= 8;
     m_fSavedTime = fTime;
@@ -228,7 +228,7 @@ void NiBillboardNode::UpdateDownwardPass(float fTime, bool bUpdateControllers)
 
 // Name src: Gamebryo 1.2.2.6. Args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
 // FUNCTION PC1.2.1 0x007219F0 XB1.2.1 0x82616420 PC1.2 0x008ED320 PC1.1 0x007407C0 PC1.0 0x00740950 XB1.0 ?.
-void NiBillboardNode::UpdateSelectedDownwardPass(float fTime)
+void NiBillboardNode::UpdateSelectedDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -242,7 +242,7 @@ void NiBillboardNode::UpdateSelectedDownwardPass(float fTime)
 
 // Name src: Gamebryo 1.2.2.6. Args src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
 // FUNCTION PC1.2.1 0x00721A20 XB1.2.1 0x82616468 PC1.2 0x008ED350 PC1.1 0x007407F0 PC1.0 0x00740980 XB1.0 ?.
-void NiBillboardNode::UpdateRigidDownwardPass(float fTime)
+void NiBillboardNode::UpdateRigidDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes

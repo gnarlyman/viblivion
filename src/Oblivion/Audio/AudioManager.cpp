@@ -3608,11 +3608,11 @@ HRESULT AudioManager::UpdateAudio(bool abIsInMenuMode, bool abDialogMenu)
     }
     if (!abDialogMenu)
     {
-        float fNow = (float)appTimer.GetTime();
-        SInt32 itimeDelta = (SInt32)(fNow - (float)uiLastUpdateTime);
+        UInt32 uiNow = appTimer.GetTime();
+        SInt32 itimeDelta = (SInt32)(uiNow - uiLastUpdateTime);
         if (itimeDelta >= 1 && itimeDelta <= 0x1D)
             return 0;
-        uiLastUpdateTime = (UInt32)fNow;
+        uiLastUpdateTime = uiNow;
     }
     float fZ = vListenerPosition.y / 69.98999786376953;
     float fY = vListenerPosition.z / 69.98999786376953;

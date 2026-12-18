@@ -49,7 +49,7 @@ NiImplementRTTI(BSPlayerDistanceCheckController, NiTimeController);
 
 // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x0060E1C0 XB1.2.1 0x8239F070 PC1.2 0x0060DE60 PC1.1 0x005FDAF0 PC1.0 0x005FDBF0 XB1.0 ?.
-void BSPlayerDistanceCheckController::Update(float afTime)
+void BSPlayerDistanceCheckController::Update(NiTime afTime)
 {
     if (!(fCheckDistance < 0.0f) && pfnCallback && pPlayer)
     {

@@ -107,7 +107,7 @@ NiPointer<NiAVObject> NiSwitchNode::SetAt(UInt32 i, NiAVObject* pkChild)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
 // FUNCTION PC1.2.1 0x00724190 XB1.2.1 0x8261A888 PC1.2 0x008EFAE0 PC1.1 0x00742EA0 PC1.0 0x00743030 XB1.0 ?.
-void NiSwitchNode::UpdateDownwardPass(float fTime, bool bUpdateControllers)
+void NiSwitchNode::UpdateDownwardPass(NiTime fTime, bool bUpdateControllers)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -151,7 +151,7 @@ void NiSwitchNode::UpdateDownwardPass(float fTime, bool bUpdateControllers)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
 // FUNCTION PC1.2.1 0x00724260 XB1.2.1 0x8261A9B8 PC1.2 0x008EFBB0 PC1.1 0x00742F70 PC1.0 0x00743100 XB1.0 ?.
-void NiSwitchNode::UpdateSelectedDownwardPass(float fTime)
+void NiSwitchNode::UpdateSelectedDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -193,7 +193,7 @@ void NiSwitchNode::UpdateSelectedDownwardPass(float fTime)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 2.3.0.1 (-NIMETRICS_MAIN_INCREMENTUPDATES; +(void)0).
 // FUNCTION PC1.2.1 0x00724320 XB1.2.1 0x8261AAD0 PC1.2 0x008EFC70 PC1.1 0x00743050 PC1.0 0x007431E0 XB1.0 ?.
-void NiSwitchNode::UpdateRigidDownwardPass(float fTime)
+void NiSwitchNode::UpdateRigidDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -262,7 +262,7 @@ void NiSwitchNode::OnVisible(NiCullingProcess& kCuller)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00724460 XB1.2.1 0x8261ABD0 PC1.2 0x008EFDB0 PC1.1 0x007431A0 PC1.0 0x00743330 XB1.0 ?.
-void NiSwitchNode::UpdateControllers(float fTime)
+void NiSwitchNode::UpdateControllers(NiTime fTime)
 {
     if (GetUpdateOnlyActiveChild())
     {

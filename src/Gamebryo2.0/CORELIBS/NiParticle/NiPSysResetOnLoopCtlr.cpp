@@ -19,7 +19,7 @@ NiPSysResetOnLoopCtlr::NiPSysResetOnLoopCtlr() throw()
 
 // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x00754EC0 XB1.2.1 0x82650870 PC1.2 0x0091A470 PC1.1 0x007A8930 PC1.0 0x007A89D0 XB1.0 ?.
-void NiPSysResetOnLoopCtlr::Update(float fTime)
+void NiPSysResetOnLoopCtlr::Update(NiTime fTime)
 {
     SetCycleType(LOOP);
 

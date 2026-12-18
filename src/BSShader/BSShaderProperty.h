@@ -1291,8 +1291,8 @@ public:
         NiColorA CurrentRimColor;           // 1C. Name src: OR PDB
         NiColorA FillColor;                 // 2C. Name src: OR PDB
         NiColorA RimColor;                  // 3C. Name src: OR PDB
-        float fTextureUOffset;      // 4C. Name src: FNV PDB
-        float fTextureVOffset;      // 50. Name src: FNV PDB
+        NiTime fTextureUOffset;     // 4C. Name src: FNV PDB
+        NiTime fTextureVOffset;     // 50. Name src: FNV PDB
         float fEdgeExponent;        // 54. Name src: FNV PDB
         float fBoundDiameter;       // 58. Name src: FNV PDB
         UInt32 eSrcBlendMode;                  // 5C. Name src: FNV PDB

@@ -44,7 +44,7 @@ public:
         { return m_pkTarget; }
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-    void UpdateModifier(float time, NiPSysData* data)
+    void UpdateModifier(NiTime time, NiPSysData* data)
     {
         if (m_bActive)
             Update(time, data);
@@ -84,7 +84,7 @@ public:
     // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00752D80 XB1.2.1 0x8264C9B0 PC1.2 0x009183A0 PC1.1 0x007A6C20 PC1.0 0x007A6D70 XB1.0 ?.
     virtual void ProcessClone(NiCloningProcess& kCloning);
-    virtual void Update(float fTime, NiPSysData* pkData) = 0;
+    virtual void Update(NiTime fTime, NiPSysData* pkData) = 0;
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x0060CF60 XB1.2.1 ? PC1.2 0x005A4610 PC1.1 0x005A7320 PC1.0 0x00597010 XB1.0 ?.
     virtual void Initialize(NiPSysData* pkData, UInt16 usNewParticle);

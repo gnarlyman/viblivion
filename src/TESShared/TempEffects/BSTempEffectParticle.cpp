@@ -177,7 +177,7 @@ bool BSTempEffectParticle::LoadGame()
                 NiNode* pparentnode = (NiNode*)this->pCell->QuadNodeChild(quad, TESObjectCELL::QNC_ACTIVE);
                 pparentnode->AttachChild(((NiAVObject*)(NiObject*)spParticleObject), true);
                 ((NiAVObject*)(NiObject*)spParticleObject)->UpdateProperties();
-                ((NiAVObject*)(NiObject*)spParticleObject)->Update((float)appTimer.GetTime() / 1000.0f, true);
+                ((NiAVObject*)(NiObject*)spParticleObject)->Update(appTimer.GetPreciseTimeSeconds(), true);
                 NiTimeController::StartAnimations(((NiAVObject*)(NiObject*)spParticleObject));
                 if (icontrollerDataSize)
                 {

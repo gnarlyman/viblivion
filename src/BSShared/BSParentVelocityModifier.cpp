@@ -17,6 +17,7 @@ BSParentVelocityModifier::BSParentVelocityModifier()
     velLast = NiPoint3::ZERO;
     fDamping = 0.0f;
     fLastTimeDelta = 0.0f;
+    fTimeLast = 0.0f;
 }
 
 // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
@@ -32,7 +33,7 @@ void BSParentVelocityModifier::Initialize(NiPSysData* apData, UInt16 aiNewPartic
 
 // Name src: EXE. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x006FF0A0 XB1.2.1 0x825AB7A0 PC1.2 0x007B7E40 PC1.1 0x007A0630 PC1.0 0x007A0820 XB1.0 ?.
-void BSParentVelocityModifier::Update(float afTime, NiPSysData* apData)
+void BSParentVelocityModifier::Update(NiTime afTime, NiPSysData* apData)
 {
     NiPSysData* particleData = apData;
     if (!particleData->m_usActive)
@@ -52,7 +53,7 @@ void BSParentVelocityModifier::Update(float afTime, NiPSysData* apData)
         this->pntLast = pParent->GetWorldTransform().m_Translate;
     }
 
-    float deltaTime = afTime - this->fTimeLast;
+    float deltaTime = (float)(afTime - this->fTimeLast);
     UInt32 I = particleData->m_usActive;
     NiPoint3 pntCurrent = pParent->GetWorldTransform().m_Translate;
     if (deltaTime != 0.0f)

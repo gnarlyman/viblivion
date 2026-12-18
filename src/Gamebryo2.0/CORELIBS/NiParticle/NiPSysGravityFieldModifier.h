@@ -41,7 +41,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00757580 XB1.2.1 0x82653560 PC1.2 0x0091CBA0 PC1.1 0x007AAD50 PC1.0 0x007AAE30 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name & args src: Gamebryo 1.2.2.6. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 1.2.2.6 (restructured).
     // FUNCTION PC1.2.1 F0x00753800 XB1.2.1 ? PC1.2 F0x00919740 PC1.1 F0x007A73A0 PC1.0 F0x007A8D00 XB1.0 ?.
     virtual void ProcessClone(NiCloningProcess& kCloning);
@@ -54,7 +54,7 @@ public:
 protected:
     // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x007573E0 XB1.2.1 0x826532C0 PC1.2 0x0091C9D0 PC1.1 0x007AAB90 PC1.0 0x007AACA0 XB1.0 ?.
-    void UpdateNoAttenuationNoDist(float fTime, NiPSysData* pkData);
+    void UpdateNoAttenuationNoDist(NiTime fTime, NiPSysData* pkData);
 public:
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.

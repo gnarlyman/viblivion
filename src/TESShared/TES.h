@@ -672,7 +672,7 @@ inline bool TES::IsBuffered(TESObjectCELL* apCell)
     return apCell ? (apCell->GetInterior() ? IsInteriorBuffered(apCell) : IsExteriorBuffered(apCell)) : false;
 }
 
-extern float fCellAppTime;
+extern NiTime fCellAppTime;
 
 // Name src: inferred.
 // FUNCTION PC1.2.1 0x00441850 XB1.2.1 ? PC1.2 0x00441AF0 PC1.1 0x0043B920 PC1.0 0x0043B940 XB1.0 ?.

@@ -51,7 +51,7 @@ public:
     virtual bool IsEqual(NiObject* pkObject);
     // Name & args src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x006D1960 XB1.2.1 0x82676938 PC1.2 0x0096C620 PC1.1 0x0073DEE0 PC1.0 0x0073E090 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name src: Gamebryo 1.2.2.6. Args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (verbatim).
     // FUNCTION PC1.2.1 0x006D18C0 XB1.2.1 0x82676820 PC1.2 0x0096C5B0 PC1.1 0x0073DE50 PC1.0 0x0073E000 XB1.0 ?.
     virtual const char* GetCtlrID();

@@ -4,6 +4,7 @@
 
 #include "Gamebryo2.0/CORELIBS/NiMain/NiSmartPointer.h"
 #include "TESShared/Settings/Setting.h"
+#include "Gamebryo2.0/CORELIBS/NiMain/NiTime.h"
 #include "Types.h"
 
 // Enum src: OR PDB
@@ -126,7 +127,7 @@ public:
 protected:
     NiPointer<NiNode> spDrawNode;   // 00. Name src: OR PDB
     TESObjectREFR* pLastDoor;       // 04. Name src: OR PDB
-    float fDoorTime;                // 08. Name src: OR PDB
+    NiTime fDoorTime;               // 08. Name src: OR PDB
     char cState;                   // 0C. Name src: OR PDB
     char cLastState;               // 0D. Name src: OR PDB
 public:

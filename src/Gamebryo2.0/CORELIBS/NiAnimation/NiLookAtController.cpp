@@ -22,7 +22,7 @@ NiLookAtController::NiLookAtController() : m_pkLookAt(0)
 
 // Name & args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x006DFFE0 XB1.2.1 0x82688918 PC1.2 0x0097C4C0 PC1.1 0x0077FC10 PC1.0 0x0077FDD0 XB1.0 ?.
-void NiLookAtController::Update(float fTime)
+void NiLookAtController::Update(NiTime fTime)
 {
     if (!m_pkLookAt || !GetActive())
         return;

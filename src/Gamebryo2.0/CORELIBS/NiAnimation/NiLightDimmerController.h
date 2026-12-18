@@ -40,7 +40,7 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006E07A0 XB1.2.1 0x82688F88 PC1.2 0x0097CCC0 PC1.1 0x007803A0 PC1.0 0x00780590 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
 protected:
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (m_pkTarget -> m_pTarget; m_pkTarget -> m_pTarget).
     // FUNCTION PC1.2.1 0x006E0740 XB1.2.1 0x82688F38 PC1.2 0x0097CC30 PC1.1 0x00780340 PC1.0 0x00780500 XB1.0 ?.

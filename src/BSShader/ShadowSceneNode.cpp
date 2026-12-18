@@ -1079,7 +1079,7 @@ void ShadowLightShader::UpdateSkyConstants(BSShaderPPLightingProperty* apLight, 
         NiColor kEmit = apMaterial->GetEmittance();
         g_fSceneSkySunValue = kEmit.r * 0.255f;
         if (auiId == 0x162)
-            g_fSceneSkyGlowValue = BSShaderManager::GetTimer(0, 1) / 3600.0f * 6.28318023681640625f * kEmit.g * 255.0f;
+            g_fSceneSkyGlowValue = (float)(BSShaderManager::GetTimer(0, 1) / 3600.0 * 6.28318023681640625 * (double)kEmit.g * 255.0);
     }
     else
     {
@@ -1087,7 +1087,7 @@ void ShadowLightShader::UpdateSkyConstants(BSShaderPPLightingProperty* apLight, 
         if (auiId == 0x162)
         {
             SInt32 iPeriod = apLight->iRefractionFirePeriod;
-            g_fSceneSkyGlowValue = BSShaderManager::GetTimer(0, 1) / 3600.0f * 6.28318023681640625f * iPeriod;
+            g_fSceneSkyGlowValue = (float)(BSShaderManager::GetTimer(0, 1) / 3600.0 * 6.28318023681640625 * (double)iPeriod);
         }
     }
 }

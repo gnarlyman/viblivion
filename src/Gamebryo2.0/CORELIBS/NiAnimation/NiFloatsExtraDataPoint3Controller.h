@@ -46,7 +46,7 @@ public:
     virtual void SaveBinary(NiStream& stream);
     // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB. Body src: Gamebryo 2.3.0.1 (restructured).
     // FUNCTION PC1.2.1 0x006E28E0 XB1.2.1 0x8268B778 PC1.2 0x0097EEC0 PC1.1 0x00782770 PC1.0 0x007829E0 XB1.0 ?.
-    virtual void Update(float fTime);
+    virtual void Update(NiTime fTime);
     // Name src: Gamebryo 1.2.2.6. Args src: OR PDB.
     // FUNCTION PC1.2.1 F0x006E2620 XB1.2.1 ? PC1.2 F0x0097EB40 PC1.1 F0x007824D0 PC1.0 F0x007826B0 XB1.0 ?.
     virtual NiBlendInterpolator* CreateBlendInterpolator(UInt16 usIndex = 0,

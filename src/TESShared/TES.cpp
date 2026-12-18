@@ -588,7 +588,10 @@ void TES::SaveGame()
         }
     }
     if (pSaveLoadGame->GetCurrentVersion() >= 0x32)
-        pSaveLoadGame->SaveGameData(&fCellAppTime, 4);
+    {
+        float fCellTimeSave = NiTimeToFloat(fCellAppTime);
+        pSaveLoadGame->SaveGameData(&fCellTimeSave, 4);
+    }
     SAVE_BLOCK_END(OBLIVION_SRC_LINE(0x15F0, 0x15AB, 0x1597), "..\\TES Shared\\TES.cpp");
 }
 
@@ -1379,7 +1382,7 @@ void TES::LeaveInterior(NiPoint3* apPos)
     kCenter.y = (iCurrentGridY + 0.5) * 4096.0;
     BSShaderManager::kOldGridArrayCenter = kCenter;
     BSShaderManager::kGridArrayCenter = kCenter;
-    BSShaderManager::kfGriddArrayLerpStart = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 0) : 0.0f;
+    BSShaderManager::kfGriddArrayLerpStart = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 0) : 0.0;
 #endif
     CheckForExteriorWater();
     if (pModelLoader->IsFileQueuedForCell(GetGridCellCell(iCurrentGridX, iCurrentGridY)))
@@ -1881,7 +1884,7 @@ TESLandTexture* TES::GetLandTexture(const NiPoint3& aCoord)
 }
 
 // GLOBAL PC1.2.1 0x00B33A30 XB1.2.1 0x82AF1240 PC1.2 0x00B33A30 PC1.1 0x00AED360 PC1.0 0x00AD7308 XB1.0 ?. Name src: OR PDB
-float fCellAppTime;
+NiTime fCellAppTime;
 
 // Detaches the grids and frees the canopy shadow.
 // Name src: OR PDB.
@@ -2384,7 +2387,11 @@ void TES::LoadGame()
         }
     }
     if (pSaveLoadGame->GetCurrentVersion() >= 0x32)
-        pSaveLoadGame->LoadGameData(&fCellAppTime, 4);
+    {
+        float fCellTimeLoad = 0.0f;
+        pSaveLoadGame->LoadGameData(&fCellTimeLoad, 4);
+        fCellAppTime = (_finite(fCellTimeLoad) && fCellTimeLoad >= 0.0f) ? NiTime(fCellTimeLoad) : NiTime(0.0);
+    }
     LOAD_BLOCK_END(OBLIVION_SRC_LINE(0x16E4, 0x169F, 0x168B), "..\\TES Shared\\TES.cpp");
 }
 
@@ -4526,13 +4533,13 @@ void SetGlobalCanopyShadowMaskTexture(NiTexture* apTexture)
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x0043F490 XB1.2.1 ? PC1.2 0x0043F730 PC1.1 - PC1.0 - XB1.0 -.
-float BSShaderManager::GetTimer(bool abFrame, bool abGameTime)
+double BSShaderManager::GetTimer(bool abFrame, bool abGameTime)
 {
-    float result;
+    double result;
     if (BSShaderManager::pTimerFunction)
         result = BSShaderManager::pTimerFunction(abFrame, abGameTime);
     else
-        result = 0.0f;
+        result = 0.0;
     return result;
 }
 #endif

@@ -866,30 +866,30 @@ static void ShaderLogVarArgs(const char* apMessage, ...)
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 - XB1.2.1 ? PC1.2 - PC1.1 0x00404AB0 PC1.0 0x00404A90 XB1.0 ?.
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-float ShaderTimer(bool abFrame)
+double ShaderTimer(bool abFrame)
 {
     if (abFrame)
     {
         if (!Interface::GetMenuMode())
-            return appTimer.GetSeconds();
-        return 0.0f;
+            return (double)appTimer.GetSeconds();
+        return 0.0;
     }
-    return appCalendar.GetHour() * 3600.0f;
+    return (double)appCalendar.GetHour() * 3600.0;
 }
 #else
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 0x00405290 XB1.2.1 0x821138B8 PC1.2 0x00405250 PC1.1 - PC1.0 - XB1.0 -.
-float ShaderTimer(bool abFrame, bool abGameTime)
+double ShaderTimer(bool abFrame, bool abGameTime)
 {
     if (abFrame)
     {
         if (!Interface::GetMenuMode())
-            return appTimer.GetSeconds();
-        return 0.0f;
+            return (double)appTimer.GetSeconds();
+        return 0.0;
     }
     if (abGameTime)
-        return appCalendar.GetHour() * 60.0 * 60.0;
-    return (float)appTimer.GetTime();
+        return (double)appCalendar.GetHour() * 60.0 * 60.0;
+    return NiTimeToDouble(appTimer.GetPreciseTimeMs());
 }
 #endif
 
@@ -1621,14 +1621,14 @@ void Main::DisplayDebugText()
         SInt8 cMinute = (SInt8)(SInt32)dMinutes;
         sprintf(acText, "Time %d:%02d:%02d", (SInt32)cHour, (SInt32)cMinute, (SInt32)(SInt8)(SInt32)((dMinutes - cMinute) * 60.0));
         DEBUGTEXT_LEFT(acText);
-        float fSeconds = (float)(appTimer.GetTime() / 1000.0);
-        SInt8 cHours = (SInt8)(SInt32)(fSeconds / 3600.0);
-        float fMinutes = fmod((double)(float)(fSeconds / 60.0), 60.0);
-        SInt8 cMinutes = (SInt8)(SInt32)fMinutes;
-        float fSecs = fmod((double)fSeconds, 60.0);
-        SInt8 cSecs = (SInt8)(SInt32)fSecs;
-        sprintf(acText, "GamePlay %d:%02d:%02d.%02d (%0.2f)", (SInt32)cHours, (SInt32)cMinutes, (SInt32)cSecs,
-            (SInt32)((fSeconds - (SInt32)fSeconds) * 100.0), appTimer.GetSeconds());
+        double dSeconds = NiTimeToDouble(appTimer.GetPreciseTimeSeconds());
+        SInt32 iHours = (SInt32)(dSeconds / 3600.0);
+        double dPlayMinutes = fmod(dSeconds / 60.0, 60.0);
+        SInt32 iMinutes = (SInt32)dPlayMinutes;
+        double dSecs = fmod(dSeconds, 60.0);
+        SInt32 iSecs = (SInt32)dSecs;
+        sprintf(acText, "GamePlay %d:%02d:%02d.%02d (%0.2f)", iHours, iMinutes, iSecs,
+            (SInt32)((dSeconds - floor(dSeconds)) * 100.0), appTimer.GetSeconds());
         DEBUGTEXT_LEFT(acText);
         if (pPlayer)
         {
@@ -1857,8 +1857,8 @@ void Main::DisplayDebugText()
                 pAnim->GetDelta(&kDelta, (Actor*)Main::pDebugTextReference, false, false);
                 float fMove = pAnim->GetMoveSpeed();
                 float fAttack = pAnim->GetAttackSpeed();
-                float fTime = pAnim->GetTime();
-                sprintf(acText, "time %.2f move %.1f attack %.1f speed %d/%d delta %.1f", fTime, fMove, fAttack,
+                double dTime = NiTimeToDouble(pAnim->GetTime());
+                sprintf(acText, "time %.2f move %.1f attack %.1f speed %d/%d delta %.1f", dTime, fMove, fAttack,
                     (SInt32)pAnim->GetGroupSpeed(usGroup), iSpeed, kDelta.Length());
                 DEBUGTEXT_LEFT(acText);
                 for (BSAnimGroupSequence* pSequence = pAnim->GetFirstActiveSequence(); pSequence;
@@ -1870,7 +1870,7 @@ void Main::DisplayDebugText()
                     float fEase = -1.0f;
                     if (pBlend && pItem->m_ucBlendIdx < pBlend->GetArraySize())
                         fEase = pBlend->GetEaseSpinner(pItem->m_ucBlendIdx);
-                    float fAnimTime = pAnim->GetTime();
+                    NiTime fAnimTime = pAnim->GetTime();
                     const char* pcState = g_apszSequenceStateNames[pSequence->GetState()];
                     const char* pcName = pSequence->GetName();
                     const char* pcCycle = g_apszCycleTypeNames[pSequence->GetCycleType()];
@@ -4078,9 +4078,9 @@ const char* GetWarningFileName();
 void FormHeap_Free(void* apMemory);
 void (SendInitFlowMessage)(const char* format, ...);
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-float ShaderTimer(bool abFrame);
+double ShaderTimer(bool abFrame);
 #else
-float ShaderTimer(bool abFrame, bool abGameTime);
+double ShaderTimer(bool abFrame, bool abGameTime);
 #endif
 void DestroyTreeManager();
 // Lost-device notification of the renderer and frame hook; nothing to do. Folded with every return-true

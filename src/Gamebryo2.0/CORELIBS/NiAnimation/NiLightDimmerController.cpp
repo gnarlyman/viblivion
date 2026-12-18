@@ -22,7 +22,7 @@ void NiLightDimmerController::CopyMembers(NiLightDimmerController* pkDest, NiClo
 
 // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x006E07A0 XB1.2.1 0x82688F88 PC1.2 0x0097CCC0 PC1.1 0x007803A0 PC1.0 0x00780590 XB1.0 ?.
-void NiLightDimmerController::Update(float fTime)
+void NiLightDimmerController::Update(NiTime fTime)
 {
     if (GetManagerControlled())
     {

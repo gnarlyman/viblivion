@@ -56,6 +56,6 @@ inline void Clouds::ZeroGeo()
     } while ((SInt32)l < 2);
 }
 
-extern float g_afCloudScroll[2];
+extern NiTime g_afCloudScroll[2];
 
 #endif

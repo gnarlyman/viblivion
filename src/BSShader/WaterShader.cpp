@@ -268,11 +268,11 @@ bool WaterShader::bUseEditorWater;
 // Name src: inferred.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-static inline float WaterTimeNow() { return BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1) : 0.0f; }
+static inline float WaterTimeNow() { return (float)(BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1) : 0.0); }
 #else
 // Name src: inferred.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 - PC1.0 - XB1.0 -.
-static inline float WaterTimeNow() { return BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0f; }
+static inline float WaterTimeNow() { return (float)(BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(1, 1) : 0.0); }
 #endif
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x007DCBD0 XB1.2.1 0x826F7E40 PC1.2 0x007EBBD0 PC1.1 0x00883B30 PC1.0 0x008856A0 XB1.0 ?.

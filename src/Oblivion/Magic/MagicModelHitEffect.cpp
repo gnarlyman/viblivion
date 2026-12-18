@@ -104,7 +104,7 @@ void MagicModelHitEffect::SaveGame(ActiveEffect* apEffect, TESObjectREFR* apTarg
     pSaveLoadGame->SaveGameData(&isize, 2);
     if (isize)
     {
-        float ftime = -1.0f;
+        NiTime ftime = -1.0f;
         if (((TESObjectREFR*)apTarget) && ((TESObjectREFR*)apTarget)->IsActor() && apEffect)
         {
             MiddleHighProcess* pprocess = dynamic_cast<MiddleHighProcess*>(((MobileObject*)((TESObjectREFR*)apTarget))->GetCurrentAIProcess());
@@ -239,7 +239,7 @@ bool MagicModelHitEffect::Init()
     NiControllerSequence* pseq;
     if (GetActiveEffect())
     {
-        fAge = GetActiveEffect()->GetElapsedTime();
+        fAge = GetActiveEffect()->GetElapsedTimePrecise();
         bFinished = (GetActiveEffect()->GetEffectItem()->GetEffectSetting()->IsFlagSet(EffectSetting::PERSIST)) == 0;
     }
     if (pTarget && ((TESObjectREFR*)pTarget)->Get3D())
@@ -262,7 +262,7 @@ bool MagicModelHitEffect::Init()
             {
                 UpdatePosition();
                 BSUtilities::ProcessSelectiveUpdate((NiAVObject*)(NiObject*)this->spObject);
-                ((NiAVObject*)(NiObject*)this->spObject)->Update((float)appTimer.GetTime() / 1000.0f, true);
+                ((NiAVObject*)(NiObject*)this->spObject)->Update(appTimer.GetPreciseTimeSeconds(), true);
                 pmanager = (NiControllerManager*)NiObject::DynamicCast(&NiControllerManager::ms_RTTI,
                     static_cast<NiObjectNET*>((NiObject*)this->spObject)->GetControllers());
                 if (pmanager)
@@ -306,12 +306,12 @@ bool MagicModelHitEffect::Update(float afTimeDelta)
                 {
                     bFinished = 1;
                     pseq->Deactivate(0.0f, false);
-                    fLifetime = fAge;
+                    fLifetime = NiTimeToFloat(fAge);
                 }
             }
         }
     }
-    if (bFinished && fAge > this->fLifetime + 2.0f)
+    if (bFinished && fAge > (double)this->fLifetime + 2.0)
         return false;
     return true;
 }
@@ -375,7 +375,7 @@ void MagicModelHitEffect::FinishInitLoadGame(ActiveEffect* apEffect, TESObjectRE
         this->pFilename = apEffect->GetEffectItem()->GetEffectSetting()->GetModel();
     else
         this->pFilename = (const char*)apData;
-    float ftempAge = fAge;
+    NiTime ftempAge = fAge;
     bool btempFinished = bFinished;
     Init();
     fAge = ftempAge;
@@ -392,7 +392,7 @@ void MagicModelHitEffect::FinishInitLoadGame(ActiveEffect* apEffect, TESObjectRE
                 static_cast<NiObjectNET*>((NiObject*)this->spObject)->GetControllers());
             if (pmanager)
             {
-                                float ftime = -1.0f;
+                NiTime ftime = -1.0f;
                 if (apTarget && apTarget->IsActor() && apEffect)
                 {
                     MiddleHighProcess* pprocess = dynamic_cast<MiddleHighProcess*>(((MobileObject*)apTarget)->GetCurrentAIProcess());

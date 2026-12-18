@@ -29,7 +29,7 @@ NiPSysBombModifier::NiPSysBombModifier()
 
 // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075B2C0 XB1.2.1 0x826578D0 PC1.2 0x00920900 PC1.1 0x007AE990 PC1.0 0x007AEA60 XB1.0 ?.
-void NiPSysBombModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysBombModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     NiPoint3 kPosition = NiPoint3::ZERO;
     NiPoint3 kDirection = m_kBombAxis;
@@ -50,8 +50,8 @@ void NiPSysBombModifier::Update(float fTime, NiPSysData* pkData)
     {
         NiParticleInfo* pkCurrentParticle = &pkData->GetParticleInfo()[us];
 
-        float fStart = pkCurrentParticle->m_fLastUpdate;
-        float fEnd = fTime;
+        NiTime fStart = pkCurrentParticle->m_fLastUpdate;
+        NiTime fEnd = fTime;
 
         if (fEnd > fStart)
         {

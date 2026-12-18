@@ -48,7 +48,7 @@ void NiParticleMeshes::UpdateWorldData()
 
 // Name src: Gamebryo 2.3.0.1. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x00740630 XB1.2.1 0x8263B440 PC1.2 0x0090CA00 PC1.1 0x007E5E90 PC1.0 0x007E5D00 XB1.0 ?.
-void NiParticleMeshes::UpdateDownwardPass(float fTime, bool bUpdateControllers)
+void NiParticleMeshes::UpdateDownwardPass(NiTime fTime, bool bUpdateControllers)
 {
     m_fTime = fTime;
     m_bUpdateControllers = bUpdateControllers;
@@ -57,7 +57,7 @@ void NiParticleMeshes::UpdateDownwardPass(float fTime, bool bUpdateControllers)
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 0x00740660 XB1.2.1 0x8263B450 PC1.2 0x0090CA30 PC1.1 0x007E5EB0 PC1.0 0x007E5D20 XB1.0 ?.
-void NiParticleMeshes::UpdateSelectedDownwardPass(float fTime)
+void NiParticleMeshes::UpdateSelectedDownwardPass(NiTime fTime)
 {
     // NOTE: When changing UpdateDownwardPass, UpdateSelectedDownwardPass,
     // or UpdateRigidDownwardPass, remember to make equivalent changes
@@ -71,7 +71,7 @@ void NiParticleMeshes::UpdateSelectedDownwardPass(float fTime)
 
 // Name & args src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 F0x00740660 XB1.2.1 ? PC1.2 F0x0090CA30 PC1.1 F0x007E5EB0 PC1.0 F0x007E5D20 XB1.0 ?.
-void NiParticleMeshes::UpdateRigidDownwardPass(float fTime)
+void NiParticleMeshes::UpdateRigidDownwardPass(NiTime fTime)
 {
     m_fTime = fTime;
 

@@ -70,14 +70,14 @@ public:
     virtual void GetViewerStrings(NiViewerStringsArray* pkStrings);
     // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (+const; +&).
     // FUNCTION PC1.2.1 0x007541D0 XB1.2.1 0x8264FA18 PC1.2 0x009197A0 PC1.1 0x007A7CF0 PC1.0 0x007A7E40 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
 protected:
     // Name src: Gamebryo 2.3.0.1. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 0x00753E20 XB1.2.1 0x8264F6E0 PC1.2 0x00919390 PC1.1 0x007A7990 PC1.0 0x007A7AE0 XB1.0 ?.
-    void UpateNoAttenuationNoDistance(float fTime, NiPSysData* pkData);
+    void UpateNoAttenuationNoDistance(NiTime fTime, NiPSysData* pkData);
     // Name & args & locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 1.2.2.6 (+const; +&).
     // FUNCTION PC1.2.1 0x00753F80 XB1.2.1 0x8264F788 PC1.2 0x009194F0 PC1.1 0x007A7AD0 PC1.0 0x007A7C20 XB1.0 ?.
-    void UpateNoAttenuation(float fTime, NiPSysData* pkData);
+    void UpateNoAttenuation(NiTime fTime, NiPSysData* pkData);
 public:
     // FUNCTION PC1.2.1 F0x00752C20 XB1.2.1 ? PC1.2 F0x00918240 PC1.1 F0x007A6AF0 PC1.0 F0x007A6C40 XB1.0 ?.
     virtual ~NiPSysTurbulenceFieldModifier();
@@ -91,7 +91,7 @@ public:
 protected:
     float m_fFrequency;                 // 30. Name src: Gamebryo 1.2.2.6
     float m_fFrequencyUpdateTime;       // 34. Name src: Gamebryo 1.2.2.6
-    float m_fLastUpdateTime;            // 38. Name src: Gamebryo 1.2.2.6
+    NiTime m_fLastUpdateTime;           // 38. Name src: Gamebryo 1.2.2.6
 public:
     // Name & args src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
     // FUNCTION PC1.2.1 F0x00753050 XB1.2.1 ? PC1.2 F0x008E6380 PC1.1 F0x007A8AB0 PC1.0 F0x0075F5C0 XB1.0 ?.

@@ -341,7 +341,7 @@ BSAnimGroupSequence::BSAnimGroupSequence(TESAnimGroup* apAnimGroup, NiController
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0049F4A0 XB1.2.1 ? PC1.2 0x0049F320 PC1.1 0x00497AC0 PC1.0 0x00497BC0 XB1.0 ?.
-float BSAnimGroupSequence::GetScaledTime(float afTime)
+float BSAnimGroupSequence::GetScaledTime(NiTime afTime)
 {
     switch (m_eState)
     {
@@ -362,15 +362,46 @@ bool BSAnimGroupSequence::ResolveTransformInterpolators(NiAVObject* apNode)
 
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0049F570 XB1.2.1 0x821CDF68 PC1.2 0x0049F3F0 PC1.1 0x00497B40 PC1.0 0x00497C40 XB1.0 ?.
-void BSAnimGroupSequence::SaveGame(float afTime)
+void BSAnimGroupSequence::SaveGame(NiTime afTime)
 {
-    float foffset = m_fOffset + afTime;
+    float foffset;
+    float fLastTimeSave = NiTimeToFloat(m_fLastTime);
+    float fWeightedSave = NiTimeToFloat(m_fWeightedLastTime);
+    if (m_fOffset == -NI_INFINITY)
+    {
+        foffset = -NI_INFINITY;
+    }
+    else
+    {
+        NiTime kRelOffset = m_fOffset + afTime;
+        double dSpan = (double)m_fEndKeyTime - (double)m_fBeginKeyTime;
+        if (m_eCycleType == NiTimeController::LOOP && !m_pkPartnerSequence && m_fFrequency > 0.0f && dSpan > 0.0)
+        {
+            double dPeriod = dSpan / (double)m_fFrequency;
+            if (dPeriod > 0.0 && NiTimeAbs(kRelOffset) >= dPeriod)
+            {
+                foffset = (float)NiTimeWrapPos(kRelOffset, dPeriod);
+                if (m_fLastTime != -NI_INFINITY && NiTimeAbs(m_fLastTime) >= dPeriod)
+                    fLastTimeSave = (float)NiTimeWrapPos(m_fLastTime, dPeriod);
+                if (m_fWeightedLastTime != -NI_INFINITY && NiTimeAbs(m_fWeightedLastTime) >= dPeriod)
+                    fWeightedSave = (float)NiTimeWrapPos(m_fWeightedLastTime, dPeriod);
+            }
+            else
+            {
+                foffset = NiTimeToFloat(kRelOffset);
+            }
+        }
+        else
+        {
+            foffset = NiTimeToFloat(kRelOffset);
+        }
+    }
     pSaveLoadGame->SaveGameData(&foffset, 4);
     pSaveLoadGame->SaveGameData(&m_eState, 4);
     if (pSaveLoadGame->GetCurrentVersion() < 0x71)
         pSaveLoadGame->SaveGameData(&foffset, 4);
-    pSaveLoadGame->SaveGameData(&m_fLastTime, 4);
-    pSaveLoadGame->SaveGameData(&m_fWeightedLastTime, 4);
+    pSaveLoadGame->SaveGameData(&fLastTimeSave, 4);
+    pSaveLoadGame->SaveGameData(&fWeightedSave, 4);
     pSaveLoadGame->SaveGameData(&m_fDestFrame, 4);
 }
 
@@ -421,16 +452,39 @@ void BSAnimGroupSequence::ClearBlendInterp()
 // Restores the playback state from the save game.
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x0049F5F0 XB1.2.1 0x821CE030 PC1.2 0x0049F470 PC1.1 0x00497BD0 PC1.0 0x00497CD0 XB1.0 ?.
-void BSAnimGroupSequence::LoadGame(float afTime)
+void BSAnimGroupSequence::LoadGame(NiTime afTime)
 {
     float foffset;
+    float fLastTimeLoad;
+    float fWeightedLoad;
     pSaveLoadGame->LoadGameData(&foffset, 4);
     pSaveLoadGame->LoadGameData(&m_eState, 4);
     if (pSaveLoadGame->GetCurrentVersion() < 0x71)
         pSaveLoadGame->LoadGameData(&foffset, 4);
-    m_fOffset = foffset - afTime;
-    pSaveLoadGame->LoadGameData(&m_fLastTime, 4);
-    pSaveLoadGame->LoadGameData(&m_fWeightedLastTime, 4);
+    if (foffset == -NI_INFINITY)
+    {
+        m_fOffset = -NI_INFINITY;
+    }
+    else
+    {
+        double dOffset = (double)foffset;
+        double dSpan = (double)m_fEndKeyTime - (double)m_fBeginKeyTime;
+        if (m_eCycleType == NiTimeController::LOOP && !m_pkPartnerSequence && m_fFrequency > 0.0f && dSpan > 0.0)
+        {
+            double dPeriod = dSpan / (double)m_fFrequency;
+            if (dPeriod > 0.0 && fabs(dOffset) >= 4096.0 && fabs(dOffset) >= dPeriod)
+            {
+                dOffset = fmod(dOffset, dPeriod);
+                if (dOffset < 0.0)
+                    dOffset += dPeriod;
+            }
+        }
+        m_fOffset = NiTime(dOffset) - afTime;
+    }
+    pSaveLoadGame->LoadGameData(&fLastTimeLoad, 4);
+    pSaveLoadGame->LoadGameData(&fWeightedLoad, 4);
+    m_fLastTime = fLastTimeLoad;
+    m_fWeightedLastTime = fWeightedLoad;
     pSaveLoadGame->LoadGameData(&m_fDestFrame, 4);
     m_fStartTime = -NI_INFINITY;
     m_fEndTime = -NI_INFINITY;
@@ -486,7 +540,7 @@ bool BSAnimGroupSequence::PlaySounds(NiControllerSequence* apSeq, TESObjectREFR*
     bool bdone = false;
     if (apSeq && apSeq->GetState() == NiControllerSequence::ANIMATING)
     {
-    float fstartTime = apSeq->m_fStartTime;
+    float fstartTime = NiTimeToFloat(apSeq->m_fStartTime);
     float fstopTime = apSeq->GetLastScaledTime();
     float fInvalid = -NI_INFINITY;
     if (fstartTime != fInvalid && fstopTime != fInvalid && fstartTime != fstopTime)

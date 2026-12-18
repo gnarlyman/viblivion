@@ -55,7 +55,7 @@ void NiPSysColorModifier::SetColorData(NiColorData* pkColorData)
 
 // Name src: EXE. Args & locals src: Gamebryo 1.2.2.6. Body src: Gamebryo 1.2.2.6 (verbatim).
 // FUNCTION PC1.2.1 0x0075A250 XB1.2.1 0x82656230 PC1.2 0x0091F890 PC1.1 0x007AD950 PC1.0 0x007ADA20 XB1.0 ?.
-void NiPSysColorModifier::Update(float fTime, NiPSysData* pkData)
+void NiPSysColorModifier::Update(NiTime fTime, NiPSysData* pkData)
 {
     NiParticleInfo* pkCurrentParticle = pkData->GetParticleInfo();
     NiColorA* pkColor = pkData->GetColors();

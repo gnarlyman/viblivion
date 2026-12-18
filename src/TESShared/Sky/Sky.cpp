@@ -367,32 +367,32 @@ void Sky::UpdateWind()
         BSShaderManager::WindDirection = NiPoint2::UNIT_Y;
         g_fShadowSceneFogScale = fWindSpeed;
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
-        float fTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0) : 0.0f;
+        double dTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0) : 0.0;
 #else
-        float fTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 1) : 0.0f;
+        double dTime = BSShaderManager::pTimerFunction ? BSShaderManager::pTimerFunction(0, 1) : 0.0;
 #endif
 #if OBLIVION_VERSION < OBLIVION_1_2_0214 && !defined(XENON)
-        float fHours = fTime / 3600.0f;
-        float fAngle = fHours * 94.2477f;
+        double dHours = dTime / 3600.0;
+        double dAngle = dHours * 94.2477;
         NiPoint2 kDirection;
-        kDirection.x = sin(fAngle) * 15.0f;
-        kDirection.y = cos(fAngle * 0.7f) * 15.0f;
+        kDirection.x = (float)(sin(dAngle) * 15.0);
+        kDirection.y = (float)(cos(dAngle * 0.7) * 15.0);
         NiPoint2 kCopy = kDirection;
         ShadowLightShader::ShadowProjTransform.x = kCopy.x;
         ShadowLightShader::ShadowProjTransform.y = kCopy.y;
 #elif defined(XENON) // Xbox: pre-1.2 float path
-        float fAngle = fTime / 3600.0f * 94.2477f;
+        double dAngle = dTime / 3600.0 * 94.2477;
         float afDirection[2];
-        afDirection[0] = sin(fAngle) * 15.0f;
-        afDirection[1] = cos(fAngle * 0.7f) * 15.0f;
+        afDirection[0] = (float)(sin(dAngle) * 15.0);
+        afDirection[1] = (float)(cos(dAngle * 0.7) * 15.0);
         ShadowLightShader::ShadowProjTransform.x = afDirection[0];
         ShadowLightShader::ShadowProjTransform.y = afDirection[1];
 #else
-        float fAngle = (float)(fTime / 3600.0f * 6.28318f * 15.0f);
+        double dAngle = dTime / 3600.0 * 6.28318 * 15.0;
         float afDirection[2];
-        afDirection[0] = (float)(sin(fAngle) * 15.0f);
-        float fAngle2 = (float)(fAngle * 0.7f);
-        afDirection[1] = (float)(cos(fAngle2) * 15.0f);
+        afDirection[0] = (float)(sin(dAngle) * 15.0);
+        double dAngle2 = dAngle * 0.7;
+        afDirection[1] = (float)(cos(dAngle2) * 15.0);
         ShadowLightShader::ShadowProjTransform.x = afDirection[0];
         ShadowLightShader::ShadowProjTransform.y = afDirection[1];
 #endif

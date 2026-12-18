@@ -52,7 +52,7 @@ public:
     virtual void PostLinkObject(NiStream& kStream);
     // Name src: EXE. Args src: OR PDB. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (NIASSERT -> assert).
     // FUNCTION PC1.2.1 0x0074DEB0 XB1.2.1 0x82642A40 PC1.2 0x00913390 PC1.1 0x00763350 PC1.0 0x00763480 XB1.0 ?.
-    virtual void Update(float fTime, NiPSysData* pkData);
+    virtual void Update(NiTime fTime, NiPSysData* pkData);
     // Name & args src: Gamebryo 1.2.2.6. Locals src: Gamebryo 2.3.0.1. Body src: Gamebryo 2.3.0.1 (NIASSERT -> assert).
     // FUNCTION PC1.2.1 0x0074DFA0 XB1.2.1 0x82642B28 PC1.2 0x00913480 PC1.1 0x00763420 PC1.0 0x00763550 XB1.0 ?.
     virtual void Initialize(NiPSysData* pkData, UInt16 usNewParticle);

@@ -61,7 +61,7 @@ inline UInt16 NiParticleSystem::GetMaxNumParticles() const
 
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
-inline float NiParticleSystem::GetLastTime() const
+inline NiTime NiParticleSystem::GetLastTime() const
 {
     return m_fLastTime;
 }
