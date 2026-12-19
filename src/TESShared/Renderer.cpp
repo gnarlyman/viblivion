@@ -78,6 +78,7 @@
 #include <hkmath/linear/hkVector4.h>
 #include <hkvisualize/hkDebugDisplay.h>
 #include <intrin.h>
+#include <io.h>
 #include <math.h>
 #include <mbstring.h>
 #include <new>
@@ -1398,6 +1399,7 @@ NiDX9Renderer* Renderer::Init(HWND ahWnd, HINSTANCE ahInstance)
         || (pCaps->TextureCaps & D3DPTEXTURECAPS_NONPOW2CONDITIONAL);
     BSShaderManager::bHDR = Renderer::GetHighDynamicRange() && Renderer::QDoImageSpaceEffects() && Renderer::bFloatBlend;
 #ifdef VIBLIVION
+    Renderer::MigrateHdrBloomSetting();
     BSShaderManager::bBlurShader = Renderer::QDoImageSpaceEffects() && Renderer::GetUseBlurShader();   // with HDR too
 #else
     BSShaderManager::bBlurShader = !BSShaderManager::bHDR && Renderer::QDoImageSpaceEffects() && Renderer::GetUseBlurShader();
@@ -1736,7 +1738,33 @@ SettingT<INISettingCollection> Renderer::iTexMipMapMinimum("iTexMipMapMinimum:Di
 // INIT PC1.2.1 0x009DD540 XB1.2.1 ? PC1.2 0x009DD260 PC1.1 0x009A42E0 PC1.0 0x0099D760 XB1.0 ?.
 // DEST PC1.2.1 0x00A19050 XB1.2.1 ? PC1.2 0x00A18D70 PC1.1 0x009F05F0 PC1.0 0x009DEF90 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B06D34 XB1.2.1 ? PC1.2 0x00B06D34 PC1.1 0x00AF0684 PC1.0 0x00AD95D4 XB1.0 ?. Name src: OR PDB
+#ifdef VIBLIVION
+SettingT<INISettingCollection> Renderer::bUseBlurShader("bUseBlurShader:BlurShader", false);
+SettingT<INISettingCollection> Renderer::bHdrBloomMigrated("bHdrBloomMigrated:BlurShader", false);
+
+void Renderer::MigrateHdrBloomSetting()
+{
+    if (!Renderer::bHdrBloomMigrated.uValue.b)
+    {
+        bool bClearedBlur = false;
+        if (Renderer::GetHighDynamicRange() && Renderer::GetUseBlurShader())
+        {
+            Renderer::bUseBlurShader.uValue.b = false;
+            bClearedBlur = true;
+        }
+        Renderer::bHdrBloomMigrated.uValue.b = true;
+        INISettingCollection& kIni = SettingT<INISettingCollection>::stCollection;
+        if (kIni.pSettingFile[0] && _access(kIni.pSettingFile, 0) == 0)
+        {
+            if (bClearedBlur)
+                kIni.WriteSetting(Renderer::bUseBlurShader);
+            kIni.WriteSetting(Renderer::bHdrBloomMigrated);
+        }
+    }
+}
+#else
 SettingT<INISettingCollection> Renderer::bUseBlurShader("bUseBlurShader:BlurShader", true);
+#endif
 
 // INIT PC1.2.1 0x009DD5A0 XB1.2.1 ? PC1.2 0x009DD2C0 PC1.1 0x009A4300 PC1.0 0x0099D780 XB1.0 ?.
 // DEST PC1.2.1 0x00A19080 XB1.2.1 ? PC1.2 0x00A18DA0 PC1.1 0x009F0600 PC1.0 0x009DEFA0 XB1.0 ?.

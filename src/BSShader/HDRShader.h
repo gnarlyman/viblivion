@@ -97,6 +97,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 F0x00419750 XB1.2.1 ? PC1.2 F0x004195D0 PC1.1 F0x004185F0 PC1.0 F0x00802B80 XB1.0 ?.
     virtual SInt32 GetShaderType();
+#ifdef VIBLIVION
+    static UInt32 GetLuminanceFormat();
+#endif
 };
 
 #endif

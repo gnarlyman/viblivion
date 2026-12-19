@@ -4428,6 +4428,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     NiTexturePalette::k_pGlobalPalette = spTexturePalette;
     g_kRegSettingCollection.ReadSettingsFromFile("Software\\Bethesda Softworks\\Oblivion");
     SettingT<INISettingCollection>::stCollection.ReadSettingsFromFile(acIniPath);
+#ifdef VIBLIVION
+    Renderer::MigrateHdrBloomSetting();
+#endif
     ReadBlendSettings();
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     FileFinder::CreateFileLoader();
@@ -6298,6 +6301,7 @@ void Main::SwapSwitchProfile(bool abDocked)
         if (kIni.Get(acName, pSetting) && pSetting)
             kIni.ReadSetting(*pSetting);
     }
+    Renderer::MigrateHdrBloomSetting();
     Main::ApplyVideoSettings(true);
 }
 #endif

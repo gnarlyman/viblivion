@@ -175,9 +175,16 @@ void BSTextureManager::PrecreateTextures(NiRenderer* apRenderer)
     BSRenderedTexture* apTargets[13];
     if (BSShaderManager::bHDR)
     {
+#ifdef VIBLIVION
+        const UInt32 uiLumFmt = HDRShader::GetLuminanceFormat();
+        apTargets[0] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 1, 1, 0x24, 0x71, 0);
+        apTargets[1] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 1, 1, 0x24, uiLumFmt, 0);
+        apTargets[2] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 1, 1, 0x24, uiLumFmt, 0);
+#else
         apTargets[0] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 1, 1, 0x24, 0x71, 0);
         apTargets[1] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 1, 1, 0x24, 0x71, 0);
         apTargets[2] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 1, 1, 0x24, 0x71, 0);
+#endif
         apTargets[3] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 4, 4, 0x26, 0x71, 0);
         apTargets[4] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 0x10, 0x10, 0x26, 0x71, 0);
         apTargets[5] = BorrowRenderedTexture(((NiD3DRenderer*)BSShaderManager::pRenderer), 0x40, 0x40, 0x26, 0x71, 0);

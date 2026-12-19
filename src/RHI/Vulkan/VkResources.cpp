@@ -84,6 +84,7 @@ bool VulkanDevice::CreateImage(TexStorage& s, VkImageUsageFlags eExtraUsage, std
         return false;
     }
     img.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    img.alphaOpaque = false;
     if (s.usage & (D3DUSAGE_RENDERTARGET | D3DUSAGE_DEPTHSTENCIL))
     {
         char acName[64];
@@ -185,6 +186,7 @@ GpuImage* VulkanDevice::ResolveForRead(VkCommandBuffer hCmd, GpuImage& kImg)
                       1, &kRes);
     Transition(hCmd, r, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     r.lastUse = r.lastMainUse = m_uiSerial;
+    r.alphaOpaque = kImg.alphaOpaque;
     return &r;
 }
 
@@ -514,6 +516,7 @@ void VulkanDevice::W_CopyStaging(TexStorage& s, const StagingSlice& kSlice, cons
                 FlushCopies();
         }
         FlushCopies();
+        s.img.alphaOpaque = false;
         if (bXfer)
         {
             // Release to the graphics family (or just make the copy visible), acquire in this slot's upload buffer;
@@ -726,6 +729,7 @@ void VulkanDevice::W_GenerateMips(TexStorage& s)
     VkCommandBuffer hCmd = MainCmd();
     Transition(hCmd, s.img, VK_IMAGE_LAYOUT_GENERAL);
     s.img.lastUse = s.img.lastMainUse = m_uiSerial;
+    s.img.alphaOpaque = false;
     for (uint32_t l = 1; l < s.levels; l++)
     {
         VkImageBlit b = {};
@@ -1351,10 +1355,22 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
         return D3DERR_INVALIDCALL;  // D3D9 only resolves into single-sample surfaces
     if ((si.aspect | di.aspect) & VK_IMAGE_ASPECT_DEPTH_BIT)
         return StretchDepth(s, d, sr, dr);
+    // D3D9 X8 formats carry opaque 1.0 alpha when resolved or copied into an alpha-carrying target (e.g. A8R8G8B8).
+    const D3DFORMAT eDstD3D = d->m_pStorage->d3dFormat;
+    const bool bDstHasAlpha = d->m_pStorage->fmt && d->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_IDENTITY &&
+                              eDstD3D != D3DFMT_R5G6B5 && eDstD3D != D3DFMT_R8G8B8 &&
+                              eDstD3D != (D3DFORMAT)MAKEFOURCC('N', 'U', 'L', 'L');
+    const bool bForceAlphaOne =
+        s->m_pStorage->fmt && s->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_ONE && bDstHasAlpha;
+    const auto kDstX = std::minmax(dr.left, dr.right);
+    const auto kDstY = std::minmax(dr.top, dr.bottom);
+    const bool bCoversDst = di.levels == 1 && di.layers == 1 && kDstX.first <= 0 && kDstY.first <= 0 &&
+                            kDstX.second >= (LONG)di.width && kDstY.second >= (LONG)di.height;
     bool bSameSize = (sr.right - sr.left) == (dr.right - dr.left) && (sr.bottom - sr.top) == (dr.bottom - dr.top);
     if (si.samples > 1 && bSameSize && si.format == di.format)
     {
         // Same size and format: resolve straight into the destination.
+        const bool bSrcOpaque = si.alphaOpaque;
         Transition(hCmd, si, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         Transition(hCmd, di, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         VkImageResolve r = {};
@@ -1365,6 +1381,12 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
         r.extent = {(uint32_t)(sr.right - sr.left), (uint32_t)(sr.bottom - sr.top), 1};
         vkCmdResolveImage(hCmd, si.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, di.image,
                           VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        if (!bSrcOpaque)
+            di.alphaOpaque = false;
+        else if (bCoversDst)
+            di.alphaOpaque = true;
+        if (bForceAlphaOne && !bSrcOpaque)
+            FillRectAlphaOne(hCmd, d, dr);
         bool bWhole = r.extent.width == s->Width() && r.extent.height == s->Height() && d->Width() == s->Width() &&
                       d->Height() == s->Height();
         // A scaled scene: the back buffer's top-left corner resolved into the whole of a smaller target.
@@ -1385,12 +1407,17 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
             vkCmdCopyImage(hCmd, di.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, kBB.image,
                            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
             kBB.lastUse = kBB.lastMainUse = m_uiSerial;
+            if (r.extent.width == kBB.width && r.extent.height == kBB.height)
+                kBB.alphaOpaque = di.alphaOpaque;
+            else if (!di.alphaOpaque)
+                kBB.alphaOpaque = false;
             m_bDepth1xClear = true;
         }
         Transition(hCmd, di, SampledLayout(di));
         return D3D_OK;
     }
     GpuImage& kSrcImg = si.samples > 1 ? *ResolveForRead(hCmd, si) : si;
+    const bool bSrcOpaque = kSrcImg.alphaOpaque;
     bool bSameImage = si.image == di.image;
     if (bSameImage)
         Transition(hCmd, si, VK_IMAGE_LAYOUT_GENERAL);
@@ -1402,6 +1429,7 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
     }
     VkImageLayout eSrcL = bSameImage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     VkImageLayout eDstL = bSameImage ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    bool bDidTransfer = false;
     if (bSameSize && si.format == di.format)
     {
         VkImageCopy c = {};
@@ -1411,6 +1439,7 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
         c.dstOffset = {dr.left, dr.top, 0};
         c.extent = {(uint32_t)(sr.right - sr.left), (uint32_t)(sr.bottom - sr.top), 1};
         vkCmdCopyImage(hCmd, kSrcImg.image, eSrcL, di.image, eDstL, 1, &c);
+        bDidTransfer = true;
     }
     else
     {
@@ -1437,7 +1466,17 @@ HRESULT VulkanDevice::W_StretchRect(Surface* pSrc, const RECT* pSrcRect, Surface
             bool bLinear = Filter == D3DTEXF_LINEAR &&
                            (kSrcProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
             vkCmdBlitImage(hCmd, kSrcImg.image, eSrcL, di.image, eDstL, 1, &b, bLinear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+            bDidTransfer = true;
         }
+    }
+    if (bDidTransfer && !bSameImage)
+    {
+        if (!bSrcOpaque)
+            di.alphaOpaque = false;
+        else if (bCoversDst)
+            di.alphaOpaque = true;
+        if (bForceAlphaOne && !bSrcOpaque)
+            FillRectAlphaOne(hCmd, d, dr);
     }
     if (bSameImage)
         Transition(hCmd, si, SampledLayout(si));
@@ -1464,9 +1503,14 @@ HRESULT VulkanDevice::W_ColorFill(Surface* pSurface, const RECT* pRect, D3DCOLOR
     c.float32[0] = ((color >> 16) & 0xFF) / 255.0f;
     c.float32[1] = ((color >> 8) & 0xFF) / 255.0f;
     c.float32[2] = (color & 0xFF) / 255.0f;
-    c.float32[3] = ((color >> 24) & 0xFF) / 255.0f;
+    const bool bOpaqueAlpha = s->m_pStorage->fmt && s->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_ONE;
+    c.float32[3] = bOpaqueAlpha ? 1.0f : ((color >> 24) & 0xFF) / 255.0f;
     VkImageSubresourceRange r = {VK_IMAGE_ASPECT_COLOR_BIT, s->Level(), 1, s->Face(), 1};
     vkCmdClearColorImage(hCmd, img.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &c, 1, &r);
+    if (c.float32[3] < 1.0f)
+        img.alphaOpaque = false;
+    else if (img.levels == 1 && img.layers == 1)
+        img.alphaOpaque = true;
     Transition(hCmd, img, SampledLayout(img));
     return D3D_OK;
 }

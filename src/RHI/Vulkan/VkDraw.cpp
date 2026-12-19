@@ -279,6 +279,156 @@ void VulkanDevice::DestroyGammaPass()
     m_hGammaSamplerNearest = VK_NULL_HANDLE;
 }
 
+void VulkanDevice::DestroyAlphaOnePass()
+{
+    for (const AlphaOnePipeline& kEntry : m_kAlphaOnePipelines)
+        if (kEntry.pipeline)
+            vkDestroyPipeline(m_hDevice, kEntry.pipeline, 0);
+    m_kAlphaOnePipelines.clear();
+    if (m_hAlphaOnePipeLayout)
+        vkDestroyPipelineLayout(m_hDevice, m_hAlphaOnePipeLayout, 0);
+    m_hAlphaOnePipeLayout = VK_NULL_HANDLE;
+    if (m_hAlphaOneVS)
+        vkDestroyShaderModule(m_hDevice, m_hAlphaOneVS, 0);
+    m_hAlphaOneVS = VK_NULL_HANDLE;
+    if (m_hAlphaOnePS)
+        vkDestroyShaderModule(m_hDevice, m_hAlphaOnePS, 0);
+    m_hAlphaOnePS = VK_NULL_HANDLE;
+}
+
+VkPipeline VulkanDevice::EnsureAlphaOnePass(VkFormat eFormat)
+{
+    for (const AlphaOnePipeline& kEntry : m_kAlphaOnePipelines)
+        if (kEntry.format == eFormat)
+            return kEntry.pipeline;
+    VkFormatProperties kProps = {};
+    vkGetPhysicalDeviceFormatProperties(m_hPhysical, eFormat, &kProps);
+    if (!(kProps.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT))
+        return VK_NULL_HANDLE;
+    if (!m_hAlphaOnePipeLayout)
+    {
+        VkPipelineLayoutCreateInfo kLayout = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+        if (vkCreatePipelineLayout(m_hDevice, &kLayout, 0, &m_hAlphaOnePipeLayout) != VK_SUCCESS)
+            return VK_NULL_HANDLE;
+    }
+    if (!m_hAlphaOneVS)
+    {
+        static const char kVsGlsl[] =
+            "#version 450\n"
+            "void main() {\n"
+            "    vec2 p = vec2((gl_VertexIndex & 1) != 0 ? 3.0 : -1.0, (gl_VertexIndex & 2) != 0 ? 3.0 : -1.0);\n"
+            "    gl_Position = vec4(p, 0.0, 1.0);\n"
+            "}\n";
+        ShaderModule kMod;
+        if (!CompileModule(kVsGlsl, false, "alpha_one_vs", kMod, false))
+            return VK_NULL_HANDLE;
+        m_hAlphaOneVS = kMod.module;
+    }
+    if (!m_hAlphaOnePS)
+    {
+        static const char kPsGlsl[] = "#version 450\n"
+                                      "layout(location = 0) out vec4 outColor;\n"
+                                      "void main() {\n"
+                                      "    outColor = vec4(0.0, 0.0, 0.0, 1.0);\n"
+                                      "}\n";
+        ShaderModule kMod;
+        if (!CompileModule(kPsGlsl, true, "alpha_one_ps", kMod, false))
+            return VK_NULL_HANDLE;
+        m_hAlphaOnePS = kMod.module;
+    }
+    VkPipelineShaderStageCreateInfo akStages[2] = {
+        {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, 0, 0, VK_SHADER_STAGE_VERTEX_BIT, m_hAlphaOneVS, "main"},
+        {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, 0, 0, VK_SHADER_STAGE_FRAGMENT_BIT, m_hAlphaOnePS,
+         "main"},
+    };
+    VkPipelineVertexInputStateCreateInfo kVi = {VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
+    VkPipelineInputAssemblyStateCreateInfo kIa = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
+    kIa.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineViewportStateCreateInfo kVp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
+    kVp.viewportCount = kVp.scissorCount = 1;
+    VkPipelineRasterizationStateCreateInfo kRs = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
+    kRs.polygonMode = VK_POLYGON_MODE_FILL;
+    kRs.cullMode = VK_CULL_MODE_NONE;
+    kRs.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    kRs.lineWidth = 1.0f;
+    VkPipelineMultisampleStateCreateInfo kMs = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
+    kMs.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineDepthStencilStateCreateInfo kDs = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
+    VkPipelineColorBlendAttachmentState kAtt = {};
+    kAtt.colorWriteMask = VK_COLOR_COMPONENT_A_BIT;
+    VkPipelineColorBlendStateCreateInfo kCb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
+    kCb.attachmentCount = 1;
+    kCb.pAttachments = &kAtt;
+    static const VkDynamicState akDyn[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    VkPipelineDynamicStateCreateInfo kDyn = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    kDyn.dynamicStateCount = 2;
+    kDyn.pDynamicStates = akDyn;
+    VkPipelineRenderingCreateInfo kRend = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
+    kRend.colorAttachmentCount = 1;
+    kRend.pColorAttachmentFormats = &eFormat;
+    VkGraphicsPipelineCreateInfo kInfo = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    kInfo.pNext = &kRend;
+    kInfo.stageCount = 2;
+    kInfo.pStages = akStages;
+    kInfo.pVertexInputState = &kVi;
+    kInfo.pInputAssemblyState = &kIa;
+    kInfo.pViewportState = &kVp;
+    kInfo.pRasterizationState = &kRs;
+    kInfo.pMultisampleState = &kMs;
+    kInfo.pDepthStencilState = &kDs;
+    kInfo.pColorBlendState = &kCb;
+    kInfo.pDynamicState = &kDyn;
+    kInfo.layout = m_hAlphaOnePipeLayout;
+    VkPipeline hPipe = VK_NULL_HANDLE;
+    if (vkCreateGraphicsPipelines(m_hDevice, m_hPipelineCache, 1, &kInfo, 0, &hPipe) != VK_SUCCESS)
+        return VK_NULL_HANDLE;
+    m_kAlphaOnePipelines.push_back({eFormat, hPipe});
+    return hPipe;
+}
+
+void VulkanDevice::FillRectAlphaOne(VkCommandBuffer hCmd, VkSurfaceObj* pDst, const RECT& r)
+{
+    GpuImage& di = pDst->m_pStorage->img;
+    if (!(di.usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+        return;
+    const auto kRectX = std::minmax(r.left, r.right);
+    const auto kRectY = std::minmax(r.top, r.bottom);
+    LONG iLeft = std::max<LONG>(0, kRectX.first);
+    LONG iTop = std::max<LONG>(0, kRectY.first);
+    LONG iRight = std::min<LONG>((LONG)pDst->Width(), kRectX.second);
+    LONG iBottom = std::min<LONG>((LONG)pDst->Height(), kRectY.second);
+    if (iRight <= iLeft || iBottom <= iTop)
+        return;
+    VkPipeline hPipe = EnsureAlphaOnePass(di.format);
+    if (!hPipe)
+        return;
+    Transition(hCmd, di, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    VkRenderingAttachmentInfo kAtt = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+    kAtt.imageView = pDst->AttachmentView();
+    kAtt.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    kAtt.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    kAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    VkRenderingInfo kPass = {VK_STRUCTURE_TYPE_RENDERING_INFO};
+    kPass.renderArea = {{0, 0}, {pDst->Width(), pDst->Height()}};
+    kPass.layerCount = 1;
+    kPass.colorAttachmentCount = 1;
+    kPass.pColorAttachments = &kAtt;
+    g_aStatPasses.fetch_add(1, std::memory_order_relaxed);
+    vkCmdBeginRendering(hCmd, &kPass);
+    vkCmdBindPipeline(hCmd, VK_PIPELINE_BIND_POINT_GRAPHICS, hPipe);
+    VkViewport vp = {0.0f, 0.0f, (float)pDst->Width(), (float)pDst->Height(), 0.0f, 1.0f};
+    VkRect2D sc = {{(int32_t)iLeft, (int32_t)iTop}, {(uint32_t)(iRight - iLeft), (uint32_t)(iBottom - iTop)}};
+    vkCmdSetViewport(hCmd, 0, 1, &vp);
+    vkCmdSetScissor(hCmd, 0, 1, &sc);
+    vkCmdDraw(hCmd, 3, 1, 0, 0);
+    vkCmdEndRendering(hCmd);
+    if (di.levels == 1 && di.layers == 1 && iLeft == 0 && iTop == 0 && iRight == (LONG)di.width &&
+        iBottom == (LONG)di.height)
+        di.alphaOpaque = true;
+    m_hBoundPipeline = VK_NULL_HANDLE;
+    m_bDynValid = m_bPushValid = false;
+}
+
 bool VulkanDevice::EnsureGammaPass()
 {
     if (m_hGammaPipeline && m_eGammaPipeFormat == m_eSwapFormat)
@@ -420,6 +570,7 @@ void VulkanDevice::DestroyDrawResources()
     SaveManifest();
     StopPipelineWorker();
     DestroyGammaPass();
+    DestroyAlphaOnePass();
     if (m_kResolve.sampledView)
         vkDestroyImageView(m_hDevice, m_kResolve.sampledView, 0);
     if (m_kResolve.image)
@@ -860,14 +1011,22 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
     {
         PipelineKey& ks = m_kKeyState;
         memset(&ks, 0, sizeof(ks));
-        bool bNoDstAlpha = false;
+        bool abSwizzleOne[kMaxRenderTargets] = {};
+        uint32_t uiActiveMask = 0;
+        uint32_t uiSwizzleOneMask = 0;
         for (uint32_t i = 0; i < kMaxRenderTargets; i++)
+        {
             if (m_apRT[i] && m_apRT[i]->m_pStorage->hasImage)
             {
                 ks.rtFormats[i] = m_apRT[i]->m_pStorage->img.format;
-                if (i == 0)
-                    bNoDstAlpha = m_apRT[0]->m_pStorage->d3dFormat == D3DFMT_X8R8G8B8;
+                uiActiveMask |= 1u << i;
+                abSwizzleOne[i] =
+                    m_apRT[i]->m_pStorage->fmt && m_apRT[i]->m_pStorage->fmt->swizzle.a == VK_COMPONENT_SWIZZLE_ONE;
+                if (abSwizzleOne[i])
+                    uiSwizzleOneMask |= 1u << i;
             }
+        }
+        const bool bNoDstAlpha = abSwizzleOne[0];
         ks.dsFormat = (m_pDS && m_pDS->m_pStorage->hasImage) ? m_pDS->m_pStorage->img.format : VK_FORMAT_UNDEFINED;
         ks.samples = (uint8_t)(m_apRT[0] && m_apRT[0]->m_pStorage->hasImage ? m_apRT[0]->m_pStorage->img.samples
                                : m_pDS && m_pDS->m_pStorage->hasImage   ? m_pDS->m_pStorage->img.samples
@@ -903,8 +1062,20 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
         ks.writeMask[1] = (uint8_t)(m_adwRS[D3DRS_COLORWRITEENABLE1] & 0xF);
         ks.writeMask[2] = (uint8_t)(m_adwRS[D3DRS_COLORWRITEENABLE2] & 0xF);
         ks.writeMask[3] = (uint8_t)(m_adwRS[D3DRS_COLORWRITEENABLE3] & 0xF);
-        if (!m_bIndependentBlend)  // every attachment must use the same blend state
-            ks.writeMask[1] = ks.writeMask[2] = ks.writeMask[3] = ks.writeMask[0];
+        if (m_bIndependentBlend)
+        {
+            for (uint32_t i = 0; i < kMaxRenderTargets; i++)
+                if (abSwizzleOne[i])
+                    ks.writeMask[i] &= (uint8_t)~VK_COLOR_COMPONENT_A_BIT;
+        }
+        else
+        {
+            // Every attachment must use the same blend state when independentBlend is absent.
+            uint8_t uiMask0 = ks.writeMask[0];
+            if (uiActiveMask != 0 && uiSwizzleOneMask == uiActiveMask)
+                uiMask0 &= (uint8_t)~VK_COLOR_COMPONENT_A_BIT;
+            ks.writeMask[0] = ks.writeMask[1] = ks.writeMask[2] = ks.writeMask[3] = uiMask0;
+        }
         m_bKeyStateDirty = false;
     }
     k = m_kKeyState;
@@ -991,6 +1162,9 @@ bool VulkanDevice::PrepareDraw(D3DPRIMITIVETYPE eType)
     }
     if (!hPipeline)
         return false;
+    for (uint32_t i = 0; i < kMaxRenderTargets; i++)
+        if (m_apRT[i] && m_apRT[i]->m_pStorage->hasImage && (k.writeMask[i] & VK_COLOR_COMPONENT_A_BIT))
+            m_apRT[i]->m_pStorage->img.alphaOpaque = false;
     m_kLastKey = k;
     m_hLastKeyPipeline = hPipeline;
     if (hPipeline != m_hBoundPipeline)
