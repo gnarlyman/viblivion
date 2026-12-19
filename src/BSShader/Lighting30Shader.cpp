@@ -1,5 +1,8 @@
 // File src: FNV PDB (d:/_fallout3/platforms/common/code/bsshader/lighting30shader.cpp).
 #include "BSShader/BlurShader.h"
+#ifdef VIBLIVION
+#include "Gamebryo2.0/CORELIBS/NiMain/WorldSnap.h"
+#endif
 #include "BSShader/BlurShader_P20.h"
 #include "BSShader/BoltShader.h"
 #include "BSShader/ImageSpaceManager.h"
@@ -1010,10 +1013,37 @@ void Lighting30Shader::UpdateTexEffectConstants(NiGeometry* apGeometry, BSShader
     BSShaderPPLightingProperty::TextureEffectData* pData = ((BSShaderPPLightingProperty*)apBSSProp)->spTexEffectData;
     if (pData)
     {
+#ifdef VIBLIVION
+        // Causally interpolate membrane fill/rim colors and UV scroll offsets between T_{n-1} and T_n.
+        const float fAlpha = ParticleShader::fInterpAlpha;
+        if (pData->bHasPrevTick && fAlpha < 1.0f)
+        {
+            *(NiColorA*)&g_afL30FillColor[0]
+                = pData->PrevFillColor + (pData->CurrentFillColor - pData->PrevFillColor) * fAlpha;
+            *(NiColorA*)&g_afL30RimColor[0]
+                = pData->PrevRimColor + (pData->CurrentRimColor - pData->PrevRimColor) * fAlpha;
+        }
+        else
+        {
+            *(NiColorA*)&g_afL30FillColor[0] = pData->CurrentFillColor;
+            *(NiColorA*)&g_afL30RimColor[0] = pData->CurrentRimColor;
+        }
+        if (pData->ucInterpTickCount > 0 && fAlpha < 1.0f)
+        {
+            g_fL30UOffset = pData->fPrevTextureUOffset + (pData->fTextureUOffset - pData->fPrevTextureUOffset) * fAlpha;
+            g_fL30VOffset = pData->fPrevTextureVOffset + (pData->fTextureVOffset - pData->fPrevTextureVOffset) * fAlpha;
+        }
+        else
+        {
+            g_fL30UOffset = pData->fTextureUOffset;
+            g_fL30VOffset = pData->fTextureVOffset;
+        }
+#else
         *(NiColorA*)&g_afL30FillColor[0] = pData->CurrentFillColor;
         *(NiColorA*)&g_afL30RimColor[0] = pData->CurrentRimColor;
         g_fL30UOffset = pData->fTextureUOffset;
         g_fL30VOffset = pData->fTextureVOffset;
+#endif
         g_afL30Vars[0] = pData->fEdgeExponent;
         g_afL30Vars[1] = 1.0f;
     }
@@ -1769,7 +1799,11 @@ UInt32 Lighting30Shader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInst
     }
     if (iPassType == BSSM_3XENVMAP_EYE)
     {
+#ifdef VIBLIVION
+        NiPoint3 kCenter = SnapWorldBound(apGeometry).GetCenter() - NiRenderer::PosAdjust;
+#else
         NiPoint3 kCenter = apGeometry->GetWorldBound().GetCenter() - NiRenderer::PosAdjust;
+#endif
         Lighting30Shader::pVSConstant[20].r = kCenter.x;
         Lighting30Shader::pVSConstant[20].g = kCenter.y;
         Lighting30Shader::pVSConstant[20].b = kCenter.z;

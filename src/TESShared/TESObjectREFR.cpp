@@ -2996,6 +2996,25 @@ void TESObjectREFR::FinishInitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags)
     iFormFlags &= 0xFFDFFFFF;
 }
 
+#ifdef VIBLIVION
+void TESObjectREFR::PrefetchAnimation(int aiStage)
+{
+    NiNode* p3d = (NiNode*)(NiAVObject*)m_spData3D;
+    if (aiStage == 0)
+    {
+        VIBLIVION_PREFETCH(data.pObjectReference);
+        VIBLIVION_PREFETCH(p3d);
+        return;
+    }
+    if (!p3d || !p3d->m_kChildren.m_usSize)
+        return;
+    if (aiStage == 1)
+        VIBLIVION_PREFETCH(p3d->m_kChildren.m_pBase);
+    else if (NiAVObject* p0 = p3d->m_kChildren.m_pBase[0])
+        VIBLIVION_PREFETCH(p0);
+}
+#endif
+
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x004E3F30 XB1.2.1 0x82217E50 PC1.2 0x004E3F30 PC1.1 0x004D8060 PC1.0 0x004D8220 XB1.0 ?.
 void TESObjectREFR::UpdateAnimation()
@@ -7289,6 +7308,30 @@ void TESObjectREFR::LoadControllerManager(NiControllerManager* apManager, NiAVOb
             pseq->LoadGame(afTime);
             if (apObj3D && HasParticleSystem(apObj3D))
             {
+#ifdef VIBLIVION
+                double dSequenceTime = (double)pseq->GetOffset() + (double)afTime;
+                if (!_finite(dSequenceTime) || dSequenceTime < 0.0)
+                    dSequenceTime = 0.0;
+                else if (dSequenceTime > 300.0)
+                    dSequenceTime = 300.0;
+                float fstartTime = (float)((double)afTime - dSequenceTime);
+                if (fstartTime < 0.0f)
+                    fstartTime = 0.0f;
+                float fStepTime = (float)(((double)afTime - (double)fstartTime) / 20.0);
+                fStepTime = (fStepTime < 0.016666600480675697f) ? 0.016666600480675697f : fStepTime;
+                float fCur = fstartTime;
+                if (fCur < afTime)
+                {
+                    do
+                    {
+                        apObj3D->UpdateSelected(fCur);
+                        float fNext = fCur + fStepTime;
+                        if (fNext <= fCur)
+                            break;
+                        fCur = fNext;
+                    } while (fCur < afTime);
+                }
+#else
                 float fsequenceTime = pseq->GetOffset() + afTime;
                 float fStepTime = fsequenceTime;
                 float fstartTime = afTime - fsequenceTime;
@@ -7305,6 +7348,7 @@ void TESObjectREFR::LoadControllerManager(NiControllerManager* apManager, NiAVOb
                         fCur += fStepTime;
                     } while (fCur < afTime);
                 }
+#endif
             }
             banyFound = true;
         }

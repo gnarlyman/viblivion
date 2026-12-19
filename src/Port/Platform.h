@@ -71,6 +71,10 @@ namespace port
     void ShutdownThreads();
     // Sets an ini key for this session only: reads return it, writes of the key are dropped (POSIX).
     void SetSessionIni(const char* apSection, const char* apKey, const char* apValue);
+    // This thread's ini reads and writes go to the file, past the session overrides (POSIX).
+    void SetIniFileOnly(bool abOn);
+    // Serves apPath from memory for this session, seeded from apSource (empty if missing); never saved (POSIX).
+    void SetMemoryIni(const char* apPath, const char* apSource);
     // Posts a quit, as WM_CLOSE to the window did.
     void RequestQuit();
     // UTF-8 clipboard text (null when empty); release with FreeClipboardText.

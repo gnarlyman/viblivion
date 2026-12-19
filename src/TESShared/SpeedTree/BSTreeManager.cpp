@@ -415,7 +415,28 @@ void BSTreeManager::Update(NiCamera* apCamera, bool abMenuMode)
 {
     if (!abMenuMode)
     {
+#ifdef VIBLIVION
+        static double s_dSpeedTreeTimeRemainder = 0.0;
+        static float s_fPrevSpeedTreeTime = 0.0f;
+        float fDt = appTimer.GetSeconds();
+        if (g_fSpeedTreeTime != s_fPrevSpeedTreeTime)
+            s_dSpeedTreeTimeRemainder = 0.0;
+        if (!_finite(g_fSpeedTreeTime) || g_fSpeedTreeTime < 0.0f || g_fSpeedTreeTime >= 65536.0f)
+        {
+            g_fSpeedTreeTime = (_finite(g_fSpeedTreeTime) && g_fSpeedTreeTime >= 0.0f) ? fmodf(g_fSpeedTreeTime, 65536.0f) : 0.0f;
+            s_dSpeedTreeTimeRemainder = 0.0;
+        }
+        if (_finite(fDt) && fDt > 0.0f)
+        {
+            double dExact = (double)g_fSpeedTreeTime + (s_dSpeedTreeTimeRemainder + (double)fDt);
+            float fNext = (float)dExact;
+            s_dSpeedTreeTimeRemainder = dExact - (double)fNext;
+            g_fSpeedTreeTime = fNext;
+        }
+        s_fPrevSpeedTreeTime = g_fSpeedTreeTime;
+#else
         g_fSpeedTreeTime += appTimer.GetSeconds();
+#endif
         CSpeedTreeRT::SetTime(g_fSpeedTreeTime);
     }
     float fcamDir[3];
@@ -481,6 +502,24 @@ void BSTreeManager::Update(NiCamera* apCamera, bool abMenuMode)
     else
         g_fCanopyShadowGrassMult = 0.0f;
 }
+
+#ifdef VIBLIVION
+void BSTreeManager::SyncCamera(NiCamera* apCamera)
+{
+    if (!apCamera)
+        return;
+    float fCamLoc[3];
+    float fCamDir[3];
+    const NiTransform& kWorld = apCamera->GetWorldTransform();
+    fCamLoc[0] = kWorld.m_Translate.x;
+    fCamLoc[1] = kWorld.m_Translate.y;
+    fCamLoc[2] = kWorld.m_Translate.z;
+    fCamDir[0] = -kWorld.m_Rotate.GetEntry(0, 0);
+    fCamDir[1] = -kWorld.m_Rotate.GetEntry(1, 0);
+    fCamDir[2] = -kWorld.m_Rotate.GetEntry(2, 0);
+    CSpeedTreeRT::SetCamera(fCamLoc, fCamDir);
+}
+#endif
 
 // Reapplies the tree LOD distance limits to every cached tree model.
 // Name src: OR PDB.
@@ -672,6 +711,23 @@ void BSTreeManager::UpdateWindMatrices()
     float fTotal = 0.0f;
     for (SInt32 i = 0; i < 4; i++)
     {
+#ifdef VIBLIVION
+        static double s_adWindPhase[4];
+        static float s_afPrevWindPhase[4];
+        if (g_afWindPhase[i] != s_afPrevWindPhase[i])
+            s_adWindPhase[i] = _finite(g_afWindPhase[i]) ? (double)g_afWindPhase[i] : 0.0;
+        double dPhase = s_adWindPhase[i];
+        if (_finite(appTimer.fDelta))
+            dPhase += (double)appTimer.fDelta;
+        if (fWindSpeed != 0.0f && _finite(fWindSpeed) && _finite(s_fLastWindSpeed))
+            dPhase = dPhase * (double)s_fLastWindSpeed / (double)fWindSpeed;
+        s_adWindPhase[i] = dPhase;
+        g_afWindPhase[i] = (float)dPhase;
+        s_afPrevWindPhase[i] = g_afWindPhase[i];
+        double dScale = (double)fWindSpeed * 20.0;
+        float fSin = (float)sin(fmod((double)g_afWindFrequency[i][0] * dScale * dPhase, 6.2831853071795865));
+        float fCos = (float)cos(fmod((double)g_afWindFrequency[i][1] * dScale * dPhase, 6.2831853071795865));
+#else
         float fPhase = g_afWindPhase[i] + appTimer.fDelta;
         g_afWindPhase[i] = fPhase;
         if (fWindSpeed != 0.0f)
@@ -684,6 +740,7 @@ void BSTreeManager::UpdateWindMatrices()
         float fScale = fWindSpeed * 20.0f;
         float fSin = sinf(g_afWindFrequency[i][0] * fScale * g_afWindPhase[i]);
         float fCos = cosf(g_afWindFrequency[i][1] * fScale * g_afWindPhase[i]);
+#endif
         if (i == 2)
         {
             float fAbsSin = fabsf(fSin);
