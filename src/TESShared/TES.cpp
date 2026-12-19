@@ -109,6 +109,7 @@
 #include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysAirFieldModifier.h"
 #include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysData.h"
 #include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysTurbulenceFieldModifier.h"
+#include "Gamebryo2.0/CORELIBS/NiParticle/NiPSysUpdateCtlr.h"
 #endif
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiFile.h"
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiStaticDataManager.h"
@@ -1954,6 +1955,34 @@ namespace
                 }
             }
         }
+
+        // NiPSysUpdateCtlr steps NiParticleSystem in its unbounded CLAMP m_fScaledTime (m_fWeightedLastTime + m_fPhase)
+        // domain rather than raw fCellAppTime. Rebase that scaled timeline and return the matching particle delta.
+        static bool RebasePSysUpdateCtlr(NiTimeController* apChain, double& ardPSysShift)
+        {
+            for (NiTimeController* pkCtlr = apChain; pkCtlr; pkCtlr = pkCtlr->GetNext())
+            {
+                if (!NiIsKindOf(NiPSysUpdateCtlr, pkCtlr))
+                    continue;
+                ardPSysShift = 0.0;
+                float& rfWeighted = pkCtlr->*(&NiTimeControllerRebase::m_fWeightedLastTime);
+                float& rfScaled = pkCtlr->*(&NiTimeControllerRebase::m_fScaledTime);
+                if (IsShiftableCellTimestamp(rfWeighted) &&
+                    (rfWeighted < 0.0f || rfWeighted >= kCellAppTimeRebaseThreshold))
+                {
+                    float fMod = fmodf(rfWeighted, kCellAppTimeRebasePeriod);
+                    if (!_finite(fMod) || fMod < 0.0f)
+                        fMod = 0.0f;
+                    double dNewWeighted = (double)kCellAppTimeRebaseBase + (double)fMod;
+                    ardPSysShift = dNewWeighted - (double)rfWeighted;
+                    rfWeighted = (float)dNewWeighted;
+                    if (IsShiftableCellTimestamp(rfScaled))
+                        rfScaled = (float)((double)rfScaled + ardPSysShift);
+                }
+                return true;
+            }
+            return false;
+        }
     };
 
     struct NiControllerSequenceRebase : NiControllerSequence
@@ -2163,9 +2192,22 @@ namespace
         }
         if (NiIsKindOf(NiParticleSystem, apObj))
         {
-            NiParticleSystemRebase::Shift((NiParticleSystem*)apObj, adShift);
-            if (NiIsKindOf(NiMeshParticleSystem, apObj))
-                NiMeshParticleSystemRebase::Shift((NiMeshParticleSystem*)apObj, adShift);
+            double dPSysShift = adShift;
+            if (NiTimeControllerRebase::RebasePSysUpdateCtlr(apObj->GetControllers(), dPSysShift))
+            {
+                if (dPSysShift != 0.0)
+                {
+                    NiParticleSystemRebase::Shift((NiParticleSystem*)apObj, dPSysShift);
+                    if (NiIsKindOf(NiMeshParticleSystem, apObj))
+                        NiMeshParticleSystemRebase::Shift((NiMeshParticleSystem*)apObj, dPSysShift);
+                }
+            }
+            else
+            {
+                NiParticleSystemRebase::Shift((NiParticleSystem*)apObj, adShift);
+                if (NiIsKindOf(NiMeshParticleSystem, apObj))
+                    NiMeshParticleSystemRebase::Shift((NiMeshParticleSystem*)apObj, adShift);
+            }
         }
         else if (NiIsKindOf(NiParticleMeshes, apObj))
         {
