@@ -563,7 +563,8 @@ void SetLight3x(SInt32 aiSlot, ShadowSceneLight* apLight, float afScale)
     afColor[2] *= fTint;
     if (bFlag)
     {
-        if (fTint > 1.0f)
+        // Darkened actors (fForcedDarkness < 1) get no point light at all.
+        if (afScale < 1.0f)
         {
             afColor[0] = NiColor::BLACK.r;
             afColor[1] = NiColor::BLACK.g;
@@ -651,7 +652,8 @@ void BSShaderLightingProperty::SetLight1x2x(SInt32 aiSlot, ShadowSceneLight* apL
     afColor[2] *= fTint;
     if (bPoint)
     {
-        if (fTint > 1.0f)
+        // Darkened actors (fForcedDarkness < 1) get no point light at all.
+        if (afScale < 1.0f)
         {
             *(NiColor*)afColor = NiColor::BLACK;
         }
