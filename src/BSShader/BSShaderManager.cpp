@@ -1244,6 +1244,37 @@ BSShaderAccumulator* BSShaderManager::GetAccumulator()
     return g_spShaderAccumulator;
 }
 
+#ifdef VIBLIVION
+extern NiPointer<NiD3DPixelShader> g_aspLighting30PixelShadersA[39];
+extern NiPointer<NiD3DPixelShader> g_aspLighting30PixelShadersB[39];
+
+template <class T> static void ReleaseAll(NiPointer<T>* apArray, UInt32 auiCount)
+{
+    for (UInt32 i = 0; i < auiCount; ++i)
+        apArray[i] = 0;
+}
+
+// Empties the static pass and shader program arrays, as the shader destructors do. NiStaticDataManager::Shutdown
+// frees the pass pool, and Renderer::Kill the renderer; if an entry is still set then, the CRT releases it at exit
+// into freed memory, which crashes when that memory has been unmapped (G-154).
+static void ReleaseStaticShaderData()
+{
+    ReleaseAll(Lighting30Shader::spVertexShader, 32);
+    ReleaseAll(g_aspLighting30PixelShadersA, 39);
+    ReleaseAll(g_aspLighting30PixelShadersB, 39);
+    ReleaseAll(Lighting30Shader::spPass, 54);
+    ReleaseAll(ShadowLightShader::pVertexShader, 129);
+    ReleaseAll(ShadowLightShader::pPixelShader, SHADOWLIGHT_PIXEL_SHADER_COUNT);
+    ReleaseAll(ShadowLightShader::spPass, BSSM_SHADOWLIGHT_PASS_COUNT);
+    ReleaseAll(PrecipitationShader::spVertexShader, 4);
+    ReleaseAll(PrecipitationShader::spPixelShader, 2);
+    ReleaseAll(PrecipitationShader::spPass, 1);
+    ReleaseAll(g_aspSkinPasses, 20);
+    ReleaseAll(g_aspParallaxPasses, 60);
+    ReleaseAll(g_aspSpeedTreeBranchPasses, 28);
+}
+#endif
+
 // Releases the shader slots and the shared shader resources.
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x007B8530 XB1.2.1 0x826CD528 PC1.2 0x007C70A0 PC1.1 0x00852D50 PC1.0 0x00850B60 XB1.0 ?.
@@ -1266,6 +1297,10 @@ void BSShaderManager::Free(bool abFinal)
                 g_apShaderSDInfo[i] = 0;
             }
         }
+#ifdef VIBLIVION
+        // Port fix: a shader still referenced above is not destroyed, so its destructor never empties these arrays.
+        ReleaseStaticShaderData();
+#endif
         FreeParticleGeometry();
         FreeBoltGeometry();
         g_spShaderNormalizationCubeMap = 0;
