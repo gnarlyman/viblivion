@@ -1336,6 +1336,35 @@ void BSShaderManager::Free(bool abFinal)
         g_pTexturePalette = 0;
         TallGrassShaderProperty::ClearStaticMaps();
         DistantLODShaderProperty::ClearStaticMaps();
+#ifdef VIBLIVION
+        // G-154 test trigger: VIBLIVION_G154_HOLD=<slot>[,<slot>...] keeps one extra reference on those shader slots,
+        // as geometry that is still alive at quit does (slot 4 SpeedTreeBranchShader, 26 Lighting30Shader).
+        {
+            char acHold[64] = {0};
+            if (GetEnvironmentVariableA("VIBLIVION_G154_HOLD", acHold, sizeof(acHold)) > 0)
+            {
+                for (char* p = acHold; *p;)
+                {
+                    SInt32 iSlot = atoi(p);
+                    if (iSlot >= 0 && iSlot < 28 && g_apShaderSDInfo[iSlot] && g_apShaderSDInfo[iSlot]->spShader)
+                    {
+                        g_apShaderSDInfo[iSlot]->spShader->IncRefCount();
+                        G154Log("Free: holding shader slot %d\n", iSlot);
+                    }
+                    while (*p && *p != ',')
+                        ++p;
+                    if (*p == ',')
+                        ++p;
+                }
+            }
+            char acSlots[512] = {0};
+            int iLen = 0;
+            for (SInt32 i = 0; i < 28 && iLen < (int)sizeof(acSlots) - 16; i++)
+                if (g_apShaderSDInfo[i] && g_apShaderSDInfo[i]->spShader)
+                    iLen += sprintf(acSlots + iLen, " %d:%u", i, g_apShaderSDInfo[i]->spShader->GetRefCount());
+            G154Log("Free: slot:refcount%s\n", acSlots);
+        }
+#endif
         for (SInt32 i = 0; i < 28; i++)
         {
             if (g_apShaderSDInfo[i])
