@@ -436,11 +436,35 @@ void bhkWorld::SyncInterpolatedBodies(
             if (pTarget->GetWorldTransform() != kPrevWorld)
             {
                 UpdateInterpolatedHierarchy(pTarget, kPrevWorld, apSaveFn, apSaveCtx);
-                for (NiNode* pUp = pTarget->GetParent(); pUp; pUp = pUp->GetParent())
+                if (apSaveFn)
                 {
-                    if (apSaveFn)
-                        apSaveFn(pUp, apSaveCtx);
-                    pUp->UpdateWorldBound();
+                    const NiBound& kTargetBound = pTarget->GetWorldBound();
+                    const float fChildR = kTargetBound.GetRadius();
+                    if (fChildR > 0.0f)
+                    {
+                        for (NiNode* pUp = pTarget->GetParent(); pUp; pUp = pUp->GetParent())
+                        {
+                            NiBound kAncBound = pUp->GetWorldBound();
+                            const float fAncR = kAncBound.GetRadius();
+                            if (fAncR >= fChildR)
+                            {
+                                const float fDiffR = fAncR - fChildR;
+                                if ((kAncBound.GetCenter() - kTargetBound.GetCenter()).SqrLength() <= fDiffR * fDiffR)
+                                    break;
+                            }
+                            apSaveFn(pUp, apSaveCtx);
+                            if (fAncR <= 0.0f)
+                                kAncBound = kTargetBound;
+                            else
+                                kAncBound.Merge(&kTargetBound);
+                            pUp->SetWorldBound(kAncBound);
+                        }
+                    }
+                }
+                else
+                {
+                    for (NiNode* pUp = pTarget->GetParent(); pUp; pUp = pUp->GetParent())
+                        pUp->UpdateWorldBound();
                 }
             }
         }

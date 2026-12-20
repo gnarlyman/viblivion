@@ -113,6 +113,7 @@ namespace SimInterp
         const float kCamSnapDistSq = 1024.0f * 1024.0f;
         const float kCameraCasterSphereRadius = 8.0f;
         const UInt32 kMaxNodesPerEntity = 4096u;
+        const UInt8 kNodeFlagSkipInterp = 1u;
 
         struct NodePose
         {
@@ -121,6 +122,7 @@ namespace SimInterp
             NiQuaternion localQ;
             NiPoint3 colScale;
             float localS;
+            UInt8 flags;
         };
 
         struct EntityPose
@@ -357,6 +359,7 @@ namespace SimInterp
         {
             NiAVObject* obj;
             NiTransform parentWorld;
+            bool parentMoved;
         };
 
         struct BoundWalkFrame
@@ -703,64 +706,75 @@ namespace SimInterp
 
         inline NiQuaternion SlerpShortest(float fAlpha, const NiQuaternion& arP, const NiQuaternion& arQ)
         {
-            NiQuaternion kP = arP;
-            NiQuaternion kQ = arQ;
-            NormalizeQuat(kP);
-            NormalizeQuat(kQ);
-
             if (fAlpha <= 0.0f)
-                return kP;
+                return arP;
             if (fAlpha >= 1.0f)
-                return kQ;
+                return arQ;
 
-            const double dPw = kP.m_fW;
-            const double dPx = kP.m_fX;
-            const double dPy = kP.m_fY;
-            const double dPz = kP.m_fZ;
-            double dQw = kQ.m_fW;
-            double dQx = kQ.m_fX;
-            double dQy = kQ.m_fY;
-            double dQz = kQ.m_fZ;
+            const float fPw = arP.m_fW;
+            const float fPx = arP.m_fX;
+            const float fPy = arP.m_fY;
+            const float fPz = arP.m_fZ;
+            float fQw = arQ.m_fW;
+            float fQx = arQ.m_fX;
+            float fQy = arQ.m_fY;
+            float fQz = arQ.m_fZ;
 
-            double dCos = dPw * dQw + dPx * dQx + dPy * dQy + dPz * dQz;
-            if (dCos < 0.0)
+            float fCos = fPw * fQw + fPx * fQx + fPy * fQy + fPz * fQz;
+            if (fCos < 0.0f)
             {
-                dCos = -dCos;
-                dQw = -dQw;
-                dQx = -dQx;
-                dQy = -dQy;
-                dQz = -dQz;
+                fCos = -fCos;
+                fQw = -fQw;
+                fQx = -fQx;
+                fQy = -fQy;
+                fQz = -fQz;
             }
 
-            const double dT = (double)fAlpha;
-            double dW0;
-            double dW1;
-            if (dCos > 0.99995)
+            if (fCos >= 0.9999995f)
+                return arP;
+
+            float fW0;
+            float fW1;
+            if (fCos > 0.9995f)
             {
-                dW0 = 1.0 - dT;
-                dW1 = dT;
+                fW0 = 1.0f - fAlpha;
+                fW1 = fAlpha;
             }
             else
             {
-                if (dCos > 1.0)
-                    dCos = 1.0;
-                const double dTheta = acos(dCos);
-                const double dSin = sin(dTheta);
-                if (dSin > 1e-12)
+                if (fCos > 1.0f)
+                    fCos = 1.0f;
+                const float fTheta = acosf(fCos);
+                const float fSin = sinf(fTheta);
+                if (fSin > 1e-6f)
                 {
-                    dW0 = sin((1.0 - dT) * dTheta) / dSin;
-                    dW1 = sin(dT * dTheta) / dSin;
+                    const float fInvSin = 1.0f / fSin;
+                    fW0 = sinf((1.0f - fAlpha) * fTheta) * fInvSin;
+                    fW1 = sinf(fAlpha * fTheta) * fInvSin;
                 }
                 else
                 {
-                    dW0 = 1.0 - dT;
-                    dW1 = dT;
+                    fW0 = 1.0f - fAlpha;
+                    fW1 = fAlpha;
                 }
             }
 
-            NiQuaternion kRes((float)(dW0 * dPw + dW1 * dQw), (float)(dW0 * dPx + dW1 * dQx),
-                (float)(dW0 * dPy + dW1 * dQy), (float)(dW0 * dPz + dW1 * dQz));
-            NormalizeQuat(kRes);
+            NiQuaternion kRes(
+                fW0 * fPw + fW1 * fQw, fW0 * fPx + fW1 * fQx, fW0 * fPy + fW1 * fQy, fW0 * fPz + fW1 * fQz);
+            const float fLenSq
+                = kRes.m_fW * kRes.m_fW + kRes.m_fX * kRes.m_fX + kRes.m_fY * kRes.m_fY + kRes.m_fZ * kRes.m_fZ;
+            if (fLenSq > 1e-20f)
+            {
+                const float fInvLen = 1.0f / sqrtf(fLenSq);
+                kRes.m_fW *= fInvLen;
+                kRes.m_fX *= fInvLen;
+                kRes.m_fY *= fInvLen;
+                kRes.m_fZ *= fInvLen;
+            }
+            else
+            {
+                kRes = NiQuaternion::IDENTITY;
+            }
             return kRes;
         }
 
@@ -799,16 +813,21 @@ namespace SimInterp
         {
             if (!apObj)
                 return false;
-            bhkNiCollisionObject* pCol = bhkNiCollisionObject::GetbhkNiCollisionObject(apObj);
-            if (!pCol || !pCol->QActive() || pCol->QKeyframe() || pCol->QReset())
+            NiCollisionObject* pRawCol = apObj->GetCollisionObject();
+            if (!pRawCol)
                 return false;
-            if (NiIsKindOf(bhkBlendCollisionObject, pCol))
+            if (NiIsKindOf(bhkBlendCollisionObject, pRawCol))
             {
-                bhkBlendCollisionObject* pBlend = static_cast<bhkBlendCollisionObject*>(pCol);
-                return pBlend->QHeirGain() == 0.0f && (pBlend->QVelGain() == 0.0f || pBlend->QBlendPos());
+                bhkBlendCollisionObject* pBlend = static_cast<bhkBlendCollisionObject*>(pRawCol);
+                if (pBlend->QHeirGain() != 0.0f || (!pBlend->QBlendPos() && pBlend->QVelGain() != 0.0f))
+                    return false;
+                return pBlend->QActive() && !pBlend->QKeyframe() && !pBlend->QReset();
             }
-            if (NiIsKindOf(bhkCollisionObject, pCol))
+            if (NiIsKindOf(bhkCollisionObject, pRawCol))
             {
+                bhkCollisionObject* pCol = static_cast<bhkCollisionObject*>(pRawCol);
+                if (!pCol->QActive() || pCol->QKeyframe() || pCol->QReset())
+                    return false;
                 bhkRigidBody* pBody = NiDynamicCast(bhkRigidBody, pCol->GetWorldObject());
                 return pBody && **pBody && pBody->QOkToMove() && pBody->GetMotionType() < hkMotion::MOTION_KEYFRAMED;
             }
@@ -817,7 +836,7 @@ namespace SimInterp
 
         inline bool IsWorldSpaceParticleNode(NiAVObject* apObj)
         {
-            return apObj && NiIsKindOf(NiParticleSystem, apObj)
+            return apObj && !apObj->IsNode() && NiIsKindOf(NiParticleSystem, apObj)
                 && static_cast<NiParticleSystem*>(apObj)->GetWorldSpace();
         }
 
@@ -883,6 +902,7 @@ namespace SimInterp
                 const NiMatrix3 kEffRotate = GetEffectiveLocalRotate(pObj, apRoot);
                 DecomposeRotate(kEffRotate, kPose.localQ, kPose.colScale);
                 kPose.localS = kLocal.m_fScale;
+                kPose.flags = (IsDynamicRagdollNode(pObj) || IsWorldSpaceParticleNode(pObj)) ? kNodeFlagSkipInterp : 0u;
                 arOut.push_back(kPose);
 
                 NiNode* pNode = pObj->IsNode();
@@ -974,6 +994,23 @@ namespace SimInterp
                 if (!pPoses[s].ref && pPoses[s].root == apRoot && !pPoses[s].is1stPerson)
                     return true;
                 s = (s + 1u) & uiMask;
+            }
+            return false;
+        }
+
+        inline bool HasCapturedRoot(const Snapshot& arSnap, const NiAVObject* apRoot)
+        {
+            if (!apRoot || arSnap.entities.empty() || arSnap.rootSlots.empty())
+                return false;
+            const SnapshotRootSlot* const pRoots = arSnap.rootSlots.data();
+            const UInt32 uiMask = arSnap.indexMask;
+            const UInt32 uiStamp = arSnap.indexStamp;
+            UInt32 rs = HashPtr(apRoot) & uiMask;
+            while (pRoots[rs].stamp == uiStamp)
+            {
+                if (pRoots[rs].root == apRoot)
+                    return true;
+                rs = (rs + 1u) & uiMask;
             }
             return false;
         }
@@ -1124,6 +1161,8 @@ namespace SimInterp
         {
             if (!apRoot || apRoot->GetAppCulled())
                 return false;
+            if (!apRoot->IsNode() && !apRoot->GetControllers())
+                return false;
             NiAVObject* apStack[64];
             UInt32 uiTop = 0;
             apStack[uiTop++] = apRoot;
@@ -1173,7 +1212,8 @@ namespace SimInterp
             return false;
         }
 
-        template <class Fn> inline void ForEachActiveAnimatedCellCell(TESObjectCELL* apCell, Fn& arFn)
+        template <class Fn>
+        inline void ForEachActiveAnimatedCellCell(TESObjectCELL* apCell, Fn& arFn, const Snapshot* apFilterSnap = 0)
         {
             if (!apCell || !apCell->GetAttached())
                 return;
@@ -1188,6 +1228,8 @@ namespace SimInterp
                     NiAVObject* pRefRoot = pActiveQuad->GetAt(i);
                     if (!pRefRoot || pRefRoot->GetAppCulled())
                         continue;
+                    if (apFilterSnap && !HasCapturedRoot(*apFilterSnap, pRefRoot))
+                        continue;
                     TESObjectREFR* pRef = TESObjectREFR::FindReferenceFor3D(pRefRoot);
                     if (!pRef || pRef->IsActor() || pRef->IsMobileObject() || pRef->GetDeleted() || pRef->GetDisabled())
                         continue;
@@ -1196,14 +1238,15 @@ namespace SimInterp
                     TESBoundObject* pBase = pRef->GetObjectReference();
                     if (!pBase || (ENUM_FORM_ID)pBase->GetFormType() == TREE_ID)
                         continue;
-                    if (!HasActiveTransformAnimation(pRefRoot))
+                    if (!apFilterSnap && !HasActiveTransformAnimation(pRefRoot))
                         continue;
                     arFn(pRef, pRefRoot);
                 }
             }
         }
 
-        template <class Fn> inline void ForEachActiveTempManagedNode(Fn arFn)
+        template <class Fn>
+        inline void ForEachActiveTempManagedNode(Fn arFn, const Snapshot* apFilterSnap = 0)
         {
             if (!tes)
                 return;
@@ -1216,19 +1259,26 @@ namespace SimInterp
                 NiAVObject* pChild = pTempMgr->GetAt(i);
                 if (!pChild || pChild->GetAppCulled())
                     continue;
+                if (apFilterSnap)
+                {
+                    if (HasCapturedRoot(*apFilterSnap, pChild))
+                        arFn(pChild);
+                    continue;
+                }
                 if (HasActiveTransformAnimation(pChild))
                     arFn(pChild);
             }
         }
 
-        template <class Fn> inline void ForEachActiveAnimatedCellRef(Fn arFn)
+        template <class Fn>
+        inline void ForEachActiveAnimatedCellRef(Fn arFn, const Snapshot* apFilterSnap = 0)
         {
             if (!tes)
                 return;
             TESObjectCELL* pIntCell = tes->GetInterior();
             if (pIntCell)
             {
-                ForEachActiveAnimatedCellCell(pIntCell, arFn);
+                ForEachActiveAnimatedCellCell(pIntCell, arFn, apFilterSnap);
                 return;
             }
             GridCellArray* pGrid = tes->GetGridCellA();
@@ -1243,7 +1293,7 @@ namespace SimInterp
                 {
                     GridCell* pSlot = pGrid->Get(x, y);
                     if (pSlot && pSlot->pCell)
-                        ForEachActiveAnimatedCellCell(pSlot->pCell, arFn);
+                        ForEachActiveAnimatedCellCell(pSlot->pCell, arFn, apFilterSnap);
                 }
             }
         }
@@ -1567,23 +1617,27 @@ namespace SimInterp
                     ArrowProjectile* pArrow = dynamic_cast<ArrowProjectile*>(pMob);
                     if (pArrow && pArrow->GetAttachedRef())
                         continue;
+                    NiAVObject* p3D = pMob->Get3D();
+                    if (p3D)
+                        detail::CaptureEntity(kSnap, pMob, p3D, false);
+                    if (!pArrow)
+                    {
+                        MagicBoltProjectile* pBolt = dynamic_cast<MagicBoltProjectile*>(pMob);
+                        if (pBolt && pBolt->GetBoltState() == MagicBoltProjectile::BRANCH)
+                        {
+                            for (MagicBoltProjectile::AreaBolt* pBranch = pBolt->GetAreaBolts(); pBranch;
+                                 pBranch = pBranch->pNext)
+                            {
+                                if (pBranch->spBoltNode && !pBranch->spBoltNode->GetAppCulled())
+                                    detail::CaptureEntity(kSnap, pBolt, pBranch->spBoltNode, false);
+                            }
+                        }
+                    }
+                    continue;
                 }
                 NiAVObject* p3D = pMob->Get3D();
                 if (p3D)
                     detail::CaptureEntity(kSnap, pMob, p3D, false);
-                if (pMob->IsProjectile())
-                {
-                    MagicBoltProjectile* pBolt = dynamic_cast<MagicBoltProjectile*>(pMob);
-                    if (pBolt && pBolt->GetBoltState() == MagicBoltProjectile::BRANCH)
-                    {
-                        for (MagicBoltProjectile::AreaBolt* pBranch = pBolt->GetAreaBolts(); pBranch;
-                             pBranch = pBranch->pNext)
-                        {
-                            if (pBranch->spBoltNode && !pBranch->spBoltNode->GetAppCulled())
-                                detail::CaptureEntity(kSnap, pBolt, pBranch->spBoltNode, false);
-                        }
-                    }
-                }
             }
         }
 
@@ -1604,7 +1658,7 @@ namespace SimInterp
                 NiAVObject* p3D = pMob->Get3D();
                 if (p3D)
                     detail::CaptureEntity(kSnap, pMob, p3D, false);
-                if (pMob->IsProjectile())
+                if (!pArrow)
                 {
                     MagicBoltProjectile* pBolt = dynamic_cast<MagicBoltProjectile*>(pMob);
                     if (pBolt && pBolt->GetBoltState() == MagicBoltProjectile::BRANCH)
@@ -1823,41 +1877,63 @@ namespace SimInterp
                         bInterpEntities ? fAlpha : 1.0f, bHavePair, kPrevSnap, kCurrSnap, fHandYaw, fHandPitch);
                 }
 
-                if (bInterpEntities)
+                ReferenceProcessList* pHigh = g_processManager.GetReferenceProcessList(PROCESS_TYPE_HIGH);
+                if (pHigh && (bInterpEntities || !arState.is3rdPerson))
                 {
-                    ReferenceProcessList* pHigh = g_processManager.GetReferenceProcessList(PROCESS_TYPE_HIGH);
-                    if (pHigh)
+                    for (BSSimpleList<MobileObject*>* pNode = pHigh->GetHead(); pNode; pNode = pNode->m_pkNext)
                     {
-                        for (BSSimpleList<MobileObject*>* pNode = pHigh->GetHead(); pNode; pNode = pNode->m_pkNext)
+                        if (pNode->IsEmpty())
+                            break;
+                        MobileObject* pMob = pNode->m_item;
+                        if (!pMob || pMob == pPlayer || pMob == arState.horse)
+                            continue;
+                        if (pMob->GetDeleted() || pMob->GetDisabled())
+                            continue;
+                        if (pMob->IsActor())
                         {
-                            if (pNode->IsEmpty())
-                                break;
-                            MobileObject* pMob = pNode->m_item;
-                            if (!pMob || pMob == pPlayer || pMob == arState.horse)
-                                continue;
-                            if (pMob->GetDeleted() || pMob->GetDisabled())
-                                continue;
-                            if (!pMob->IsActor() && !pMob->IsProjectile())
-                                continue;
-                            if (pMob->IsProjectile())
+                            if (bInterpEntities)
                             {
-                                ArrowProjectile* pArrow = dynamic_cast<ArrowProjectile*>(pMob);
-                                if (pArrow && pArrow->GetAttachedRef())
-                                    continue;
+                                NiAVObject* p3D = pMob->Get3D();
+                                if (p3D)
+                                    PresentEntity(
+                                        pMob, p3D, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f, 0.0f);
                             }
+                            continue;
+                        }
+                        if (!pMob->IsProjectile())
+                            continue;
+                        ArrowProjectile* pArrow = dynamic_cast<ArrowProjectile*>(pMob);
+                        if (pArrow)
+                        {
+                            if (bInterpEntities && !pArrow->GetAttachedRef())
+                            {
+                                NiAVObject* p3D = pMob->Get3D();
+                                if (p3D)
+                                    PresentEntity(
+                                        pMob, p3D, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f, 0.0f);
+                            }
+                            continue;
+                        }
+                        if (bInterpEntities)
+                        {
                             NiAVObject* p3D = pMob->Get3D();
                             if (p3D)
-                                PresentEntity(pMob, p3D, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f,
-                                    0.0f);
-                            if (pMob->IsProjectile())
-                            {
-                                MagicBoltProjectile* pBolt = dynamic_cast<MagicBoltProjectile*>(pMob);
-                                if (pBolt)
-                                    PresentBoltBranches(pBolt, fAlpha, bHavePair, kPrevSnap, kCurrSnap);
-                            }
+                                PresentEntity(
+                                    pMob, p3D, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f, 0.0f);
+                        }
+                        MagicBoltProjectile* pBolt = dynamic_cast<MagicBoltProjectile*>(pMob);
+                        if (pBolt)
+                        {
+                            if (bInterpEntities)
+                                PresentBoltBranches(pBolt, fAlpha, bHavePair, kPrevSnap, kCurrSnap);
+                            if (!arState.is3rdPerson)
+                                PresentFirstPersonPlayerBolt(pBolt);
                         }
                     }
+                }
 
+                if (bInterpEntities)
+                {
                     ReferenceProcessList* pMidHigh = g_processManager.GetReferenceProcessList(PROCESS_TYPE_MIDDLE_HIGH);
                     if (pMidHigh)
                     {
@@ -1875,7 +1951,7 @@ namespace SimInterp
                             if (p3D)
                                 PresentEntity(pMob, p3D, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f,
                                     0.0f);
-                            if (pMob->IsProjectile())
+                            if (!pArrow)
                             {
                                 MagicBoltProjectile* pBolt = dynamic_cast<MagicBoltProjectile*>(pMob);
                                 if (pBolt)
@@ -1884,17 +1960,19 @@ namespace SimInterp
                         }
                     }
 
-                    detail::ForEachActiveAnimatedCellRef([this, fAlpha, bHavePair, &kPrevSnap, &kCurrSnap](
-                                                             TESObjectREFR* pRef, NiAVObject* pRefRoot) {
-                        PresentEntity(pRef, pRefRoot, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f,
-                            0.0f);
-                    });
+                    detail::ForEachActiveAnimatedCellRef(
+                        [this, fAlpha, bHavePair, &kPrevSnap, &kCurrSnap](TESObjectREFR* pRef, NiAVObject* pRefRoot) {
+                            PresentEntity(
+                                pRef, pRefRoot, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f, 0.0f);
+                        },
+                        &kCurrSnap);
 
-                    detail::ForEachActiveTempManagedNode([this, fAlpha, bHavePair, &kPrevSnap, &kCurrSnap](
-                                                             NiAVObject* pTempRoot) {
-                        PresentEntity(0, pTempRoot, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f,
-                            0.0f);
-                    });
+                    detail::ForEachActiveTempManagedNode(
+                        [this, fAlpha, bHavePair, &kPrevSnap, &kCurrSnap](NiAVObject* pTempRoot) {
+                            PresentEntity(
+                                0, pTempRoot, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap, 0.0f, 0.0f);
+                        },
+                        &kCurrSnap);
 
                     detail::ForEachActiveTempEffect3D([this, fAlpha, bHavePair, &kPrevSnap, &kCurrSnap](
                                                           BSTempEffect*, NiAVObject* pEffectRoot) {
@@ -1924,27 +2002,6 @@ namespace SimInterp
                         if (pSunGlareNode && !pSunGlareNode->GetAppCulled())
                             PresentEntity(0, pSunGlareNode, false, false, 0, fAlpha, bHavePair, kPrevSnap, kCurrSnap,
                                 0.0f, 0.0f, true);
-                    }
-                }
-
-                // Keep active 1st-person player shock bolts anchored to the presented 1st-person MagicNode even on
-                // pure live-look frames when fAlpha == 1.0f.
-                if (!arState.is3rdPerson)
-                {
-                    ReferenceProcessList* pHighBolts = g_processManager.GetReferenceProcessList(PROCESS_TYPE_HIGH);
-                    if (pHighBolts)
-                    {
-                        for (BSSimpleList<MobileObject*>* pNode = pHighBolts->GetHead(); pNode; pNode = pNode->m_pkNext)
-                        {
-                            if (pNode->IsEmpty())
-                                break;
-                            MobileObject* pMob = pNode->m_item;
-                            if (!pMob || !pMob->IsProjectile() || pMob->GetDeleted() || pMob->GetDisabled())
-                                continue;
-                            MagicBoltProjectile* pBolt = dynamic_cast<MagicBoltProjectile*>(pMob);
-                            if (pBolt)
-                                PresentFirstPersonPlayerBolt(pBolt);
-                        }
                     }
                 }
             }
@@ -2125,7 +2182,14 @@ namespace SimInterp
                 if (rSlot.key == apObj)
                 {
                     if (abRestoreLocal)
-                        rScratch.savedNodes.data()[rSlot.index].restoreLocal = true;
+                    {
+                        detail::SavedNode& rExisting = rScratch.savedNodes.data()[rSlot.index];
+                        if (!rExisting.restoreLocal)
+                        {
+                            rExisting.origLocal = apObj->GetLocalTransform();
+                            rExisting.restoreLocal = true;
+                        }
+                    }
                     return;
                 }
                 uiSlot = (uiSlot + 1u) & uiMask;
@@ -2134,7 +2198,8 @@ namespace SimInterp
             apObj->IncRefCount();
             detail::SavedNode kSaved;
             kSaved.obj = apObj;
-            kSaved.origLocal = apObj->GetLocalTransform();
+            if (abRestoreLocal)
+                kSaved.origLocal = apObj->GetLocalTransform();
             kSaved.origWorld = apObj->GetWorldTransform();
             kSaved.origBound = apObj->GetWorldBound();
             kSaved.restoreLocal = abRestoreLocal;
@@ -2201,20 +2266,48 @@ namespace SimInterp
             if (!m_pScratch)
                 return;
 
+            NiNode* const pRootNode = apRoot->IsNode();
+            const bool bWillRecomputeNodeBounds
+                = pRootNode != 0 && (!bFullTreeMatch || pCurrPose->nodes.size() < detail::kMaxNodesPerEntity);
+
             std::vector<detail::EntityWalkItem>& rEntityStack = m_pScratch->entityStack;
             rEntityStack.clear();
 
             NiTransform kRootParentWorld;
-            if (apRoot->GetParent())
-                kRootParentWorld = apRoot->GetParent()->GetWorldTransform();
+            bool bRootParentMoved = false;
+            if (NiNode* pRootParent = apRoot->GetParent())
+            {
+                kRootParentWorld = pRootParent->GetWorldTransform();
+                // Riders/attachments parented to an already-interpolated entity (e.g., player mounted on a horse)
+                // must propagate the parent's presentation delta even when their own local pose is unchanged.
+                const detail::PresentationScratch& rScr = *m_pScratch;
+                if (!rScr.savedNodes.empty())
+                {
+                    const detail::SavedNodeSlot* const pSlots = rScr.hashSlots.data();
+                    UInt32 uiSlot = detail::HashPtr(pRootParent) & rScr.hashMask;
+                    while (pSlots[uiSlot].stamp == rScr.hashStamp)
+                    {
+                        if (pSlots[uiSlot].key == pRootParent)
+                        {
+                            bRootParentMoved = true;
+                            break;
+                        }
+                        uiSlot = (uiSlot + 1u) & rScr.hashMask;
+                    }
+                }
+            }
             else
+            {
                 kRootParentWorld.MakeIdentity();
+            }
 
             detail::EntityWalkItem kFirstItem;
             kFirstItem.obj = apRoot;
             kFirstItem.parentWorld = kRootParentWorld;
+            kFirstItem.parentMoved = bRootParentMoved;
             rEntityStack.push_back(kFirstItem);
             UInt32 uiNodeIndex = 0;
+            bool bAnyNodeMutated = false;
 
             while (!rEntityStack.empty() && uiNodeIndex < detail::kMaxNodesPerEntity)
             {
@@ -2225,84 +2318,123 @@ namespace SimInterp
                     continue;
 
                 const UInt32 uiCurIdx = uiNodeIndex++;
+                const bool bNodeMatch = bFullTreeMatch && uiCurIdx < pCurrPose->nodes.size()
+                    && pCurrPose->nodes[uiCurIdx].ptr == pObj && pPrevPose->nodes[uiCurIdx].ptr == pObj;
+                NiNode* const pNode = pObj->IsNode();
                 NiTransform kNewWorld;
+                bool bChildParentMoved = false;
 
-                if (detail::IsDynamicRagdollNode(pObj) || detail::IsWorldSpaceParticleNode(pObj))
+                const bool bSkipInterp = bNodeMatch
+                    ? ((pCurrPose->nodes[uiCurIdx].flags & detail::kNodeFlagSkipInterp) != 0)
+                    : (detail::IsDynamicRagdollNode(pObj) || detail::IsWorldSpaceParticleNode(pObj));
+
+                if (bSkipInterp)
                 {
                     kNewWorld = pObj->GetWorldTransform();
                 }
                 else
                 {
-                    NiTransform kLocal = pObj->GetLocalTransform();
-                    NiQuaternion kPureQ;
-                    NiPoint3 kColScale(1.0f, 1.0f, 1.0f);
-                    const bool bNodeMatch = bFullTreeMatch && uiCurIdx < pCurrPose->nodes.size()
-                        && pCurrPose->nodes[uiCurIdx].ptr == pObj && pPrevPose->nodes[uiCurIdx].ptr == pObj;
-                    if (bNodeMatch)
+                    const bool bIsRootWithOverride
+                        = (pObj == apRoot) && (bHasRootDelta || apOverrideRootRot != 0 || abLockRootRotToCurr);
+                    bool bUnchangedLocal = false;
+                    if (bNodeMatch && !bIsRootWithOverride)
                     {
                         const detail::NodePose& kN0 = pPrevPose->nodes[uiCurIdx];
                         const detail::NodePose& kN1 = pCurrPose->nodes[uiCurIdx];
-                        kLocal.m_Translate = kN0.localT + (kN1.localT - kN0.localT) * fUseAlpha;
-                        kLocal.m_fScale = kN0.localS + (kN1.localS - kN0.localS) * fUseAlpha;
-                        if (pObj == apRoot && abLockRootRotToCurr)
-                        {
-                            kPureQ = kN1.localQ;
-                            detail::NormalizeQuat(kPureQ);
-                            kColScale = kN1.colScale;
-                        }
-                        else
-                        {
-                            kPureQ = detail::SlerpShortest(fUseAlpha, kN0.localQ, kN1.localQ);
-                            kColScale = kN0.colScale + (kN1.colScale - kN0.colScale) * fUseAlpha;
-                        }
+                        const float fQDot = kN0.localQ.m_fW * kN1.localQ.m_fW + kN0.localQ.m_fX * kN1.localQ.m_fX
+                            + kN0.localQ.m_fY * kN1.localQ.m_fY + kN0.localQ.m_fZ * kN1.localQ.m_fZ;
+                        bUnchangedLocal = fabsf(fQDot) >= 0.9999995f
+                            && detail::DistSq(kN0.localT, kN1.localT) <= 1e-10f
+                            && fabsf(kN0.localS - kN1.localS) <= 1e-6f
+                            && detail::DistSq(kN0.colScale, kN1.colScale) <= 1e-10f;
+                    }
+
+                    if (bUnchangedLocal && !kItem.parentMoved && !abWriteLocal)
+                    {
+                        kNewWorld = pObj->GetWorldTransform();
+                        bChildParentMoved = false;
                     }
                     else
                     {
-                        kLocal.m_Rotate = detail::GetEffectiveLocalRotate(pObj, apRoot);
-                        if (pObj == apRoot && bHasRootDelta && !apOverrideRootRot)
-                            detail::DecomposeRotate(kLocal.m_Rotate, kPureQ, kColScale);
-                    }
-
-                    if (pObj == apRoot && apOverrideRootRot)
-                    {
-                        kLocal.m_Rotate = *apOverrideRootRot;
-                    }
-                    else if (bNodeMatch || (pObj == apRoot && bHasRootDelta))
-                    {
-                        NiMatrix3 kPureRot;
-                        kPureQ.ToRotation(kPureRot);
-                        if (pObj == apRoot && bHasRootDelta)
+                        NiTransform kLocal = pObj->GetLocalTransform();
+                        if (!bUnchangedLocal)
                         {
-                            NiMatrix3 kRotZ;
-                            NiMatrix3 kRotX;
-                            kRotZ.MakeZRotation(fYawDelta);
-                            kRotX.MakeXRotation(fPitchDelta);
-                            kPureRot = kRotZ * kPureRot * kRotX;
+                            NiQuaternion kPureQ;
+                            NiPoint3 kColScale(1.0f, 1.0f, 1.0f);
+                            if (bNodeMatch)
+                            {
+                                const detail::NodePose& kN0 = pPrevPose->nodes[uiCurIdx];
+                                const detail::NodePose& kN1 = pCurrPose->nodes[uiCurIdx];
+                                kLocal.m_Translate = kN0.localT + (kN1.localT - kN0.localT) * fUseAlpha;
+                                kLocal.m_fScale = kN0.localS + (kN1.localS - kN0.localS) * fUseAlpha;
+                                if (pObj == apRoot && abLockRootRotToCurr)
+                                {
+                                    kPureQ = kN1.localQ;
+                                    kColScale = kN1.colScale;
+                                }
+                                else
+                                {
+                                    kPureQ = detail::SlerpShortest(fUseAlpha, kN0.localQ, kN1.localQ);
+                                    kColScale = kN0.colScale + (kN1.colScale - kN0.colScale) * fUseAlpha;
+                                }
+                            }
+                            else
+                            {
+                                kLocal.m_Rotate = detail::GetEffectiveLocalRotate(pObj, apRoot);
+                                if (pObj == apRoot && bHasRootDelta && !apOverrideRootRot)
+                                    detail::DecomposeRotate(kLocal.m_Rotate, kPureQ, kColScale);
+                            }
+
+                            if (pObj == apRoot && apOverrideRootRot)
+                            {
+                                kLocal.m_Rotate = *apOverrideRootRot;
+                            }
+                            else if (bNodeMatch || (pObj == apRoot && bHasRootDelta))
+                            {
+                                NiMatrix3 kPureRot;
+                                kPureQ.ToRotation(kPureRot);
+                                if (pObj == apRoot && bHasRootDelta)
+                                {
+                                    NiMatrix3 kRotZ;
+                                    NiMatrix3 kRotX;
+                                    kRotZ.MakeZRotation(fYawDelta);
+                                    kRotX.MakeXRotation(fPitchDelta);
+                                    kPureRot = kRotZ * kPureRot * kRotX;
+                                    detail::OrthonormalizePureRot(kPureRot);
+                                }
+                                detail::ComposeRotate(kPureRot, kColScale, kLocal.m_Rotate);
+                            }
                         }
-                        detail::OrthonormalizePureRot(kPureRot);
-                        detail::ComposeRotate(kPureRot, kColScale, kLocal.m_Rotate);
+
+                        kNewWorld = kItem.parentWorld * kLocal;
+                        SaveNode(pObj, abWriteLocal);
+                        bAnyNodeMutated = true;
+                        bChildParentMoved = true;
+
+                        const bool bNeedLeafBound = !pNode || !bWillRecomputeNodeBounds || !rEntityStack.empty()
+                            && uiNodeIndex >= detail::kMaxNodesPerEntity;
+                        NiBound kNewBound;
+                        if (bNeedLeafBound)
+                        {
+                            const NiTransform kOrigWorld = pObj->GetWorldTransform();
+                            const NiBound kOrigBound = pObj->GetWorldBound();
+                            kNewBound = detail::TransformWorldBound(kOrigWorld, kNewWorld, kOrigBound);
+                        }
+
+                        if (abWriteLocal)
+                        {
+                            pObj->SetTranslate(kLocal.m_Translate);
+                            pObj->SetRotate(kLocal.m_Rotate);
+                            pObj->SetScale(kLocal.m_fScale);
+                        }
+                        pObj->SetWorldRotate(kNewWorld.m_Rotate);
+                        pObj->SetWorldTranslate(kNewWorld.m_Translate);
+                        pObj->SetWorldScale(kNewWorld.m_fScale);
+                        if (bNeedLeafBound)
+                            pObj->SetWorldBound(kNewBound);
                     }
-
-                    kNewWorld = kItem.parentWorld * kLocal;
-                    SaveNode(pObj, abWriteLocal);
-
-                    const NiTransform kOrigWorld = pObj->GetWorldTransform();
-                    const NiBound kOrigBound = pObj->GetWorldBound();
-                    const NiBound kNewBound = detail::TransformWorldBound(kOrigWorld, kNewWorld, kOrigBound);
-
-                    if (abWriteLocal)
-                    {
-                        pObj->SetTranslate(kLocal.m_Translate);
-                        pObj->SetRotate(kLocal.m_Rotate);
-                        pObj->SetScale(kLocal.m_fScale);
-                    }
-                    pObj->SetWorldRotate(kNewWorld.m_Rotate);
-                    pObj->SetWorldTranslate(kNewWorld.m_Translate);
-                    pObj->SetWorldScale(kNewWorld.m_fScale);
-                    pObj->SetWorldBound(kNewBound);
                 }
 
-                NiNode* pNode = pObj->IsNode();
                 if (pNode)
                 {
                     const UInt32 uiChildCount = pNode->GetArrayCount();
@@ -2314,6 +2446,7 @@ namespace SimInterp
                             detail::EntityWalkItem kChildItem;
                             kChildItem.obj = pChild;
                             kChildItem.parentWorld = kNewWorld;
+                            kChildItem.parentMoved = bChildParentMoved;
                             rEntityStack.push_back(kChildItem);
                         }
                     }
@@ -2321,21 +2454,30 @@ namespace SimInterp
             }
 
             // Recompute bounds on the entity tree and expand ancestor bounds so interpolated poses never frustum-cull.
-            if (NiNode* pRootNode = apRoot->IsNode())
+            if (bAnyNodeMutated && pRootNode)
             {
                 UpdateTreeBoundsBottomUp(pRootNode);
                 const NiBound& kEntityBound = apRoot->GetWorldBound();
-                for (NiNode* pAnc = apRoot->GetParent(); pAnc; pAnc = pAnc->GetParent())
+                const float fEntR = kEntityBound.GetRadius();
+                if (fEntR > 0.0f)
                 {
-                    if (kEntityBound.GetRadius() <= 0.0f)
-                        break;
-                    SaveNode(pAnc, false);
-                    NiBound kAncBound = pAnc->GetWorldBound();
-                    if (kAncBound.GetRadius() <= 0.0f)
-                        kAncBound = kEntityBound;
-                    else
-                        kAncBound.Merge(&kEntityBound);
-                    pAnc->SetWorldBound(kAncBound);
+                    for (NiNode* pAnc = apRoot->GetParent(); pAnc; pAnc = pAnc->GetParent())
+                    {
+                        NiBound kAncBound = pAnc->GetWorldBound();
+                        const float fAncR = kAncBound.GetRadius();
+                        if (fAncR >= fEntR)
+                        {
+                            const float fDiffR = fAncR - fEntR;
+                            if (detail::DistSq(kAncBound.GetCenter(), kEntityBound.GetCenter()) <= fDiffR * fDiffR)
+                                break;
+                        }
+                        SaveNode(pAnc, false);
+                        if (fAncR <= 0.0f)
+                            kAncBound = kEntityBound;
+                        else
+                            kAncBound.Merge(&kEntityBound);
+                        pAnc->SetWorldBound(kAncBound);
+                    }
                 }
             }
         }

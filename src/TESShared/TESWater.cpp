@@ -1173,9 +1173,13 @@ void TESWaterSystem::UpdateWadingWaterGeometry(WadingWaterData* apData, bool abR
     {
         NiPoint3 kTrans(
             apData->kSimCenter.x, apData->kSimCenter.y, (float)(apData->pActor->GetParentCell()->GetWaterHeight() + 0.1f));
-        (apData->pWadingWaterGeometry)->SetTranslate(kTrans);
-        (apData->pWadingWaterGeometry)->m_uFlags &= ~1;
-        (apData->pWadingWaterGeometry)->Update(0.0f, true);
+        const bool bWasCulled = (apData->pWadingWaterGeometry->m_uFlags & 1) != 0;
+        apData->pWadingWaterGeometry->m_uFlags &= ~1;
+        if (bWasCulled || (apData->pWadingWaterGeometry->m_kLocal.m_Translate - kTrans).SqrLength() > 1e-10f)
+        {
+            apData->pWadingWaterGeometry->SetTranslate(kTrans);
+            apData->pWadingWaterGeometry->Update(0.0f, true);
+        }
     }
     else
         (apData->pWadingWaterGeometry)->m_uFlags |= 1;

@@ -542,9 +542,14 @@ float ParticleShader::fInterpAlpha = 1.0f;
 namespace
 {
     float s_fRtSimFOVAdjust = 1.0f;
+    float s_fRtSimPrecipTimer = 10.0f;
+    float s_afRtSimCloudScroll[2] = {0.0f, 0.0f};
     thread_local bool s_bIsRenderThread = false;
     thread_local bool s_bHasPresentationFOV = false;
     thread_local float s_fPresentationFOVAdjust = 1.0f;
+    thread_local bool s_bHasPresentationSky = false;
+    thread_local float s_fPresentationPrecipTimer = 10.0f;
+    thread_local float s_afPresentationCloudScroll[2] = {0.0f, 0.0f};
 }
 
 float ParticleShader::ComputeFOVAdjust(float afFOV)
@@ -591,6 +596,45 @@ float ParticleShader::GetEffectiveFOVAdjust()
     if (s_bIsRenderThread)
         return s_fRtSimFOVAdjust;
     return ParticleShader::fFOVAdjust;
+}
+
+void ParticleShader::SnapshotRenderThreadSky(float afPrecip, float afCloud0, float afCloud1)
+{
+    s_fRtSimPrecipTimer = afPrecip;
+    s_afRtSimCloudScroll[0] = afCloud0;
+    s_afRtSimCloudScroll[1] = afCloud1;
+}
+
+void ParticleShader::SetPresentationSky(float afPrecip, float afCloud0, float afCloud1)
+{
+    s_fPresentationPrecipTimer = afPrecip;
+    s_afPresentationCloudScroll[0] = afCloud0;
+    s_afPresentationCloudScroll[1] = afCloud1;
+    s_bHasPresentationSky = true;
+}
+
+void ParticleShader::ClearPresentationSky()
+{
+    s_bHasPresentationSky = false;
+}
+
+float ParticleShader::GetEffectivePrecipTimer(float afLive)
+{
+    if (s_bHasPresentationSky)
+        return s_fPresentationPrecipTimer;
+    if (s_bIsRenderThread)
+        return s_fRtSimPrecipTimer;
+    return afLive;
+}
+
+float ParticleShader::GetEffectiveCloudScroll(UInt32 auiLayer, float afLive)
+{
+    const UInt32 uiIdx = auiLayer < 2u ? auiLayer : 0u;
+    if (s_bHasPresentationSky)
+        return s_afPresentationCloudScroll[uiIdx];
+    if (s_bIsRenderThread)
+        return s_afRtSimCloudScroll[uiIdx];
+    return afLive;
 }
 #endif
 

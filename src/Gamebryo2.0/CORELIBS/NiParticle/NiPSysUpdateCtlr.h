@@ -58,28 +58,45 @@ protected:
 };
 
 #ifdef VIBLIVION
+class NiParticles;
+class NiPoint3;
+class NiColorA;
+
 // Under the fixed 60 Hz simulation tick (Main::OnIdle) particle systems advance only on tick frames. Each tick notes
-// the systems it updated; Main::DrawWorld opens a ScopedLead around the world draw that causally back-interpolates
-// particle positions, ages, rotations, fade sizes, colors, sub-tick births, and mesh-particle nodes to the unified
-// render time t = T_{n-1} + alpha * dT, then restores exact T_n tick state in ~ScopedLead so simulation state,
-// randomness, and emitter lifetimes remain bit-identical to 60 Hz without Hz thresholds or extrapolation snaps.
+// the systems it updated; Main::DrawWorld opens a ScopedLead around the world draw that builds pooled render-frame
+// particle views at t = T_{n-1} + alpha * dT while immediately restoring pkData to exact T_n simulation state before
+// RenderThreadRelease(), keeping simulation state, randomness, and emitter lifetimes bit-identical to 60 Hz with zero
+// per-frame heap churn or main/render-thread data races.
 namespace PSysFrameLead
 {
+    struct RenderView
+    {
+        UInt16 usCount;
+        const NiPoint3* pkVertices;
+        const float* pfRotAngles;
+        const float* pfSizes;
+        const float* pfRadii;
+        const NiColorA* pkColors;
+    };
+
     void BeginTicks(float afMaxBaseTickStep);  // main thread, before each simulation tick
     void EndTicks();                           // main thread, after simulation ticks
     void Retire();                             // main thread, release retired systems when worker tasks are idle
-    void Reset();                              // world replaced: retire all noted systems
+    void Reset();                              // world replaced: retire all noted systems and release pooled buffers
+    const RenderView* FindRenderView(const NiParticles* apParticles);
 
     class ScopedLead
     {
     public:
         ScopedLead(bool abEnable, float afAlpha, bool abAllowRetire);
         ~ScopedLead();
+        void RestoreMeshes();
 
     private:
         ScopedLead(const ScopedLead&);
         ScopedLead& operator=(const ScopedLead&);
         bool m_bActive;
+        bool m_bMeshesRestored;
     };
 }
 #endif
