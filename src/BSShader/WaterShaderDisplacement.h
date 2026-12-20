@@ -114,12 +114,11 @@ public:
     float afUpdateTimer[2];                    // 120. Name src: inferred
 #ifdef VIBLIVION
     // Per-actor wading wakes (30 Hz) blend (H_{n-1}, H_n) into spInterpHeightMap via WATERDISPLACE006.pso (fDamp = 0.8),
-    // while rain ripples advance unblended on a self-contained 60 Hz 2-pass cadence matching retail 60 FPS contrast
-    // across all display refresh rates.
+    // while rain ripples advance unblended on a self-contained 40 Hz (0.025 s) timer independent of wading passes so
+    // ripple expansion and raindrop density stay uniform across all display refresh rates.
     NiPointer<BSRenderedTexture> spInterpHeightMap;
     float fRainDropTime;
     float fRainUpdateTimer;
-    float fRainTickAccum;
     void BlendHeightMaps(NiGeometry* apGeometry, const NiRect<float>& arRect, UInt32 auiClear,
         BSRenderedTexture* apPrev, BSRenderedTexture* apCurr, float afAlpha, BSRenderedTexture* apOut);
 #endif
