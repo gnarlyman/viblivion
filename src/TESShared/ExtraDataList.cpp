@@ -3187,6 +3187,11 @@ void ExtraDataList::SetPackageExtra(TESPackage* apPack, SInt32 aiIndex, TESObjec
             pExtra->iindex = aiIndex;
             pExtra->pTarg = apRef;
         }
+        if ((apPack->GetFormID() & 0xFF000000) == 0xFF000000)
+        {
+            extern void G156_OnSetExtra(ExtraPackage* e, TESPackage* p);
+            G156_OnSetExtra((ExtraPackage*)GetExtraData(EXTRA_PACKAGE), apPack);
+        }
     }
     else if (pExtra)
     {

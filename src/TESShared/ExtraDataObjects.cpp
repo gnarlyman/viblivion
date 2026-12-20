@@ -810,6 +810,8 @@ ExtraPackage::ExtraPackage(TESPackage* apPack, SInt32 aiIndex, TESObjectREFR* ap
     pTarg = apTarg;
     bActionComplete = abcomplete;
     bActivated = abactivated;
+    extern void G156_Register(ExtraPackage* e);
+    G156_Register(this);
 }
 
 // Args src: OR PDB.
@@ -1381,3 +1383,87 @@ ExtraHaggleAmount::ExtraHaggleAmount(float afAmount) : BSExtraData(EXTRA_HAGGLE_
 
 // 1.0/1.1 copies of inline and template functions this file compiled, kept unfolded.
 // FUNCTION PC1.2.1 - XB1.2.1 ? PC1.2 - PC1.1 0x00428CC0 PC1.0 0x00428DC0 XB1.0 ?.
+
+
+// ---- G-156 probe (QA instrumentation only; not for upstream) ----
+#include <windows.h>
+#include <mutex>
+#include <unordered_set>
+#include <stdio.h>
+namespace G156Probe
+{
+    static std::mutex& Lock() { static std::mutex m; return m; }
+    static std::unordered_set<ExtraPackage*>& Set() { static std::unordered_set<ExtraPackage*> s; return s; }
+    static FILE* Log()
+    {
+        static FILE* f = 0;
+        if (!f)
+            f = fopen("G156Probe.log", "a");
+        return f;
+    }
+    static void Stack(FILE* f)
+    {
+        void* frames[28] = {0};
+        USHORT n = RtlCaptureStackBackTrace(1, 28, frames, 0);
+        uintptr_t base = (uintptr_t)GetModuleHandleA(0);
+        fprintf(f, "  stack:");
+        for (USHORT i = 0; i < n; ++i)
+            fprintf(f, " %llx", (unsigned long long)((uintptr_t)frames[i] - base));
+        fprintf(f, "\n");
+    }
+    static void Pack(FILE* f, TESPackage* p)
+    {
+        fprintf(f, "pack=%p id=%08X type=%d proc=%d flags=%08X", (void*)p, p->GetFormID(), (int)(SInt8)p->GetPackType(),
+            (int)p->GetProcedureType(), p->GetPackageFlags());
+    }
+}
+void G156_Register(ExtraPackage* e)
+{
+    std::lock_guard<std::mutex> g(G156Probe::Lock());
+    G156Probe::Set().insert(e);
+}
+ExtraPackage::~ExtraPackage()
+{
+    std::lock_guard<std::mutex> g(G156Probe::Lock());
+    G156Probe::Set().erase(this);
+}
+// Called from SetPackageExtra when a created package is stored.
+void G156_OnSetExtra(ExtraPackage* e, TESPackage* p)
+{
+    FILE* f = G156Probe::Log();
+    if (!f)
+        return;
+    fprintf(f, "[%llu] SETEXTRA tid=%lu extra=%p ", (unsigned long long)GetTickCount64(), GetCurrentThreadId(), (void*)e);
+    G156Probe::Pack(f, p);
+    fprintf(f, "\n");
+    G156Probe::Stack(f);
+    fflush(f);
+}
+// Called from ~TESPackage after NullOutActorsPackage. Logs every created follow delete, and any ExtraPackage left dangling.
+void G156_OnPackageDeleted(TESPackage* p, bool abClosing)
+{
+    bool bCreated = (p->GetFormID() & 0xFF000000) == 0xFF000000;
+    if (!bCreated)
+        return;
+    int iDangling = 0;
+    ExtraPackage* pFound[8] = {0};
+    {
+        std::lock_guard<std::mutex> g(G156Probe::Lock());
+        for (ExtraPackage* e : G156Probe::Set())
+            if (e->pPack == p && iDangling < 8)
+                pFound[iDangling++] = e;
+    }
+    if (!iDangling && (SInt8)p->GetPackType() != PTYPE_FOLLOW)
+        return;
+    FILE* f = G156Probe::Log();
+    if (!f)
+        return;
+    fprintf(f, "[%llu] %s tid=%lu closing=%d ", (unsigned long long)GetTickCount64(), iDangling ? "DANGLING" : "DELFOLLOW",
+        GetCurrentThreadId(), abClosing ? 1 : 0);
+    G156Probe::Pack(f, p);
+    for (int i = 0; i < iDangling; ++i)
+        fprintf(f, " extra=%p", (void*)pFound[i]);
+    fprintf(f, "\n");
+    G156Probe::Stack(f);
+    fflush(f);
+}

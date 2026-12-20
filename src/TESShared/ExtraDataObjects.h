@@ -834,6 +834,7 @@ public:
     // Args src: OR PDB.
     // FUNCTION PC1.2.1 F0x0042AE30 XB1.2.1 ? PC1.2 F0x0042AC40 PC1.1 F0x0041C120 PC1.0 F0x0041C2B0 XB1.0 ?.
     ExtraPackage(TESPackage* package, SInt32 aiIndex, TESObjectREFR* ref, bool abComplete, bool abActivated);
+    virtual ~ExtraPackage();  // G-156 probe
 
     TESPackage* pPack;              // 0C. Name src: OR PDB
     SInt32 iindex;                   // 10. Name src: OR PDB

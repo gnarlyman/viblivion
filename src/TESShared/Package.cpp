@@ -341,6 +341,10 @@ TESPackage::~TESPackage()
     bool closing = pDataHandler->GetClearingData();
     if (!closing)
         g_processManager.NullOutActorsPackage(this);
+    {
+        extern void G156_OnPackageDeleted(TESPackage* p, bool abClosing);
+        G156_OnPackageDeleted(this, closing);
+    }
     UInt32 formID = GetFormID();
     if (pDataHandler->IsFormIDCreated(formID))
         PackData.iPackFlags &= ~0x800;
