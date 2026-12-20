@@ -1746,7 +1746,7 @@ namespace SimInterp
     {
     public:
         ScopedPresentation(bool abEnable, const PlayerState& arState, bool abFrozenMenuPresentation = false,
-            float afOverrideAlpha = -1.0f)
+            float afOverrideAlpha = -1.0f, float afOverrideHavokAlpha = -1.0f)
             : m_bActive(false)
             , m_bMutatedCamera(false)
             , m_bMutatedFOV(false)
@@ -1778,6 +1778,9 @@ namespace SimInterp
             const bool bInterpEnabled = bhkWorld::bFixedStepInterp;
             const float fAlpha = bInterpEnabled
                 ? detail::Clamp01(afOverrideAlpha >= 0.0f ? afOverrideAlpha : bhkWorld::fInterpAlpha)
+                : 1.0f;
+            const float fHavokAlpha = bInterpEnabled
+                ? detail::Clamp01(afOverrideHavokAlpha >= 0.0f ? afOverrideHavokAlpha : bhkWorld::fHavokInterpAlpha)
                 : 1.0f;
 
             float fPendingYaw = 0.0f;
@@ -1811,7 +1814,7 @@ namespace SimInterp
             if (bInterpEnabled && bPresentScene && arState.activeWorld)
             {
                 const float fSavedWorldAlpha = bhkWorld::fInterpAlpha;
-                bhkWorld::fInterpAlpha = fAlpha;
+                bhkWorld::fInterpAlpha = fHavokAlpha;
                 bhkWorld::SyncInterpolatedBodies(arState.activeWorld, &ScopedPresentation::SaveNodeCallback, this);
                 bhkWorld::fInterpAlpha = fSavedWorldAlpha;
             }

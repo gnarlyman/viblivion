@@ -956,6 +956,7 @@ bool ApplyLiveSettings()
     if (bhkWorld::bFixedStepInterp != bBefore)
     {
         bhkWorld::fInterpAlpha = 0.0f;
+        bhkWorld::fHavokInterpAlpha = 0.0f;
         return true;
     }
 #endif

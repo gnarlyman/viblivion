@@ -518,10 +518,12 @@ public:
 #ifdef VIBLIVION
     // Unified 60 Hz simulation-ceiling clock: >= 60 FPS runs 0 or 1 fixed 1/60 s simulation tick per display frame with
     // causal [T_{n-1}, T_n] interpolation; < 60 FPS runs 1 live native-delta simulation tick (alpha = 1.0, 0 ms lag)
-    // while stepping Havok's rigid-body solver 1..(abQuickSimulate ? 2 : 3) times at fixed 1/60 s.
+    // while stepping Havok's rigid-body solver 1..(abQuickSimulate ? 2 : 3) times at fixed 1/60 s with causal sub-step
+    // rigid-body interpolation (fHavokInterpAlpha) so swinging signs/ragdolls never beat-judder at non-divisor rates.
     typedef void (*PSAVEINTERPNODEFUNC)(NiAVObject* apObject, void* apContext);
     static bool bFixedStepInterp;
     static float fInterpAlpha;
+    static float fHavokInterpAlpha;
     static float QReferenceStep() { return 1.0f / 60.0f; }
     static float QFixedStep();
     static UInt32 QUpdateType() { return iUpdateType; }

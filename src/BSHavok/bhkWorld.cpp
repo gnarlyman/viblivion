@@ -161,8 +161,10 @@ float bhkWorld::fTimeRemainder;
 #ifdef VIBLIVION
 bool bhkWorld::bFixedStepInterp;
 float bhkWorld::fInterpAlpha;
-static double s_clockRemainder = 0.0;
+float bhkWorld::fHavokInterpAlpha;
 static double s_havokRemainder = 0.0;
+static double s_dLastWorldSimStep = 1.0 / 60.0;
+static bool s_bSub60Active = false;
 static double s_lookLeadSeconds = 0.0;
 static UInt32 s_uiSimTicks = 0;
 static float s_fSimStep = 0.0f;
@@ -328,11 +330,13 @@ void bhkWorld::PauseClock()
 void bhkWorld::ResetTimeRemainder(bool abSub60)
 {
     const double dStep = (double)bhkWorld::QFixedStep();
-    s_clockRemainder = abSub60 ? dStep : 0.0;
     s_havokRemainder = 0.0;
+    s_dLastWorldSimStep = dStep;
+    s_bSub60Active = abSub60;
     s_lookLeadSeconds = 0.0;
-    bhkWorld::fTimeRemainder = abSub60 ? (float)dStep : 0.0f;
+    bhkWorld::fTimeRemainder = 0.0f;
     bhkWorld::fInterpAlpha = abSub60 ? 1.0f : 0.0f;
+    bhkWorld::fHavokInterpAlpha = 0.0f;
 }
 
 // Centers the fixed-step accumulator mid-step (alpha = 0.5) on live gameplay clock resets and menu exits so 60 Hz
@@ -340,12 +344,15 @@ void bhkWorld::ResetTimeRemainder(bool abSub60)
 // @repro scripts continue calling ResetTimeRemainder() via AlignPhysicsStep().
 void bhkWorld::CenterTimeRemainder()
 {
-    const double dHalfStep = 0.5 * (double)bhkWorld::QFixedStep();
-    s_clockRemainder = dHalfStep;
-    s_havokRemainder = 0.0;
+    const double dStep = (double)bhkWorld::QFixedStep();
+    const double dHalfStep = 0.5 * dStep;
+    s_havokRemainder = dHalfStep;
+    s_dLastWorldSimStep = dStep;
+    s_bSub60Active = false;
     s_lookLeadSeconds = 0.0;
     bhkWorld::fTimeRemainder = (float)dHalfStep;
     bhkWorld::fInterpAlpha = 0.5f;
+    bhkWorld::fHavokInterpAlpha = 0.5f;
 }
 
 void bhkWorld::ResetClock()
@@ -2785,104 +2792,178 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
         bhkWorld::iSteps = 0;
         bhkWorld::fStepTime = 0.0f;
         bhkWorld::fDeltaTime = 0.0f;
-        bhkWorld::fTimeRemainder = s_clockRemainder > 0.0 ? (float)s_clockRemainder : 0.0f;
-        float fAlpha = (float)(s_clockRemainder / dStep);
-        if (fAlpha < 0.0f)
-            fAlpha = 0.0f;
-        else if (fAlpha > 1.0f)
-            fAlpha = 1.0f;
-        bhkWorld::fInterpAlpha = fAlpha;
+        bhkWorld::fTimeRemainder = s_havokRemainder > 0.0 ? (float)s_havokRemainder : 0.0f;
+        float fHkAlpha = (float)(s_havokRemainder / dStep);
+        if (fHkAlpha < 0.0f)
+            fHkAlpha = 0.0f;
+        else if (fHkAlpha > 1.0f)
+            fHkAlpha = 1.0f;
+        bhkWorld::fHavokInterpAlpha = fHkAlpha;
+        if (s_bSub60Active)
+            bhkWorld::fInterpAlpha = 1.0f;
+        else
+        {
+            const double dDenom = s_dLastWorldSimStep > 1e-6 ? s_dLastWorldSimStep : dStep;
+            float fWorldAlpha = (float)(1.0 - (dStep - s_havokRemainder) / dDenom);
+            if (fWorldAlpha < 0.0f)
+                fWorldAlpha = 0.0f;
+            else if (fWorldAlpha > 1.0f)
+                fWorldAlpha = 1.0f;
+            bhkWorld::fInterpAlpha = fWorldAlpha;
+        }
         return;
     }
     double dElapsed = (double)afDeltaTime;
     if (dElapsed > 166.66667)
         dElapsed = 166.66667;
-    // Unified C^0-continuous 60 Hz simulation-ceiling clock:
-    // - dTotal + dEps < dStep (> 60 FPS sub-frame): 0 simulation ticks, causal interpolation across [T_{n-1}, T_n].
-    // - dStep <= dTotal < 2*dStep (>= 60 FPS tick / VSync jitter): 1 fixed 1/60 s simulation tick + 1 Havok step.
-    // - dTotal >= 2*dStep (< 60 FPS): 1 single native-delta simulation tick (draining lookback to alpha = 1.0 so
-    //   Main::OnIdle never spirals into 2..6 full world ticks and ProcessLists' < 50 FPS AI governor engages), while
-    //   Havok's rigid-body solver sub-steps 1..(abQuickSimulate ? 2 : 3) times at fixed 1/60 s as in retail mode 0.
+    // Unified C^0/C^1-continuous 60 Hz simulation-ceiling clock:
+    // - Havok's rigid-body solver always accumulates into a fixed 1/60 s phase (s_havokRemainder) with causal swept-
+    //   transform presentation (fHavokInterpAlpha = s_havokRemainder / dStep), keeping swinging signs, chains, and
+    //   ragdolls completely uniform across non-divisor sub-60 rates (40/45/50 FPS) as well as VRR and > 60 FPS.
+    // - World/AI/animation/character simulation runs 0..1 fixed 1/60 s ticks at >= 60 FPS and 1 native-delta tick
+    //   (fInterpAlpha = 1.0f, 0 ms lag) at < 60 FPS, re-locking T_world == T_hk without discontinuity on recovery.
     const double dEps = 1e-5;
-    const double dTotal = s_clockRemainder + dElapsed;
-    if (dTotal + dEps < dStep)
+    const UInt32 uiMaxHavokSteps = abQuickSimulate ? 2u : 3u;
+    const double dHkNext = s_havokRemainder + dElapsed;
+    if (!s_bSub60Active)
     {
-        s_clockRemainder = dTotal;
-        s_uiSimTicks = 0;
-        s_fSimStep = 0.0f;
-        bhkWorld::iSteps = 0;
-        bhkWorld::fStepTime = 0.0f;
-        bhkWorld::fDeltaTime = 0.0f;
-        s_lookLeadSeconds += dElapsed;
-        if (s_lookLeadSeconds > dStep)
-            s_lookLeadSeconds = dStep;
-    }
-    else if (dTotal < 2.0 * dStep - dEps)
-    {
-        s_clockRemainder = dTotal - dStep;
-        if (s_clockRemainder < 0.0)
-            s_clockRemainder = 0.0;
-        s_uiSimTicks = 1;
-        s_fSimStep = (float)dStep;
-        s_lookLeadSeconds = s_lookLeadSeconds + dElapsed - dStep;
-        if (s_lookLeadSeconds < 0.0)
-            s_lookLeadSeconds = 0.0;
-        else if (s_lookLeadSeconds > dStep)
-            s_lookLeadSeconds = dStep;
-        if (s_havokRemainder > dEps)
+        if (dHkNext + dEps < dStep)
         {
-            const double dHkCatchup = dStep + s_havokRemainder;
-            bhkWorld::iSteps = 2;
-            bhkWorld::fStepTime = (float)(0.5 * dHkCatchup);
-            bhkWorld::fDeltaTime = (float)dHkCatchup;
-            s_havokRemainder = 0.0;
+            s_havokRemainder = dHkNext;
+            s_uiSimTicks = 0;
+            s_fSimStep = 0.0f;
+            bhkWorld::iSteps = 0;
+            bhkWorld::fStepTime = 0.0f;
+            bhkWorld::fDeltaTime = 0.0f;
+            s_lookLeadSeconds += dElapsed;
+            if (s_lookLeadSeconds > dStep)
+                s_lookLeadSeconds = dStep;
         }
-        else
+        else if (dHkNext < 2.0 * dStep - dEps)
         {
+            s_havokRemainder = dHkNext - dStep;
+            if (s_havokRemainder < 0.0)
+                s_havokRemainder = 0.0;
+            s_uiSimTicks = 1;
+            s_fSimStep = (float)dStep;
+            s_dLastWorldSimStep = dStep;
             bhkWorld::iSteps = 1;
             bhkWorld::fStepTime = (float)dStep;
             bhkWorld::fDeltaTime = (float)dStep;
-            s_havokRemainder = 0.0;
+            s_lookLeadSeconds = s_lookLeadSeconds + dElapsed - dStep;
+            if (s_lookLeadSeconds < 0.0)
+                s_lookLeadSeconds = 0.0;
+            else if (s_lookLeadSeconds > dStep)
+                s_lookLeadSeconds = dStep;
+        }
+        else
+        {
+            double dVarStep = dElapsed - (dStep - s_havokRemainder);
+            if (dVarStep < dStep)
+                dVarStep = dStep;
+            s_bSub60Active = true;
+            s_havokRemainder = dHkNext;
+            UInt32 uiHkSteps = 0;
+            while (uiHkSteps < uiMaxHavokSteps && s_havokRemainder + dEps >= dStep)
+            {
+                s_havokRemainder -= dStep;
+                if (s_havokRemainder < 0.0)
+                    s_havokRemainder = 0.0;
+                ++uiHkSteps;
+            }
+            if (uiHkSteps == 0)
+            {
+                uiHkSteps = 1;
+                s_havokRemainder = 0.0;
+            }
+            if (s_havokRemainder > dStep)
+                s_havokRemainder = dStep;
+            s_uiSimTicks = 1;
+            s_fSimStep = (float)dVarStep;
+            s_dLastWorldSimStep = dVarStep;
+            s_lookLeadSeconds = 0.0;
+            bhkWorld::iSteps = uiHkSteps;
+            bhkWorld::fStepTime = (float)dStep;
+            bhkWorld::fDeltaTime = (float)(uiHkSteps * dStep);
         }
     }
     else
     {
-        double dVarStep = dTotal - dStep;
-        if (dVarStep < dStep)
-            dVarStep = dStep;
-        s_clockRemainder = dStep;
-        s_uiSimTicks = 1;
-        s_fSimStep = (float)dVarStep;
-        s_lookLeadSeconds = 0.0;
-
-        const UInt32 uiMaxHavokSteps = abQuickSimulate ? 2u : 3u;
-        s_havokRemainder += dVarStep;
-        UInt32 uiHkSteps = 0;
-        while (uiHkSteps < uiMaxHavokSteps && s_havokRemainder + dEps >= dStep)
+        if (dElapsed >= dStep - dEps)
         {
-            s_havokRemainder -= dStep;
-            if (s_havokRemainder < 0.0)
+            s_havokRemainder = dHkNext;
+            UInt32 uiHkSteps = 0;
+            while (uiHkSteps < uiMaxHavokSteps && s_havokRemainder + dEps >= dStep)
+            {
+                s_havokRemainder -= dStep;
+                if (s_havokRemainder < 0.0)
+                    s_havokRemainder = 0.0;
+                ++uiHkSteps;
+            }
+            if (uiHkSteps == 0)
+            {
+                uiHkSteps = 1;
                 s_havokRemainder = 0.0;
-            ++uiHkSteps;
+            }
+            if (s_havokRemainder > dStep)
+                s_havokRemainder = dStep;
+            s_uiSimTicks = 1;
+            s_fSimStep = (float)dElapsed;
+            s_dLastWorldSimStep = dElapsed;
+            s_lookLeadSeconds = 0.0;
+            bhkWorld::iSteps = uiHkSteps;
+            bhkWorld::fStepTime = (float)dStep;
+            bhkWorld::fDeltaTime = (float)(uiHkSteps * dStep);
         }
-        if (uiHkSteps == 0)
+        else
         {
-            uiHkSteps = 1;
-            s_havokRemainder = 0.0;
+            s_bSub60Active = false;
+            s_lookLeadSeconds = 0.0;
+            if (dHkNext + dEps >= dStep)
+            {
+                const double dSyncWorldStep = 2.0 * dStep - s_havokRemainder;
+                s_havokRemainder = dHkNext - dStep;
+                if (s_havokRemainder < 0.0)
+                    s_havokRemainder = 0.0;
+                s_uiSimTicks = 1;
+                s_fSimStep = (float)dSyncWorldStep;
+                s_dLastWorldSimStep = dSyncWorldStep;
+                bhkWorld::iSteps = 1;
+                bhkWorld::fStepTime = (float)dStep;
+                bhkWorld::fDeltaTime = (float)dStep;
+            }
+            else
+            {
+                const double dSyncWorldStep = dStep - s_havokRemainder;
+                s_havokRemainder = dHkNext;
+                s_uiSimTicks = 1;
+                s_fSimStep = (float)dSyncWorldStep;
+                s_dLastWorldSimStep = dSyncWorldStep;
+                bhkWorld::iSteps = 0;
+                bhkWorld::fStepTime = 0.0f;
+                bhkWorld::fDeltaTime = 0.0f;
+            }
         }
-        if (s_havokRemainder > dStep)
-            s_havokRemainder = dStep;
-        bhkWorld::iSteps = uiHkSteps;
-        bhkWorld::fStepTime = (float)dStep;
-        bhkWorld::fDeltaTime = (float)(uiHkSteps * dStep);
     }
-    bhkWorld::fTimeRemainder = s_clockRemainder > 0.0 ? (float)s_clockRemainder : 0.0f;
-    float fAlpha = (float)(s_clockRemainder / dStep);
-    if (fAlpha < 0.0f)
-        fAlpha = 0.0f;
-    else if (fAlpha > 1.0f)
-        fAlpha = 1.0f;
-    bhkWorld::fInterpAlpha = fAlpha;
+    bhkWorld::fTimeRemainder = s_havokRemainder > 0.0 ? (float)s_havokRemainder : 0.0f;
+    float fHkAlpha = (float)(s_havokRemainder / dStep);
+    if (fHkAlpha < 0.0f)
+        fHkAlpha = 0.0f;
+    else if (fHkAlpha > 1.0f)
+        fHkAlpha = 1.0f;
+    bhkWorld::fHavokInterpAlpha = fHkAlpha;
+    if (s_bSub60Active)
+        bhkWorld::fInterpAlpha = 1.0f;
+    else
+    {
+        const double dDenom = s_dLastWorldSimStep > 1e-6 ? s_dLastWorldSimStep : dStep;
+        float fWorldAlpha = (float)(1.0 - (dStep - s_havokRemainder) / dDenom);
+        if (fWorldAlpha < 0.0f)
+            fWorldAlpha = 0.0f;
+        else if (fWorldAlpha > 1.0f)
+            fWorldAlpha = 1.0f;
+        bhkWorld::fInterpAlpha = fWorldAlpha;
+    }
     return;
 #else
     bhkWorld::fDeltaTime = afDeltaTime + bhkWorld::fTimeRemainder;

@@ -2872,9 +2872,11 @@ struct VisualClock
     bool bHasTickPair;
     bool bMenuAlphaLatched;
     float fFrozenMenuAlpha;
+    float fFrozenMenuHavokAlpha;
 };
 
-VisualClock g_kVisualClock = {0.0f, {0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, {0.0f, 0.0f}, 0.0, 0, 0.0f, 0, false, false, 1.0f};
+VisualClock g_kVisualClock
+    = {0.0f, {0.0f, 0.0f}, 0.0f, 0.0f, 0.0f, {0.0f, 0.0f}, 0.0, 0, 0.0f, 0, false, false, 1.0f, 1.0f};
 
 bool IsWorldFrozenByMenu()
 {
@@ -2952,7 +2954,13 @@ void VisualClock_UpdateMenuLatch(bool abAllowRetire)
                 fAlpha = 0.0f;
             else if (fAlpha > 1.0f)
                 fAlpha = 1.0f;
+            float fHkAlpha = bhkWorld::fHavokInterpAlpha;
+            if (fHkAlpha < 0.0f)
+                fHkAlpha = 0.0f;
+            else if (fHkAlpha > 1.0f)
+                fHkAlpha = 1.0f;
             k.fFrozenMenuAlpha = fAlpha;
+            k.fFrozenMenuHavokAlpha = fHkAlpha;
             k.bMenuAlphaLatched = true;
         }
     }
@@ -2960,6 +2968,7 @@ void VisualClock_UpdateMenuLatch(bool abAllowRetire)
     {
         k.bMenuAlphaLatched = false;
         k.fFrozenMenuAlpha = bhkWorld::fInterpAlpha;
+        k.fFrozenMenuHavokAlpha = bhkWorld::fHavokInterpAlpha;
     }
 
     if (abAllowRetire)
@@ -3010,6 +3019,7 @@ void VisualClock_Reset()
     g_kVisualClock.bHasTickPair = false;
     g_kVisualClock.bMenuAlphaLatched = false;
     g_kVisualClock.fFrozenMenuAlpha = 1.0f;
+    g_kVisualClock.fFrozenMenuHavokAlpha = 1.0f;
     LightFrameInterp::Reset();
 }
 
@@ -3020,6 +3030,20 @@ float ComputeVisualPresentationAlpha(bool abPresentWorld, bool abFrozenMenuCaptu
     float fAlpha = (abFrozenMenuCapture || g_kVisualClock.bMenuAlphaLatched)
         ? g_kVisualClock.fFrozenMenuAlpha
         : bhkWorld::fInterpAlpha;
+    if (fAlpha < 0.0f)
+        fAlpha = 0.0f;
+    else if (fAlpha > 1.0f)
+        fAlpha = 1.0f;
+    return fAlpha;
+}
+
+float ComputeVisualHavokAlpha(bool abPresentWorld, bool abFrozenMenuCapture)
+{
+    if (!abPresentWorld || !bhkWorld::bFixedStepInterp || !g_kVisualClock.bHasTickPair)
+        return 1.0f;
+    float fAlpha = (abFrozenMenuCapture || g_kVisualClock.bMenuAlphaLatched)
+        ? g_kVisualClock.fFrozenMenuHavokAlpha
+        : bhkWorld::fHavokInterpAlpha;
     if (fAlpha < 0.0f)
         fAlpha = 0.0f;
     else if (fAlpha > 1.0f)
@@ -4189,6 +4213,7 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
     const bool bPresentWorld = !apDestination || bIsMenuBGCapture;
     const bool bFrozenMenuPresentation = bIsMenuBGCapture || g_kVisualClock.bMenuAlphaLatched;
     const float fPresentAlpha = ComputeVisualPresentationAlpha(bPresentWorld, bFrozenMenuPresentation);
+    const float fPresentHavokAlpha = ComputeVisualHavokAlpha(bPresentWorld, bFrozenMenuPresentation);
     if (bPresentWorld && NiParallelUpdateTaskManager::ms_pkManager)
     {
         if (NiParallelUpdateTaskManager::ms_pkManager->IsActive())
@@ -4235,7 +4260,7 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
             }
         } kRtDrawWorldDone(!apDestination && g_kRtThreadId == std::this_thread::get_id());
         SimInterp::ScopedPresentation kInterpScope(
-            bPresentWorld, kSimDrawState, bFrozenMenuPresentation, fPresentAlpha);
+            bPresentWorld, kSimDrawState, bFrozenMenuPresentation, fPresentAlpha, fPresentHavokAlpha);
         struct RtInterpScopeLink
         {
             bool bLinked;
