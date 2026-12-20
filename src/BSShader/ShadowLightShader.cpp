@@ -1,8 +1,5 @@
 // File src: FNV PDB (d:/_fallout3/platforms/common/code/bsshader/shadowlightshader.cpp).
 #include "BSShader/BlurShader.h"
-#ifdef VIBLIVION
-#include "Gamebryo2.0/CORELIBS/NiMain/WorldSnap.h"
-#endif
 #include "BSShader/BlurShader_P20.h"
 #include "BSShader/BoltShader.h"
 #include "BSShader/ImageSpaceManager.h"
@@ -2246,41 +2243,31 @@ void ShadowLightShader::UpdateTexEffectConstants(NiGeometry* apGeometry, BSShade
     if (pData)
     {
 #ifdef VIBLIVION
-        if (const WorldSnap::TexEffectEntry* pSnap = WorldSnap::FindTexEffect(pData))
+        // Causally interpolate membrane fill/rim colors and UV scroll offsets between T_{n-1} and T_n.
+        const float fAlpha = ParticleShader::fInterpAlpha;
+        if (pData->bHasPrevTick && fAlpha < 1.0f)
         {
-            ShadowLightShader::FillColor = pSnap->kFill;
-            ShadowLightShader::RimColor = pSnap->kRim;
-            g_SL_00B44ED0 = pSnap->fUOffset;
-            g_SL_00B44ED4 = pSnap->fVOffset;
+            ShadowLightShader::FillColor
+                = pData->PrevFillColor + (pData->CurrentFillColor - pData->PrevFillColor) * fAlpha;
+            ShadowLightShader::RimColor
+                = pData->PrevRimColor + (pData->CurrentRimColor - pData->PrevRimColor) * fAlpha;
         }
         else
         {
-            // Causally interpolate membrane fill/rim colors and UV scroll offsets between T_{n-1} and T_n.
-            const float fAlpha = ParticleShader::fInterpAlpha;
-            if (pData->bHasPrevTick && fAlpha < 1.0f)
-            {
-                ShadowLightShader::FillColor
-                    = pData->PrevFillColor + (pData->CurrentFillColor - pData->PrevFillColor) * fAlpha;
-                ShadowLightShader::RimColor
-                    = pData->PrevRimColor + (pData->CurrentRimColor - pData->PrevRimColor) * fAlpha;
-            }
-            else
-            {
-                ShadowLightShader::FillColor = pData->CurrentFillColor;
-                ShadowLightShader::RimColor = pData->CurrentRimColor;
-            }
-            if (pData->ucInterpTickCount > 0 && fAlpha < 1.0f)
-            {
-                g_SL_00B44ED0
-                    = pData->fPrevTextureUOffset + (pData->fTextureUOffset - pData->fPrevTextureUOffset) * fAlpha;
-                g_SL_00B44ED4
-                    = pData->fPrevTextureVOffset + (pData->fTextureVOffset - pData->fPrevTextureVOffset) * fAlpha;
-            }
-            else
-            {
-                g_SL_00B44ED0 = pData->fTextureUOffset;
-                g_SL_00B44ED4 = pData->fTextureVOffset;
-            }
+            ShadowLightShader::FillColor = pData->CurrentFillColor;
+            ShadowLightShader::RimColor = pData->CurrentRimColor;
+        }
+        if (pData->ucInterpTickCount > 0 && fAlpha < 1.0f)
+        {
+            g_SL_00B44ED0
+                = pData->fPrevTextureUOffset + (pData->fTextureUOffset - pData->fPrevTextureUOffset) * fAlpha;
+            g_SL_00B44ED4
+                = pData->fPrevTextureVOffset + (pData->fTextureVOffset - pData->fPrevTextureVOffset) * fAlpha;
+        }
+        else
+        {
+            g_SL_00B44ED0 = pData->fTextureUOffset;
+            g_SL_00B44ED4 = pData->fTextureVOffset;
         }
 #else
         ShadowLightShader::FillColor = pData->CurrentFillColor;
@@ -5100,11 +5087,7 @@ UInt32 ShadowLightShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinIns
     {
         ShadowSceneLight* pSceneLight = *pState->ppSceneLights;
         NiBound kBound;
-#ifdef VIBLIVION
-        kBound.m_kCenter = SnapWorld((NiLight*)pSceneLight->GetLight()).m_Translate;
-#else
         kBound.m_kCenter = ((NiLight*)pSceneLight->GetLight())->GetWorldTranslate();
-#endif
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
         kBound.m_fRadius = (float)(((NiLight*)pSceneLight->GetLight())->GetSpecularColor().r * 1.2f);
 #else

@@ -610,10 +610,6 @@ static bool bAttenuationInitialized = GetAttenuationSettings();
 #include "TESShared/BSTimer.h"
 #include "TESShared/GlobalFunc.h"
 #include "Oblivion/Interface/Menus/LoadingMenu.h"
-#ifdef VIBLIVION
-#include "Gamebryo2.0/CORELIBS/NiMain/WorldSnap.h"
-#include <stdint.h>
-#endif
 
 #ifdef VIBLIVION
 namespace
@@ -628,16 +624,9 @@ struct LightInterpEntry
     bool bMoved;
 };
 
-struct LightNoteSlot
-{
-    const NiPointLight* pLight;
-    UInt32 uiIndex;
-    UInt32 uiStamp;
-};
-
 struct SavedLightState
 {
-    NiPointLight* pLight;
+    NiPointer<NiPointLight> spLight;
     float fOrigDimmer;
     NiPoint3 kOrigLocalT;
     bool bRestorePos;
@@ -645,45 +634,7 @@ struct SavedLightState
 
 bool g_bLightNoting = false;
 std::vector<LightInterpEntry> g_kNotedLights;
-std::vector<LightNoteSlot> g_kNotedLightSlots;
-UInt32 g_uiLightSlotMask = 0;
-UInt32 g_uiLightSlotStamp = 0;
 std::vector<SavedLightState> g_kSavedLights;
-
-inline UInt32 HashLightPtr(const void* apPtr)
-{
-    uint64_t u = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(apPtr));
-    u ^= u >> 33;
-    u *= 0xff51afd7ed558ccdULL;
-    u ^= u >> 33;
-    return static_cast<UInt32>(u);
-}
-
-void EnsureLightSlotCapacity(size_t auiNeed)
-{
-    const size_t uiCur = g_kNotedLightSlots.size();
-    if (uiCur >= 128u && auiNeed * 2u <= uiCur)
-        return;
-    size_t uiNew = uiCur >= 128u ? uiCur : 128u;
-    while (auiNeed * 2u > uiNew)
-        uiNew <<= 1;
-    g_kNotedLightSlots.assign(uiNew, LightNoteSlot{0, 0u, 0u});
-    g_uiLightSlotMask = static_cast<UInt32>(uiNew - 1u);
-    g_uiLightSlotStamp = 1u;
-    LightNoteSlot* const pSlots = g_kNotedLightSlots.data();
-    for (UInt32 i = 0; i < static_cast<UInt32>(g_kNotedLights.size()); ++i)
-    {
-        const NiPointLight* pL = g_kNotedLights[i].spLight;
-        if (!pL)
-            continue;
-        UInt32 s = HashLightPtr(pL) & g_uiLightSlotMask;
-        while (pSlots[s].uiStamp == 1u)
-            s = (s + 1u) & g_uiLightSlotMask;
-        pSlots[s].pLight = pL;
-        pSlots[s].uiIndex = i;
-        pSlots[s].uiStamp = 1u;
-    }
-}
 
 void NoteAnimatedLight(NiPointLight* apLight, float afPrevDimmer, const NiPoint3& arPrevT, bool abMoved)
 {
@@ -691,25 +642,16 @@ void NoteAnimatedLight(NiPointLight* apLight, float afPrevDimmer, const NiPoint3
         return;
     const float fCurrDimmer = apLight->GetDimmer();
     const NiPoint3 kCurrT = apLight->GetLocalTransform().m_Translate;
-    EnsureLightSlotCapacity(g_kNotedLights.size() + 1u);
-    LightNoteSlot* const pSlots = g_kNotedLightSlots.data();
-    UInt32 s = HashLightPtr(apLight) & g_uiLightSlotMask;
-    while (pSlots[s].uiStamp == g_uiLightSlotStamp)
+    for (size_t i = 0; i < g_kNotedLights.size(); ++i)
     {
-        if (pSlots[s].pLight == apLight)
+        if (g_kNotedLights[i].spLight == apLight)
         {
-            LightInterpEntry& rExisting = g_kNotedLights[pSlots[s].uiIndex];
-            rExisting.fCurrDimmer = fCurrDimmer;
-            rExisting.kCurrLocalT = kCurrT;
-            rExisting.bMoved = rExisting.bMoved || abMoved;
+            g_kNotedLights[i].fCurrDimmer = fCurrDimmer;
+            g_kNotedLights[i].kCurrLocalT = kCurrT;
+            g_kNotedLights[i].bMoved = g_kNotedLights[i].bMoved || abMoved;
             return;
         }
-        s = (s + 1u) & g_uiLightSlotMask;
     }
-    pSlots[s].pLight = apLight;
-    pSlots[s].uiIndex = static_cast<UInt32>(g_kNotedLights.size());
-    pSlots[s].uiStamp = g_uiLightSlotStamp;
-
     LightInterpEntry kEntry;
     kEntry.spLight = apLight;
     kEntry.fPrevDimmer = afPrevDimmer;
@@ -724,14 +666,6 @@ void NoteAnimatedLight(NiPointLight* apLight, float afPrevDimmer, const NiPoint3
 void LightFrameInterp::BeginSingleTick()
 {
     g_kNotedLights.clear();
-    EnsureLightSlotCapacity(64u);
-    UInt32 uiNext = g_uiLightSlotStamp + 1u;
-    if (uiNext == 0u)
-    {
-        memset(g_kNotedLightSlots.data(), 0, g_kNotedLightSlots.size() * sizeof(LightNoteSlot));
-        uiNext = 1u;
-    }
-    g_uiLightSlotStamp = uiNext;
     g_bLightNoting = true;
 }
 
@@ -744,14 +678,6 @@ void LightFrameInterp::Reset()
 {
     g_bLightNoting = false;
     g_kNotedLights.clear();
-    g_kNotedLightSlots.clear();
-    g_uiLightSlotMask = 0;
-    g_uiLightSlotStamp = 0;
-    for (size_t i = g_kSavedLights.size(); i > 0; --i)
-    {
-        if (g_kSavedLights[i - 1].pLight)
-            g_kSavedLights[i - 1].pLight->DecRefCount();
-    }
     g_kSavedLights.clear();
 }
 
@@ -768,8 +694,7 @@ LightFrameInterp::ScopedPresentation::ScopedPresentation(bool abEnable, float af
 
     m_bActive = true;
     g_kSavedLights.clear();
-    if (g_kSavedLights.capacity() < g_kNotedLights.size())
-        g_kSavedLights.reserve(g_kNotedLights.size());
+    g_kSavedLights.reserve(g_kNotedLights.size());
     for (size_t i = 0; i < g_kNotedLights.size(); ++i)
     {
         const LightInterpEntry& rEntry = g_kNotedLights[i];
@@ -777,41 +702,30 @@ LightFrameInterp::ScopedPresentation::ScopedPresentation(bool abEnable, float af
         if (!pLight || pLight->GetRefCount() <= 1)
             continue;
 
-        const float fRenderDimmer = rEntry.fPrevDimmer + (rEntry.fCurrDimmer - rEntry.fPrevDimmer) * afAlpha;
-        const bool bMovePos = rEntry.bMoved
-            && (rEntry.kCurrLocalT - rEntry.kPrevLocalT).SqrLength() > 1e-10f;
-        const bool bChangeDimmer = fabsf(fRenderDimmer - pLight->GetDimmer()) > 1e-6f;
-        if (!bMovePos && !bChangeDimmer)
-            continue;
-
-        pLight->IncRefCount();
         SavedLightState kSaved;
-        kSaved.pLight = pLight;
+        kSaved.spLight = pLight;
         kSaved.fOrigDimmer = pLight->GetDimmer();
         kSaved.kOrigLocalT = pLight->GetLocalTransform().m_Translate;
-        kSaved.bRestorePos = bMovePos;
+        kSaved.bRestorePos = rEntry.bMoved;
         g_kSavedLights.push_back(kSaved);
 
-        if (bChangeDimmer)
-            pLight->SetDimmer(fRenderDimmer);
-        if (bMovePos)
+        pLight->SetDimmer(rEntry.fPrevDimmer + (rEntry.fCurrDimmer - rEntry.fPrevDimmer) * afAlpha);
+        if (rEntry.bMoved)
         {
             pLight->SetTranslate(rEntry.kPrevLocalT + (rEntry.kCurrLocalT - rEntry.kPrevLocalT) * afAlpha);
             pLight->Update(0.0f, true);
         }
-        WorldSnap::PutLight(pLight, pLight->GetWorldTransform(), fRenderDimmer);
     }
 }
 
-void LightFrameInterp::ScopedPresentation::Restore()
+LightFrameInterp::ScopedPresentation::~ScopedPresentation()
 {
     if (!m_bActive)
         return;
-    m_bActive = false;
     for (size_t i = g_kSavedLights.size(); i > 0; --i)
     {
         const SavedLightState& rSaved = g_kSavedLights[i - 1];
-        NiPointLight* pLight = rSaved.pLight;
+        NiPointLight* pLight = rSaved.spLight;
         if (!pLight)
             continue;
         pLight->SetDimmer(rSaved.fOrigDimmer);
@@ -820,14 +734,9 @@ void LightFrameInterp::ScopedPresentation::Restore()
             pLight->SetTranslate(rSaved.kOrigLocalT);
             pLight->Update(0.0f, true);
         }
-        pLight->DecRefCount();
     }
     g_kSavedLights.clear();
-}
-
-LightFrameInterp::ScopedPresentation::~ScopedPresentation()
-{
-    Restore();
+    m_bActive = false;
 }
 #endif
 
@@ -938,7 +847,7 @@ bool TESObjectLIGH::Update(NiPointer<NiPointLight> spLight, float* wantDimmer, E
         ppointLight->m_fDimmer = fDim;
 #ifdef VIBLIVION
         bLightUpdated = true;
-        bLightMoved = (ppointLight->GetLocalTransform().m_Translate - kPrevLightLocalT).SqrLength() > 1e-8f;
+        bLightMoved = true;
 #endif
     }
 #ifdef VIBLIVION

@@ -696,22 +696,11 @@ void WaterShaderDisplacement::Render(NiGeometry* apGeometry, BSRenderedTexture**
             }
         }
 
+        SetupTexRatioForFilter();
         const float fWakeAlpha = fWakeTimer / afUpdateTimer[0];
-        if (fWakeAlpha <= 1e-5f)
-        {
-            spTextureFC = WaterShaderDisplacement::spWadingPrevHeightMap;
-        }
-        else if (fWakeAlpha >= 1.0f - 1e-5f)
-        {
-            spTextureFC = *appSource;
-        }
-        else
-        {
-            SetupTexRatioForFilter();
-            BlendHeightMaps(apGeometry, kRect, uiClear, WaterShaderDisplacement::spWadingPrevHeightMap, *appSource,
-                fWakeAlpha, spInterpHeightMap);
-            spTextureFC = spInterpHeightMap;
-        }
+        BlendHeightMaps(apGeometry, kRect, uiClear, WaterShaderDisplacement::spWadingPrevHeightMap, *appSource,
+            fWakeAlpha, spInterpHeightMap);
+        spTextureFC = spInterpHeightMap;
     }
     else
     {

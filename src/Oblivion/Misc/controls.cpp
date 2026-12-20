@@ -496,8 +496,8 @@ namespace
         UInt8 bits;
         UInt8 count;
         UInt8 active;
-        UInt8 activeAimSlot;
-        UInt8 aimSlots[8];
+        ActivateAimSample aims[8];
+        ActivateAimSample activeAim;
     };
 
     struct WheelAxisQueue
@@ -533,9 +533,6 @@ namespace
     };
 
     PhysicsInputEdges s_physicsInputEdges;
-    ActivateAimSample s_activateAimPool[64];
-    UInt8 s_activateAimPoolCursor;
-    bool s_physicsInputDirty = true;
     UInt8 s_physicsTickWheelButtons;
     ActivateAimSample s_physicsTickWheelAims[2];
     UInt8 s_physicsTickMouseDoubleClicks;
@@ -616,22 +613,6 @@ namespace
         return true;
     }
 
-    UInt8 AllocActivateAimSlot(const ActivateAimSample* apAim)
-    {
-        if (!apAim || !apAim->valid)
-            return 0u;
-        const UInt8 ucIdx = (UInt8)(s_activateAimPoolCursor & 63u);
-        s_activateAimPoolCursor = (UInt8)((ucIdx + 1u) & 63u);
-        s_activateAimPool[ucIdx] = *apAim;
-        return (UInt8)(ucIdx + 1u);
-    }
-
-    const ActivateAimSample& GetActivateAimSlot(UInt8 aucSlot)
-    {
-        static const ActivateAimSample kEmpty = {};
-        return (aucSlot > 0u && aucSlot <= 64u) ? s_activateAimPool[aucSlot - 1u] : kEmpty;
-    }
-
     bool PushButtonEdge(ButtonEdgeQueue& aqQueue, bool abDown, const ActivateAimSample* apAim = 0)
     {
         const UInt8 ucBit = abDown ? 1u : 0u;
@@ -646,16 +627,16 @@ namespace
             // Drop the oldest down/up pair so transition alternation and final held/released state remain intact.
             aqQueue.bits >>= 2;
             for (UInt32 i = 2u; i < aqQueue.count; ++i)
-                aqQueue.aimSlots[i - 2u] = aqQueue.aimSlots[i];
-            aqQueue.aimSlots[6] = 0u;
-            aqQueue.aimSlots[7] = 0u;
+                aqQueue.aims[i - 2u] = aqQueue.aims[i];
+            aqQueue.aims[6] = {};
+            aqQueue.aims[7] = {};
             aqQueue.count -= 2u;
         }
         if (ucBit)
             aqQueue.bits |= (UInt8)(1u << aqQueue.count);
         else
             aqQueue.bits &= (UInt8)~(1u << aqQueue.count);
-        aqQueue.aimSlots[aqQueue.count] = abDown ? AllocActivateAimSlot(apAim) : 0u;
+        aqQueue.aims[aqQueue.count] = (abDown && apAim) ? *apAim : ActivateAimSample{};
         ++aqQueue.count;
         return true;
     }
@@ -665,11 +646,11 @@ namespace
         if (aqQueue.count > 0)
         {
             const bool bDown = (aqQueue.bits & 1u) != 0;
-            aqQueue.activeAimSlot = aqQueue.aimSlots[0];
+            aqQueue.activeAim = aqQueue.aims[0];
             aqQueue.bits >>= 1;
             for (UInt32 i = 1u; i < aqQueue.count; ++i)
-                aqQueue.aimSlots[i - 1u] = aqQueue.aimSlots[i];
-            aqQueue.aimSlots[aqQueue.count - 1u] = 0u;
+                aqQueue.aims[i - 1u] = aqQueue.aims[i];
+            aqQueue.aims[aqQueue.count - 1u] = {};
             --aqQueue.count;
             aqQueue.active = (UInt8)(kQueuedStateActiveBit
                 | (bDown ? ((1u << TF_PRESSED) | (1u << TF_NORMAL) | (1u << TF_CHANGED))
@@ -678,7 +659,7 @@ namespace
         else
         {
             aqQueue.active = 0;
-            aqQueue.activeAimSlot = 0u;
+            aqQueue.activeAim = {};
         }
     }
 
@@ -824,9 +805,6 @@ namespace
 void ResetPhysicsInput()
 {
     s_physicsInputEdges = {};
-    memset(s_activateAimPool, 0, sizeof(s_activateAimPool));
-    s_activateAimPoolCursor = 0;
-    s_physicsInputDirty = false;
     s_physicsTickWheelButtons = 0;
     s_physicsTickWheelAims[0] = {};
     s_physicsTickWheelAims[1] = {};
@@ -856,11 +834,9 @@ void CapturePhysicsInput(bool abEnabled)
     Controls* controls = appMain ? appMain->GetControls() : 0;
     if (!abEnabled || !controls)
     {
-        if (s_physicsInputDirty)
-            ResetPhysicsInput();
+        ResetPhysicsInput();
         return;
     }
-    s_physicsInputDirty = true;
 
     const UInt8 ucActivateKey = controls->GetControl(UACTN_ACTIVATE, DEVICE_KEYBOARD);
     const UInt8 ucActivateMouse = controls->GetControl(UACTN_ACTIVATE, DEVICE_MOUSE);
@@ -1053,19 +1029,19 @@ void BeginPhysicsInput(UInt32 auiTickIndex, UInt32 auiTotalTicks)
 
         if (ucActivateKey != 0xFF
             && (s_physicsInputEdges.keyboard[ucActivateKey].active & (UInt8)(1u << TF_PRESSED)))
-            ConsiderAim(GetActivateAimSlot(s_physicsInputEdges.keyboard[ucActivateKey].activeAimSlot));
+            ConsiderAim(s_physicsInputEdges.keyboard[ucActivateKey].activeAim);
         if (ucActivateMouse < 8
             && (s_physicsInputEdges.mouseButtons[ucActivateMouse].active & (UInt8)(1u << TF_PRESSED)))
-            ConsiderAim(GetActivateAimSlot(s_physicsInputEdges.mouseButtons[ucActivateMouse].activeAimSlot));
+            ConsiderAim(s_physicsInputEdges.mouseButtons[ucActivateMouse].activeAim);
         else if (ucActivateMouse >= 8 && ucActivateMouse < 10
             && (s_physicsTickWheelButtons & (UInt8)(1u << (ucActivateMouse - 8))))
             ConsiderAim(s_physicsTickWheelAims[ucActivateMouse - 8]);
         if (ucActivateJoy < 0x20
             && (s_physicsInputEdges.joystickButtons[0][ucActivateJoy].active & (UInt8)(1u << TF_PRESSED)))
-            ConsiderAim(GetActivateAimSlot(s_physicsInputEdges.joystickButtons[0][ucActivateJoy].activeAimSlot));
+            ConsiderAim(s_physicsInputEdges.joystickButtons[0][ucActivateJoy].activeAim);
         else if (ucActivateJoy >= HAT_UP && ucActivateJoy < HAT_POSITION_COUNT
             && (s_physicsInputEdges.joystickHat[0][ucActivateJoy - HAT_UP].active & (UInt8)(1u << TF_PRESSED)))
-            ConsiderAim(GetActivateAimSlot(s_physicsInputEdges.joystickHat[0][ucActivateJoy - HAT_UP].activeAimSlot));
+            ConsiderAim(s_physicsInputEdges.joystickHat[0][ucActivateJoy - HAT_UP].activeAim);
     }
 
     const UInt32 uiRemaining = (auiTotalTicks > auiTickIndex) ? (auiTotalTicks - auiTickIndex) : 1u;
@@ -1119,24 +1095,24 @@ void EndPhysicsInput()
     for (SInt32 key = 0; key < 256; ++key)
     {
         s_physicsInputEdges.keyboard[key].active = 0;
-        s_physicsInputEdges.keyboard[key].activeAimSlot = 0u;
+        s_physicsInputEdges.keyboard[key].activeAim = {};
     }
     for (SInt32 button = 0; button < 8; ++button)
     {
         s_physicsInputEdges.mouseButtons[button].active = 0;
-        s_physicsInputEdges.mouseButtons[button].activeAimSlot = 0u;
+        s_physicsInputEdges.mouseButtons[button].activeAim = {};
     }
     for (SInt32 joystick = 0; joystick < 8; ++joystick)
     {
         for (SInt32 hatIdx = 0; hatIdx < (HAT_POSITION_COUNT - HAT_UP); ++hatIdx)
         {
             s_physicsInputEdges.joystickHat[joystick][hatIdx].active = 0;
-            s_physicsInputEdges.joystickHat[joystick][hatIdx].activeAimSlot = 0u;
+            s_physicsInputEdges.joystickHat[joystick][hatIdx].activeAim = {};
         }
         for (SInt32 button = 0; button < 32; ++button)
         {
             s_physicsInputEdges.joystickButtons[joystick][button].active = 0;
-            s_physicsInputEdges.joystickButtons[joystick][button].activeAimSlot = 0u;
+            s_physicsInputEdges.joystickButtons[joystick][button].activeAim = {};
         }
     }
     s_physicsTickWheelButtons = 0;

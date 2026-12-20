@@ -155,7 +155,6 @@ namespace LightFrameInterp
     public:
         ScopedPresentation(bool abEnable, float afAlpha);
         ~ScopedPresentation();
-        void Restore();
 
     private:
         ScopedPresentation(const ScopedPresentation&);
