@@ -516,8 +516,9 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     static float QDeltaTime() { return fDeltaTime; }
 #ifdef VIBLIVION
-    // Fixed-60Hz simulation clock decoupled from display refresh: SetDeltaTime accumulates elapsed seconds in
-    // double precision, steps by whole QFixedStep() increments, and sets fInterpAlpha = rest / step.
+    // Unified 60 Hz simulation-ceiling clock: >= 60 FPS runs 0 or 1 fixed 1/60 s simulation tick per display frame with
+    // causal [T_{n-1}, T_n] interpolation; < 60 FPS runs 1 live native-delta simulation tick (alpha = 1.0, 0 ms lag)
+    // while stepping Havok's rigid-body solver 1..(abQuickSimulate ? 2 : 3) times at fixed 1/60 s.
     typedef void (*PSAVEINTERPNODEFUNC)(NiAVObject* apObject, void* apContext);
     static bool bFixedStepInterp;
     static float fInterpAlpha;
@@ -525,9 +526,12 @@ public:
     static float QFixedStep();
     static UInt32 QUpdateType() { return iUpdateType; }
     static UInt32 QSteps() { return iSteps; }
+    static UInt32 QSimTicks();
+    static float QSimStep();
+    static float QLookLeadSeconds();
     static void SetClockStep(bool abAdvance);
     static void PauseClock();
-    static void ResetTimeRemainder();
+    static void ResetTimeRemainder(bool abSub60 = false);
     static void CenterTimeRemainder();
     static void ResetClock();
     static void NotifyWorldReplaced();

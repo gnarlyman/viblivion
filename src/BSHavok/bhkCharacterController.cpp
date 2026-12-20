@@ -2874,6 +2874,28 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                 HK_TIMER_BEGIN("update character state", HK_NULL);
                 GetCurrentState()->Update(*this);
                 HK_TIMER_END();
+#ifdef VIBLIVION
+                // Match the 60 Hz semi-implicit Euler jump/fall parabola (v0*t + 0.5*g*t^2 + 0.5*g*t*(1/60)) on
+                // single-pass sub-60 FPS simulation ticks (dt > 1/60 s) while leaving synthetic PositionPlayer
+                // 0.16 s settle steps completely untouched (G-54).
+                bool bAirEulerAdjust = false;
+                float fPreAirVelZ = 0.0f;
+                float fPostAirRestoreZ = 0.0f;
+                const float fRefAirStep = 1.0f / 60.0f;
+                const float fSimStep = bhkWorld::QSimStep();
+                if (GetState() == HK_CHARACTER_IN_AIR && bhkWorld::InSimulationTick()
+                    && rStep.m_deltaTime > fRefAirStep + 1e-6f && fabsf(ftotalTime - fSimStep) <= 1e-4f)
+                {
+                    GethkWorld()->markForRead();
+                    const float fGravZ = GethkWorld()->getGravity()(2);
+                    GethkWorld()->unmarkForRead();
+                    const float fPreShiftZ = 0.5f * fGravZ * fGravity * (fRefAirStep - rStep.m_deltaTime);
+                    rVelocity(2) += fPreShiftZ;
+                    bAirEulerAdjust = true;
+                    fPreAirVelZ = rVelocity(2);
+                    fPostAirRestoreZ = -fPreShiftZ;
+                }
+#endif
                 if (phkObject)
                     ((hkCharacterProxy*)phkObject)->setLinearVelocity(rVelocity);
                 brunIntegrate = true;
@@ -2895,6 +2917,18 @@ MOVE_RESULTS bhkCharacterController::Move(MoveData& arData)
                     hkCharacterProxy_maxCastIterations = bSlowSolve ? 1 : 4;
                     Integrate(rStep);
                     hkCharacterProxy_maxCastIterations = 4;
+#ifdef VIBLIVION
+                    if (bAirEulerAdjust && pp)
+                    {
+                        hkVector4 vPost = pp->getLinearVelocity();
+                        if (fabsf(vPost(2) - fPreAirVelZ) < 1e-3f)
+                        {
+                            vPost(2) += fPostAirRestoreZ;
+                            pp->setLinearVelocity(vPost);
+                            rVelocity(2) = vPost(2);
+                        }
+                    }
+#endif
                 }
                 else
                 {

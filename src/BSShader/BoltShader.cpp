@@ -188,7 +188,7 @@ UInt32 BoltShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInstance* 
         // upload scratch buffer at t_render = T_{n-1} + alpha * dT without mutating BoltShaderProperty state.
         // Only interpolate when pBolt updated on the current world simulation tick so post-impact ticks that skip
         // UpdateBolt hold the impact pose steady instead of oscillating at 60 Hz.
-        const float fInterpAlpha = ParticleShader::fInterpAlpha;
+        const float fInterpAlpha = ParticleShader::GetEffectiveInterpAlpha();
         const UInt32 uiWorldTickSeq = bhkWorld::QWorldSimTickSeq();
         const bool bInterpBolt = pBolt->bHasPrevBoltTick && uiWorldTickSeq != 0
             && pBolt->uiLastUpdateTickSeq == uiWorldTickSeq && fInterpAlpha < 1.0f - 1e-5f;

@@ -124,6 +124,15 @@ public:
     static void SetPresentationFOV(float afFOV);
     static void ClearPresentationFOV();
     static float GetEffectiveFOVAdjust();
+    static void SnapshotRenderThreadSky(float afPrecip, float afCloud0, float afCloud1);
+    static void SetPresentationSky(float afPrecip, float afCloud0, float afCloud1);
+    static void ClearPresentationSky();
+    static float GetEffectivePrecipTimer(float afLive);
+    static float GetEffectiveCloudScroll(UInt32 auiLayer, float afLive);
+    static void SetPresentationParticleState(float afTimerOffset, float afInterpAlpha);
+    static void ClearPresentationParticleState();
+    static float GetEffectiveTimerOffset();
+    static float GetEffectiveInterpAlpha();
 #endif
 public:
     // Name src: FNV PDB.

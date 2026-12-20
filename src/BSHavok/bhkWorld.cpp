@@ -162,6 +162,10 @@ float bhkWorld::fTimeRemainder;
 bool bhkWorld::bFixedStepInterp;
 float bhkWorld::fInterpAlpha;
 static double s_clockRemainder = 0.0;
+static double s_havokRemainder = 0.0;
+static double s_lookLeadSeconds = 0.0;
+static UInt32 s_uiSimTicks = 0;
+static float s_fSimStep = 0.0f;
 static thread_local bool s_inSimulationTick = false;
 static bool s_bWorldReplaced = false;
 static std::atomic<UInt32> s_uiSimTickSeq{0};
@@ -280,17 +284,36 @@ float bhkWorld::QFixedStep()
     return 1.0f / 60.0f;
 }
 
+UInt32 bhkWorld::QSimTicks()
+{
+    return s_uiSimTicks;
+}
+
+float bhkWorld::QSimStep()
+{
+    return s_fSimStep;
+}
+
+float bhkWorld::QLookLeadSeconds()
+{
+    return s_lookLeadSeconds > 0.0 ? (float)s_lookLeadSeconds : 0.0f;
+}
+
 void bhkWorld::SetClockStep(bool abAdvance)
 {
     if (abAdvance)
     {
         const float fStep = bhkWorld::QFixedStep();
+        s_uiSimTicks = 1;
+        s_fSimStep = fStep;
         bhkWorld::iSteps = 1;
         bhkWorld::fStepTime = fStep;
         bhkWorld::fDeltaTime = fStep;
     }
     else
     {
+        s_uiSimTicks = 0;
+        s_fSimStep = 0.0f;
         bhkWorld::iSteps = 0;
         bhkWorld::fStepTime = 0.0f;
         bhkWorld::fDeltaTime = 0.0f;
@@ -302,20 +325,25 @@ void bhkWorld::PauseClock()
     SetClockStep(false);
 }
 
-void bhkWorld::ResetTimeRemainder()
+void bhkWorld::ResetTimeRemainder(bool abSub60)
 {
-    s_clockRemainder = 0.0;
-    bhkWorld::fTimeRemainder = 0.0f;
-    bhkWorld::fInterpAlpha = 0.0f;
+    const double dStep = (double)bhkWorld::QFixedStep();
+    s_clockRemainder = abSub60 ? dStep : 0.0;
+    s_havokRemainder = 0.0;
+    s_lookLeadSeconds = 0.0;
+    bhkWorld::fTimeRemainder = abSub60 ? (float)dStep : 0.0f;
+    bhkWorld::fInterpAlpha = abSub60 ? 1.0f : 0.0f;
 }
 
 // Centers the fixed-step accumulator mid-step (alpha = 0.5) on live gameplay clock resets and menu exits so 60 Hz
 // VSync has +/-8.33 ms of timing jitter margin without needing an early-trigger tolerance deadzone. Deterministic
-// @repro scripts continue calling ResetTimeRemainder() (0.0 phase) via AlignPhysicsStep().
+// @repro scripts continue calling ResetTimeRemainder() via AlignPhysicsStep().
 void bhkWorld::CenterTimeRemainder()
 {
     const double dHalfStep = 0.5 * (double)bhkWorld::QFixedStep();
     s_clockRemainder = dHalfStep;
+    s_havokRemainder = 0.0;
+    s_lookLeadSeconds = 0.0;
     bhkWorld::fTimeRemainder = (float)dHalfStep;
     bhkWorld::fInterpAlpha = 0.5f;
 }
@@ -436,11 +464,35 @@ void bhkWorld::SyncInterpolatedBodies(
             if (pTarget->GetWorldTransform() != kPrevWorld)
             {
                 UpdateInterpolatedHierarchy(pTarget, kPrevWorld, apSaveFn, apSaveCtx);
-                for (NiNode* pUp = pTarget->GetParent(); pUp; pUp = pUp->GetParent())
+                if (apSaveFn)
                 {
-                    if (apSaveFn)
-                        apSaveFn(pUp, apSaveCtx);
-                    pUp->UpdateWorldBound();
+                    const NiBound& kTargetBound = pTarget->GetWorldBound();
+                    const float fChildR = kTargetBound.GetRadius();
+                    if (fChildR > 0.0f)
+                    {
+                        for (NiNode* pUp = pTarget->GetParent(); pUp; pUp = pUp->GetParent())
+                        {
+                            NiBound kAncBound = pUp->GetWorldBound();
+                            const float fAncR = kAncBound.GetRadius();
+                            if (fAncR >= fChildR)
+                            {
+                                const float fDiffR = fAncR - fChildR;
+                                if ((kAncBound.GetCenter() - kTargetBound.GetCenter()).SqrLength() <= fDiffR * fDiffR)
+                                    break;
+                            }
+                            apSaveFn(pUp, apSaveCtx);
+                            if (fAncR <= 0.0f)
+                                kAncBound = kTargetBound;
+                            else
+                                kAncBound.Merge(&kTargetBound);
+                            pUp->SetWorldBound(kAncBound);
+                        }
+                    }
+                }
+                else
+                {
+                    for (NiNode* pUp = pTarget->GetParent(); pUp; pUp = pUp->GetParent())
+                        pUp->UpdateWorldBound();
                 }
             }
         }
@@ -2725,10 +2777,11 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
 {
     bhkWorld::fBSDeltaTime = afDeltaTime;
 #ifdef VIBLIVION
-    (void)abQuickSimulate;
     const double dStep = (double)bhkWorld::QFixedStep();
     if (afDeltaTime <= 0.0f)
     {
+        s_uiSimTicks = 0;
+        s_fSimStep = 0.0f;
         bhkWorld::iSteps = 0;
         bhkWorld::fStepTime = 0.0f;
         bhkWorld::fDeltaTime = 0.0f;
@@ -2744,28 +2797,85 @@ void bhkWorld::SetDeltaTime(float afDeltaTime, bool abQuickSimulate)
     double dElapsed = (double)afDeltaTime;
     if (dElapsed > 166.66667)
         dElapsed = 166.66667;
-    // Use only a tiny 10 us rounding epsilon (absorbing float32 @fps clamp ULP rounding and integer QPC frame-cap
-    // period truncation) with no Hz-specific branches and no 1 ms early-trigger deadzone that would clamp fInterpAlpha
-    // to 0 across 24% of a 240 Hz frame. Sub-epsilon negative remainders snap cleanly to 0.0 so @fps 60/120/240 never
-    // accumulates negative ULP drift across long runs; live 60 Hz VSync jitter is absorbed by CenterTimeRemainder().
+    // Unified C^0-continuous 60 Hz simulation-ceiling clock:
+    // - dTotal + dEps < dStep (> 60 FPS sub-frame): 0 simulation ticks, causal interpolation across [T_{n-1}, T_n].
+    // - dStep <= dTotal < 2*dStep (>= 60 FPS tick / VSync jitter): 1 fixed 1/60 s simulation tick + 1 Havok step.
+    // - dTotal >= 2*dStep (< 60 FPS): 1 single native-delta simulation tick (draining lookback to alpha = 1.0 so
+    //   Main::OnIdle never spirals into 2..6 full world ticks and ProcessLists' < 50 FPS AI governor engages), while
+    //   Havok's rigid-body solver sub-steps 1..(abQuickSimulate ? 2 : 3) times at fixed 1/60 s as in retail mode 0.
     const double dEps = 1e-5;
-    UInt32 uiMaxSteps = (UInt32)(0.1 / dStep + 0.999);
-    if (uiMaxSteps < 6u)
-        uiMaxSteps = 6u;
-    s_clockRemainder += dElapsed;
-    UInt32 uiSteps = 0;
-    while (uiSteps < uiMaxSteps && s_clockRemainder + dEps >= dStep)
+    const double dTotal = s_clockRemainder + dElapsed;
+    if (dTotal + dEps < dStep)
     {
-        s_clockRemainder -= dStep;
+        s_clockRemainder = dTotal;
+        s_uiSimTicks = 0;
+        s_fSimStep = 0.0f;
+        bhkWorld::iSteps = 0;
+        bhkWorld::fStepTime = 0.0f;
+        bhkWorld::fDeltaTime = 0.0f;
+        s_lookLeadSeconds += dElapsed;
+        if (s_lookLeadSeconds > dStep)
+            s_lookLeadSeconds = dStep;
+    }
+    else if (dTotal < 2.0 * dStep - dEps)
+    {
+        s_clockRemainder = dTotal - dStep;
         if (s_clockRemainder < 0.0)
             s_clockRemainder = 0.0;
-        ++uiSteps;
+        s_uiSimTicks = 1;
+        s_fSimStep = (float)dStep;
+        s_lookLeadSeconds = s_lookLeadSeconds + dElapsed - dStep;
+        if (s_lookLeadSeconds < 0.0)
+            s_lookLeadSeconds = 0.0;
+        else if (s_lookLeadSeconds > dStep)
+            s_lookLeadSeconds = dStep;
+        if (s_havokRemainder > dEps)
+        {
+            const double dHkCatchup = dStep + s_havokRemainder;
+            bhkWorld::iSteps = 2;
+            bhkWorld::fStepTime = (float)(0.5 * dHkCatchup);
+            bhkWorld::fDeltaTime = (float)dHkCatchup;
+            s_havokRemainder = 0.0;
+        }
+        else
+        {
+            bhkWorld::iSteps = 1;
+            bhkWorld::fStepTime = (float)dStep;
+            bhkWorld::fDeltaTime = (float)dStep;
+            s_havokRemainder = 0.0;
+        }
     }
-    if (s_clockRemainder > dStep)
+    else
+    {
+        double dVarStep = dTotal - dStep;
+        if (dVarStep < dStep)
+            dVarStep = dStep;
         s_clockRemainder = dStep;
-    bhkWorld::iSteps = uiSteps;
-    bhkWorld::fStepTime = (float)dStep;
-    bhkWorld::fDeltaTime = (float)(uiSteps * dStep);
+        s_uiSimTicks = 1;
+        s_fSimStep = (float)dVarStep;
+        s_lookLeadSeconds = 0.0;
+
+        const UInt32 uiMaxHavokSteps = abQuickSimulate ? 2u : 3u;
+        s_havokRemainder += dVarStep;
+        UInt32 uiHkSteps = 0;
+        while (uiHkSteps < uiMaxHavokSteps && s_havokRemainder + dEps >= dStep)
+        {
+            s_havokRemainder -= dStep;
+            if (s_havokRemainder < 0.0)
+                s_havokRemainder = 0.0;
+            ++uiHkSteps;
+        }
+        if (uiHkSteps == 0)
+        {
+            uiHkSteps = 1;
+            s_havokRemainder = 0.0;
+        }
+        if (s_havokRemainder > dStep)
+            s_havokRemainder = dStep;
+        bhkWorld::iSteps = uiHkSteps;
+        bhkWorld::fStepTime = (float)dStep;
+        bhkWorld::fDeltaTime = (float)(uiHkSteps * dStep);
+    }
     bhkWorld::fTimeRemainder = s_clockRemainder > 0.0 ? (float)s_clockRemainder : 0.0f;
     float fAlpha = (float)(s_clockRemainder / dStep);
     if (fAlpha < 0.0f)

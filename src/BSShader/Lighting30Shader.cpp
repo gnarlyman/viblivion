@@ -1014,29 +1014,41 @@ void Lighting30Shader::UpdateTexEffectConstants(NiGeometry* apGeometry, BSShader
     if (pData)
     {
 #ifdef VIBLIVION
-        // Causally interpolate membrane fill/rim colors and UV scroll offsets between T_{n-1} and T_n.
-        const float fAlpha = ParticleShader::fInterpAlpha;
-        if (pData->bHasPrevTick && fAlpha < 1.0f)
+        if (const WorldSnap::TexEffectEntry* pSnap = WorldSnap::FindTexEffect(pData))
         {
-            *(NiColorA*)&g_afL30FillColor[0]
-                = pData->PrevFillColor + (pData->CurrentFillColor - pData->PrevFillColor) * fAlpha;
-            *(NiColorA*)&g_afL30RimColor[0]
-                = pData->PrevRimColor + (pData->CurrentRimColor - pData->PrevRimColor) * fAlpha;
+            *(NiColorA*)&g_afL30FillColor[0] = pSnap->kFill;
+            *(NiColorA*)&g_afL30RimColor[0] = pSnap->kRim;
+            g_fL30UOffset = pSnap->fUOffset;
+            g_fL30VOffset = pSnap->fVOffset;
         }
         else
         {
-            *(NiColorA*)&g_afL30FillColor[0] = pData->CurrentFillColor;
-            *(NiColorA*)&g_afL30RimColor[0] = pData->CurrentRimColor;
-        }
-        if (pData->ucInterpTickCount > 0 && fAlpha < 1.0f)
-        {
-            g_fL30UOffset = pData->fPrevTextureUOffset + (pData->fTextureUOffset - pData->fPrevTextureUOffset) * fAlpha;
-            g_fL30VOffset = pData->fPrevTextureVOffset + (pData->fTextureVOffset - pData->fPrevTextureVOffset) * fAlpha;
-        }
-        else
-        {
-            g_fL30UOffset = pData->fTextureUOffset;
-            g_fL30VOffset = pData->fTextureVOffset;
+            // Causally interpolate membrane fill/rim colors and UV scroll offsets between T_{n-1} and T_n.
+            const float fAlpha = ParticleShader::GetEffectiveInterpAlpha();
+            if (pData->bHasPrevTick && fAlpha < 1.0f)
+            {
+                *(NiColorA*)&g_afL30FillColor[0]
+                    = pData->PrevFillColor + (pData->CurrentFillColor - pData->PrevFillColor) * fAlpha;
+                *(NiColorA*)&g_afL30RimColor[0]
+                    = pData->PrevRimColor + (pData->CurrentRimColor - pData->PrevRimColor) * fAlpha;
+            }
+            else
+            {
+                *(NiColorA*)&g_afL30FillColor[0] = pData->CurrentFillColor;
+                *(NiColorA*)&g_afL30RimColor[0] = pData->CurrentRimColor;
+            }
+            if (pData->ucInterpTickCount > 0 && fAlpha < 1.0f)
+            {
+                g_fL30UOffset
+                    = pData->fPrevTextureUOffset + (pData->fTextureUOffset - pData->fPrevTextureUOffset) * fAlpha;
+                g_fL30VOffset
+                    = pData->fPrevTextureVOffset + (pData->fTextureVOffset - pData->fPrevTextureVOffset) * fAlpha;
+            }
+            else
+            {
+                g_fL30UOffset = pData->fTextureUOffset;
+                g_fL30VOffset = pData->fTextureVOffset;
+            }
         }
 #else
         *(NiColorA*)&g_afL30FillColor[0] = pData->CurrentFillColor;

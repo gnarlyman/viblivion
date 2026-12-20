@@ -920,7 +920,18 @@ bhkCharacterController* MobileObject::Move(float afDeltaTime, NiPoint3& arDeltaM
         if (pcon->QQuadruped())
         {
             pcon->ClearFlag(bhkCharacterListener::STUCKQUAD);
+#ifdef VIBLIVION
+            const float fPitchDt = appTimer.GetSeconds();
+            const float fRefPitchStep = 1.0f / 60.0f;
+            const float fPitchGain60 = fQuadrupedPitchMult.uValue.f * fRefPitchStep;
+            if (bhkWorld::InSimulationTick() && fPitchDt > fRefPitchStep + 1e-6f
+                && fabsf(fPitchDt - bhkWorld::QSimStep()) <= 1e-4f && fPitchGain60 > 0.0f && fPitchGain60 < 1.0f)
+                pcon->fPitchMult = 1.0f - powf(1.0f - fPitchGain60, fPitchDt / fRefPitchStep);
+            else
+                pcon->fPitchMult = fQuadrupedPitchMult.uValue.f * fPitchDt;
+#else
             pcon->fPitchMult = fQuadrupedPitchMult.uValue.f * appTimer.GetSeconds();
+#endif
         }
         pcon->Move(md);
         if (pcon->QStuckQuadriped())

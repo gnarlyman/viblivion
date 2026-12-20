@@ -190,7 +190,7 @@ UInt32 ParticleShader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInstan
 #ifdef VIBLIVION
         // Evaluate shader particles on the causal presentation timeline t = T_{n-1} + alpha * dT (fTimerOffset <= 0),
         // clamped >= 0 so newly started effects never see a negative elapsed timer.
-        float fShaderTime = pParticle->fTimer + fTimerOffset;
+        float fShaderTime = pParticle->fTimer + GetEffectiveTimerOffset();
         if (fShaderTime < 0.0f)
             fShaderTime = 0.0f;
         fVars[0] = fShaderTime;
