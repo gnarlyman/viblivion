@@ -1244,6 +1244,62 @@ BSShaderAccumulator* BSShaderManager::GetAccumulator()
     return g_spShaderAccumulator;
 }
 
+#ifdef VIBLIVION
+extern NiPointer<NiD3DPixelShader> g_aspLighting30PixelShadersA[39];
+extern NiPointer<NiD3DPixelShader> g_aspLighting30PixelShadersB[39];
+
+// G-154 diagnostic: appends to G154.log in the working folder.
+static void G154Log(const char* apFormat, ...)
+{
+    FILE* f = fopen("G154.log", "a");
+    if (!f)
+        return;
+    va_list args;
+    va_start(args, apFormat);
+    vfprintf(f, apFormat, args);
+    va_end(args);
+    fclose(f);
+}
+
+template <class T> static UInt32 G154CountSet(const NiPointer<T>* apArray, UInt32 auiCount)
+{
+    UInt32 uiSet = 0;
+    for (UInt32 i = 0; i < auiCount; ++i)
+        if ((T*)apArray[i])
+            ++uiSet;
+    return uiSet;
+}
+
+// G-154 diagnostic: lists the static pass and program arrays that still hold an object. After
+// NiStaticDataManager::Shutdown every such entry points into the freed pass pool or at a program whose renderer is gone.
+void BSShaderManager_G154Report(const char* apWhen)
+{
+    UInt32 uiTotal = 0;
+#define G154_ARRAY(a, n)                                                                                \
+    {                                                                                                   \
+        UInt32 uiSet = G154CountSet(a, (UInt32)(n));                                                    \
+        uiTotal += uiSet;                                                                               \
+        if (uiSet)                                                                                      \
+            G154Log("%s: %s %u of %u set (last %p)\n", apWhen, #a, uiSet, (UInt32)(n), (void*)a[(n) - 1]); \
+    }
+    G154_ARRAY(Lighting30Shader::spPass, 54);
+    G154_ARRAY(Lighting30Shader::spVertexShader, 32);
+    G154_ARRAY(g_aspLighting30PixelShadersA, 39);
+    G154_ARRAY(g_aspLighting30PixelShadersB, 39);
+    G154_ARRAY(ShadowLightShader::spPass, BSSM_SHADOWLIGHT_PASS_COUNT);
+    G154_ARRAY(ShadowLightShader::pVertexShader, 129);
+    G154_ARRAY(ShadowLightShader::pPixelShader, SHADOWLIGHT_PIXEL_SHADER_COUNT);
+    G154_ARRAY(PrecipitationShader::spPass, 1);
+    G154_ARRAY(PrecipitationShader::spVertexShader, 4);
+    G154_ARRAY(PrecipitationShader::spPixelShader, 2);
+    G154_ARRAY(g_aspSkinPasses, 20);
+    G154_ARRAY(g_aspParallaxPasses, 60);
+    G154_ARRAY(g_aspSpeedTreeBranchPasses, 28);
+#undef G154_ARRAY
+    G154Log("%s: %u static entries set%s\n", apWhen, uiTotal, uiTotal ? " (G-154 DANGLING)" : "");
+}
+#endif
+
 // Releases the shader slots and the shared shader resources.
 // Name src: OR PDB. Args src: FNV PDB.
 // FUNCTION PC1.2.1 0x007B8530 XB1.2.1 0x826CD528 PC1.2 0x007C70A0 PC1.1 0x00852D50 PC1.0 0x00850B60 XB1.0 ?.
@@ -1259,6 +1315,13 @@ void BSShaderManager::Free(bool abFinal)
             if (g_apShaderSDInfo[i])
             {
                 UInt32 uiCount = g_apShaderSDInfo[i]->spShader->GetRefCount();
+#ifdef VIBLIVION
+                if (uiCount > 1)
+                {
+                    const char* pName = g_apShaderSDInfo[i]->spShader->GetName();
+                    G154Log("Free: shader slot %d (%s) has %u references\n", i, pName ? pName : "?", uiCount);
+                }
+#endif
                 if (uiCount > 1)
                     Warning("Shader %i is leaking.  There are %i references to it on shutdown.", i, uiCount);
                 if (g_apShaderSDInfo[i])

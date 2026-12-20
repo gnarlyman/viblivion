@@ -820,6 +820,7 @@ namespace port { void AudioCloseForExit(); }
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+void BSShaderManager_G154Report(const char* apWhen);   // G-154 diagnostic, BSShaderManager.cpp
 // The render thread (RenderThread.h, Opt RenderThread): Swap runs on it. Main goes on to the next frame once the scene
 // is culled (ShadowSceneNode::OnVisible calls RenderThreadRelease before drawing it) and waits before the interface
 // update.
@@ -5347,9 +5348,15 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     ((NiD3DRenderer*)NiRenderer::GetRenderer())->RemoveLostDeviceNotificationFunc(
         (NiDX9Renderer::LOSTDEVICENOTIFYFUNC)BSShader_vfunc_26_True);
     Renderer::Kill(true);
+#ifdef VIBLIVION
+    BSShaderManager_G154Report("after Renderer::Kill");
+#endif
     FileFinder::Close();
     spTexturePalette = 0;
     NiStaticDataManager::Shutdown();
+#ifdef VIBLIVION
+    BSShaderManager_G154Report("after NiStaticDataManager::Shutdown");
+#endif
 #if defined(_WIN32) && defined(VIBLIVION)
     AsyncShutdown();   // MainPosix does this after WinMain returns
 #endif
