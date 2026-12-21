@@ -335,6 +335,9 @@ struct RealFireFrame
 
 // 0 = off, 1 = replace vanilla FlameNode clones, 2 = overlay both. Controlled by VK_RHI_REAL_FIRE.
 int GetRealFireMode();
+// True once at least one .vf3d volume pack loaded and compiled shaders are ready.
+// Main.cpp keeps vanilla flames visible while false (e.g. missing volume packs).
+bool IsRealFireReady();
 inline bool IsRealFireEnabled() { return GetRealFireMode() != 0; }
 
 // The device the renderer created (for engine code that marks passes without access to the renderer).

@@ -4106,8 +4106,9 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         NiPoint3 kCamRight = pSceneCamera->GetWorldRightVector();
         const NiFrustum& kF = pSceneCamera->GetViewFrustum();
         UInt32 uiFireFlags = pInterior ? 2u : 0u;
+        bool bHideVanilla = (iRealFireMode == 1) && rhi::IsRealFireReady();
         RealFireCollectRecursive((NiAVObject*)pScene, kCamPos, fFireTime,
-                                 iRealFireMode == 1, uiFireFlags, kCamDir, kCamUp, kCamRight, kF,
+                                 bHideVanilla, uiFireFlags, kCamDir, kCamUp, kCamRight, kF,
                                  akFireCands, uiFireCands, 128,
                                  akFireHidden, uiFireHidden, 128, uiLogBudget);
         if (uiFireCands && s_uiFireLogBudget > 0)

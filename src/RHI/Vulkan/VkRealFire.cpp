@@ -9,6 +9,7 @@
 #include "RHI/Vulkan/VkDevice.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -20,6 +21,13 @@
 
 namespace rhi
 {
+
+static std::atomic<bool> s_bRealFireReady{ false };
+
+bool IsRealFireReady()
+{
+    return s_bRealFireReady.load(std::memory_order_acquire);
+}
 
 int GetRealFireMode()
 {
@@ -161,35 +169,35 @@ static const FireLookPreset kPresets[kNumKinds] = {
         /* plainLook */                                0.0f,
         /* voxelCmScale */                             0.24f,
     },
-    // 2: Campfire / Open Fire (Campfire.json — crisp multi-tongue orange/crimson detail, no bloom blowout)
+    // 2: Campfire / Open Fire (Campfire.json — golden-yellow core with crisp orange/crimson tongues)
     {
-        /* flameGain, emission, shapePow, intensity */ 1.15f, 0.92f, 2.15f, 0.62f,
-        /* coreBoost, remapRamp, gradEnd */            0.18f, 0.82f, 0.85f,
-        /* sharpF, sharpT, sharpS, sharpMip */         3.20f, 0.00f, 1.50f, 1.40f,
-        /* smokeAbs, smokeAlb, smokeAmb, flameAbs */   0.40f, 0.22f, 0.28f, 0.28f,
-        /* scatterGain, scatterMip, shDens, shSteps */ 2.20f, 3.30f, 1.10f, 3.0f,
-        /* scatterCol, shadowVox */                    { 1.0f, 0.38f, 0.10f }, 8.0f,
+        /* flameGain, emission, shapePow, intensity */ 1.25f, 1.15f, 2.00f, 1.05f,
+        /* coreBoost, remapRamp, gradEnd */            0.40f, 0.60f, 0.85f,
+        /* sharpF, sharpT, sharpS, sharpMip */         3.00f, 0.00f, 1.50f, 1.40f,
+        /* smokeAbs, smokeAlb, smokeAmb, flameAbs */   0.38f, 0.22f, 0.28f, 0.20f,
+        /* scatterGain, scatterMip, shDens, shSteps */ 2.50f, 3.30f, 1.00f, 3.0f,
+        /* scatterCol, shadowVox */                    { 1.0f, 0.45f, 0.14f }, 8.0f,
         /* stepVox, maxSteps, smokeClear */            1.25f, 96.0f, 2.0f,
-        /* yellow, coreKnee, yellowLo, yellowHi */     0.18f, 0.35f, 0.24f, 0.48f,
-        /* rolloffLimit */                             2.15f,
-        /* topFadeStart, smokeInt, smokeExt */         0.60f, 0.55f, 1.00f,
-        /* coolAbs, coolLo, coolHi */                  0.45f, 0.05f, 0.35f,
+        /* yellow, coreKnee, yellowLo, yellowHi */     0.52f, 0.20f, 0.20f, 0.45f,
+        /* rolloffLimit */                             2.95f,
+        /* topFadeStart, smokeInt, smokeExt */         0.60f, 0.50f, 1.00f,
+        /* coolAbs, coolLo, coolHi */                  0.35f, 0.05f, 0.34f,
         /* plainLook */                                0.0f,
         /* voxelCmScale */                             0.13f,
     },
-    // 3: Hearth / Fireplace (Hearth.json — warm crackling hearth seated inside stone opening)
+    // 3: Hearth / Fireplace (Hearth.json — bright golden wood-fire core seated inside stone opening)
     {
-        /* flameGain, emission, shapePow, intensity */ 1.20f, 0.95f, 2.10f, 0.68f,
-        /* coreBoost, remapRamp, gradEnd */            0.20f, 0.80f, 0.85f,
-        /* sharpF, sharpT, sharpS, sharpMip */         3.20f, 0.00f, 1.50f, 1.40f,
-        /* smokeAbs, smokeAlb, smokeAmb, flameAbs */   0.38f, 0.22f, 0.28f, 0.26f,
-        /* scatterGain, scatterMip, shDens, shSteps */ 2.20f, 3.30f, 1.10f, 3.0f,
-        /* scatterCol, shadowVox */                    { 1.0f, 0.38f, 0.10f }, 8.0f,
+        /* flameGain, emission, shapePow, intensity */ 1.30f, 1.18f, 1.95f, 1.12f,
+        /* coreBoost, remapRamp, gradEnd */            0.42f, 0.58f, 0.85f,
+        /* sharpF, sharpT, sharpS, sharpMip */         3.00f, 0.00f, 1.50f, 1.40f,
+        /* smokeAbs, smokeAlb, smokeAmb, flameAbs */   0.36f, 0.22f, 0.28f, 0.18f,
+        /* scatterGain, scatterMip, shDens, shSteps */ 2.50f, 3.30f, 1.00f, 3.0f,
+        /* scatterCol, shadowVox */                    { 1.0f, 0.46f, 0.14f }, 8.0f,
         /* stepVox, maxSteps, smokeClear */            1.25f, 96.0f, 2.0f,
-        /* yellow, coreKnee, yellowLo, yellowHi */     0.20f, 0.35f, 0.24f, 0.48f,
-        /* rolloffLimit */                             2.25f,
-        /* topFadeStart, smokeInt, smokeExt */         0.58f, 0.42f, 0.85f,
-        /* coolAbs, coolLo, coolHi */                  0.42f, 0.05f, 0.35f,
+        /* yellow, coreKnee, yellowLo, yellowHi */     0.55f, 0.18f, 0.20f, 0.45f,
+        /* rolloffLimit */                             3.05f,
+        /* topFadeStart, smokeInt, smokeExt */         0.58f, 0.40f, 0.85f,
+        /* coolAbs, coolLo, coolHi */                  0.32f, 0.05f, 0.34f,
         /* plainLook */                                0.0f,
         /* voxelCmScale */                             0.14f,
     },
@@ -345,7 +353,7 @@ void main()
     float dt = cb.P6.x * max(minVox, 0.05);
     float tanHalfV = max(abs(cb.Frustum.w - cb.Frustum.z) * 0.5, 1e-3);
     float pixelUnits = (2.0 * tanHalfV) / max(cb.Screen.w, 1.0);
-    float lod = clamp(log2(max(tIn, 1.0) * pixelUnits / max(minVox, 1e-3)), 0.0, cb.P10.w);
+    float lod = clamp(log2(max(tIn, 1.0) * pixelUnits / max(minVox, 1e-3)), 0.0, min(cb.P10.w, 1.5));
     float plain = cb.P11.x;
 
     // Velocity lean (for carried torches).
@@ -383,10 +391,10 @@ void main()
 
         float topFade = mix(1.0 - smoothstep(cb.P9.x, 1.0, uvw.z), 1.0, plain);
         vec2 side = min(uvw.xy, 1.0 - uvw.xy);
-        vec3 texel = 1.5 * exp2(lod) / cb.VolRes.xyz;
-        float edge = smoothstep(0.0, 0.08 + texel.x, side.x) *
-                     smoothstep(0.0, 0.08 + texel.y, side.y) *
-                     smoothstep(0.0, 0.28 + texel.z, 1.0 - uvw.z);
+        vec3 texel = 0.55 * exp2(lod) / cb.VolRes.xyz;
+        float edge = smoothstep(0.0, 0.06 + texel.x, side.x) *
+                     smoothstep(0.0, 0.06 + texel.y, side.y) *
+                     smoothstep(0.0, 0.20 + texel.z, 1.0 - uvw.z);
 
         float flBlur = Flames(s1) * cb.P0.x;
         float soft = 0.35;
@@ -821,6 +829,7 @@ void VulkanDevice::DestroyRealFire()
     if (s->fsCompMS) vkDestroyShaderModule(m_hDevice, s->fsCompMS, 0);
     delete s;
     m_pRealFire = nullptr;
+    s_bRealFireReady.store(false, std::memory_order_release);
 }
 
 void VulkanDevice::W_RenderVolumetricFires(const RealFireFrame& kFrame)
@@ -840,9 +849,9 @@ void VulkanDevice::W_RenderVolumetricFires(const RealFireFrame& kFrame)
         std::string err;
         if (!m_kCompiler.Compile(kFullTriVS, false, "VfCS_FullTriVS_v1", vsSpv, err))
         { Log("RealFire: VS compile failed: %s", err.c_str()); s->failed = true; return; }
-        if (!m_kCompiler.Compile(kVfMainFS, true, "VfCS_MainFS_v1", fsMainSpv, err))
+        if (!m_kCompiler.Compile(kVfMainFS, true, "VfCS_MainFS_v2", fsMainSpv, err))
         { Log("RealFire: MainFS compile failed: %s", err.c_str()); s->failed = true; return; }
-        if (!m_kCompiler.Compile(MakeMsaaDepthShader(kVfMainFS), true, "VfCS_MainFS_MS_v1", fsMainMsSpv, err))
+        if (!m_kCompiler.Compile(MakeMsaaDepthShader(kVfMainFS), true, "VfCS_MainFS_MS_v2", fsMainMsSpv, err))
         { Log("RealFire: MainFS_MS compile failed: %s", err.c_str()); fsMainMsSpv.clear(); }
         if (!m_kCompiler.Compile(kVfCompositeFS, true, "VfCS_CompFS_v1", fsCompSpv, err))
         { Log("RealFire: CompFS compile failed: %s", err.c_str()); s->failed = true; return; }
@@ -989,17 +998,27 @@ void VulkanDevice::W_RenderVolumetricFires(const RealFireFrame& kFrame)
         if (s->dummyDepth.image)
             Transition(hCmd, s->dummyDepth, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         auto loadPack = [&](uint32_t kindIdx, VolumePack& pack) -> bool {
-            std::string rel = std::string("Data\\Shaders\\VolumetricFire\\") + kKindNames[kindIdx] + "\\volume.vf3d";
-            FILE* fp = fopen(rel.c_str(), "rb");
-            std::string found = rel;
-            if (!fp)
+            // Cross-platform forward-slash lookup: optional env override, CWD, ExeDir, and lowercase fallback.
+            std::vector<std::string> candidates;
+            if (const char* envDir = getenv("VK_RHI_REAL_FIRE_DIR"))
+                if (*envDir)
+                    candidates.push_back(std::string(envDir) + "/" + kKindNames[kindIdx] + "/volume.vf3d");
+            std::string rel = std::string("Data/Shaders/VolumetricFire/") + kKindNames[kindIdx] + "/volume.vf3d";
+            candidates.push_back(rel);
+            candidates.push_back(ExeDir() + "/" + rel);
+            std::string relLower = std::string("data/shaders/volumetricfire/") + kKindNames[kindIdx] + "/volume.vf3d";
+            candidates.push_back(relLower);
+            candidates.push_back(ExeDir() + "/" + relLower);
+            FILE* fp = nullptr;
+            std::string found;
+            for (const std::string& cand : candidates)
             {
-                found = ExeDir() + "\\" + rel;
-                fp = fopen(found.c_str(), "rb");
+                fp = fopen(cand.c_str(), "rb");
+                if (fp) { found = cand; break; }
             }
             if (!fp)
             {
-                Log("RealFire: volume pack missing: %s", rel.c_str());
+                Log("RealFire: volume pack missing: %s (set VK_RHI_REAL_FIRE_DIR or place packs under Data/Shaders/VolumetricFire/)", rel.c_str());
                 return false;
             }
             uint32_t hdr[8] = {};
@@ -1149,10 +1168,12 @@ void VulkanDevice::W_RenderVolumetricFires(const RealFireFrame& kFrame)
         s->uploadFrame = m_uiFrame;
         if (!loadedCount)
         {
-            Log("RealFire: no .vf3d packs found; disabling VolumetricFireCS pass");
+            Log("RealFire: no .vf3d packs found; disabling VolumetricFireCS pass (vanilla flames kept visible)");
+            s_bRealFireReady.store(false, std::memory_order_release);
             s->failed = true;
             return;
         }
+        s_bRealFireReady.store(true, std::memory_order_release);
     }
     else if (!s->pendingStaging.empty() && m_uiFrame > s->uploadFrame + kFrames + 4)
     {
@@ -1442,7 +1463,8 @@ void VulkanDevice::W_RenderVolumetricFires(const RealFireFrame& kFrame)
     hca.clearValue.color.float32[2] = 0.0f;
     hca.clearValue.color.float32[3] = 0.0f;
     VkRenderingInfo hri = { VK_STRUCTURE_TYPE_RENDERING_INFO };
-    hri.renderArea = { { hx0, hy0 }, { (uint32_t)(hx1 - hx0), (uint32_t)(hy1 - hy0) } };
+    // Full halfRT clear prevents stale border texels on TBDR GPUs (Apple Silicon / MoltenVK).
+    hri.renderArea = { { 0, 0 }, { s->halfW, s->halfH } };
     hri.layerCount = 1; hri.colorAttachmentCount = 1; hri.pColorAttachments = &hca;
     vkCmdBeginRendering(hCmd, &hri);
 
