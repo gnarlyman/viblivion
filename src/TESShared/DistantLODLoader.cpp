@@ -1261,8 +1261,8 @@ bool RefMap::LockFreeMapInterface::RemoveAt(UInt32 aiBucket, TESObjectREFR* aKey
             continue;
 #ifdef VIBLIVION
         // The thread that unlinks the node releases the value in DeleteNode, as in Remove. Retail also released it
-        // here, racing the DeleteNode of another thread's Find: both dropped a reference, and a distant LOD task was
-        // freed while the loader still held it (G-56, a write after free during a teleport).
+        // here, racing another thread's Find/DeleteNode on shared RefMap instances (pQueuedReferencesMap,
+        // pQueuedHelmetMap, LipMap): both dropped a reference on the same value.
 #else
         Current.GetPointer()->Data = 0;
 #endif
