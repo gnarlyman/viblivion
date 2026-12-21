@@ -1259,7 +1259,7 @@ bool RefMap::LockFreeMapInterface::RemoveAt(UInt32 aiBucket, TESObjectREFR* aKey
         MarkedNext.SetMark(true);
         if (!CompareAndSwapPtrEx((void* volatile*)&Current.GetPointer()->pNext, (void*)(intptr_t)MarkedNext, (void*)(intptr_t)UnmarkedNext))
             continue;
-#ifdef TES4_PTR64
+#ifdef VIBLIVION
         // The thread that unlinks the node releases the value in DeleteNode, as in Remove. Retail also released it
         // here, racing the DeleteNode of another thread's Find: both dropped a reference, and a distant LOD task was
         // freed while the loader still held it (G-56, a write after free during a teleport).
