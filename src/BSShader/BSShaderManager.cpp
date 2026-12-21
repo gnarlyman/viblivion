@@ -1255,8 +1255,8 @@ template <class T> static void ReleaseAll(NiPointer<T>* apArray, UInt32 auiCount
 }
 
 // Empties the static pass and shader program arrays, as the shader destructors do. NiStaticDataManager::Shutdown
-// frees the pass pool, and Renderer::Kill the renderer; if an entry is still set then, the CRT releases it at exit
-// into freed memory, which crashes when that memory has been unmapped (G-154).
+// frees the pass pool, and Renderer::Kill the renderer. A shader that geometry still references at quit is never
+// destroyed, so its entries stay set, and the CRT releases them at exit into the freed pool or renderer (G-154).
 static void ReleaseStaticShaderData()
 {
     ReleaseAll(Lighting30Shader::spVertexShader, 32);
