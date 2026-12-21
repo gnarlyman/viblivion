@@ -3538,7 +3538,7 @@ static bool IsVanillaFlameSubNode(const char* pName)
     return false;
 }
 
-static void HideFlameChildrenRecursive(NiNode* pRoot, bool bHideVanilla,
+static void HideFlameChildrenRecursive(NiNode* pRoot, bool bHideVanilla, bool bPureFireRoot,
                                        RealFireHiddenChild* pHidden, UInt32& ruiHiddenCount, UInt32 uiMaxHidden,
                                        float& rfPrimaryRadius)
 {
@@ -3551,15 +3551,22 @@ static void HideFlameChildrenRecursive(NiNode* pRoot, bool bHideVanilla,
         if (!pChild || pChild->GetAppCulled())
             continue;
         const char* pCN = pChild->GetName();
+        // Always keep sparks, smoke particles, and solid FlameCap wick caps visible.
         if (pCN && (ContainsCI(pCN, "spark") || ContainsCI(pCN, "smoke") || !_stricmp(pCN, "FlameCap")))
             continue;
+        // Inside a pure BASE Fire\*.nif root, hide ALL remaining flame layers (even unnamed shapes/particles)
+        // so zero vanilla billboard cards or particle flames ever remain to Z-fight or double-render.
+        bool bHideThis = bPureFireRoot || IsVanillaFlameSubNode(pCN);
         if (pChild->IsNode())
         {
-            if (pCN && (!_strnicmp(pCN, "billboard", 9) || !_strnicmp(pCN, "Fire", 4)))
+            if (bHideThis)
             {
-                float r = pChild->GetWorldBound().GetRadius();
-                if (r > 1.0f && r < 220.0f && r > rfPrimaryRadius)
-                    rfPrimaryRadius = r;
+                if (!pCN || !ContainsCI(pCN, "particle"))
+                {
+                    float r = pChild->GetWorldBound().GetRadius();
+                    if (r > 1.0f && r < 220.0f && r > rfPrimaryRadius)
+                        rfPrimaryRadius = r;
+                }
                 if (bHideVanilla && ruiHiddenCount < uiMaxHidden)
                 {
                     pHidden[ruiHiddenCount].pObj = pChild;
@@ -3569,12 +3576,11 @@ static void HideFlameChildrenRecursive(NiNode* pRoot, bool bHideVanilla,
                 }
                 continue;
             }
-            HideFlameChildrenRecursive((NiNode*)pChild, bHideVanilla, pHidden, ruiHiddenCount, uiMaxHidden, rfPrimaryRadius);
+            HideFlameChildrenRecursive((NiNode*)pChild, bHideVanilla, bPureFireRoot, pHidden, ruiHiddenCount, uiMaxHidden, rfPrimaryRadius);
         }
-        else if (IsVanillaFlameSubNode(pCN))
+        else if (bHideThis)
         {
-            // Ignore FireParticles bounds when picking primary radius; use flipbook card / main shape.
-            if (!ContainsCI(pCN, "particle"))
+            if (!pCN || !ContainsCI(pCN, "particle"))
             {
                 float r = pChild->GetWorldBound().GetRadius();
                 if (r > 1.0f && r < 220.0f && r > rfPrimaryRadius)
@@ -3767,13 +3773,15 @@ static void RealFireAddCandidate(const char* pTag, uintptr_t uId, UInt32 uiKind,
     switch (uiKind)
     {
     case rhi::REAL_FIRE_CANDLE:
-        fSx = fSy = fR * 0.72f;
-        if (fSx < 5.8f) fSx = fSy = 5.8f;
-        if (fSx > 13.0f) fSx = fSy = 13.0f;
-        fSz = fSx * 2.05f;
-        fIntensity = 1.05f;
+        // Match delicate vanilla Oblivion candle wick flame (~2.0 units wide x 4.4 tall); ignore particle bound inflation.
+        fSx = fSy = 2.0f * fScale;
+        if (fSx < 1.6f) fSx = fSy = 1.6f;
+        if (fSx > 3.2f) fSx = fSy = 3.2f;
+        fSz = fSx * 2.15f;
+        fIntensity = 1.55f;
         break;
     case rhi::REAL_FIRE_TORCH:
+        // Torches, iron hanging lanterns, wall sconces/fonts.
         fSx = fSy = fR * 0.85f;
         if (fSx < 11.0f) fSx = fSy = 11.0f;
         if (fSx > 34.0f) fSx = fSy = 34.0f;
@@ -3781,16 +3789,18 @@ static void RealFireAddCandidate(const char* pTag, uintptr_t uId, UInt32 uiKind,
         fIntensity = 1.0f;
         break;
     case rhi::REAL_FIRE_HEARTH:
-        fSx = fR * 1.15f;
-        if (fSx < 38.0f) fSx = 38.0f;
-        if (fSx > 95.0f) fSx = 95.0f;
-        fSy = fSx * 0.42f;
-        fSz = fSx * 0.90f;
+        // Snug isotropic fireplace box so authored -90 deg pitch on FireOpenSmall never protrudes
+        // into the stone back wall or forward into the room (eliminates parallax slide & Z-clipping).
+        fSx = fSy = fR * 0.64f;
+        if (fSx < 28.0f) fSx = fSy = 28.0f;
+        if (fSx > 40.0f) fSx = fSy = 40.0f;
+        fSz = fSx * 1.25f;
         fIntensity = 1.0f;
         break;
     case rhi::REAL_FIRE_ARCANE:
     case rhi::REAL_FIRE_CAMPFIRE:
     default:
+        // Open fires / hearths / braziers (FireOpenSmall/Medium/Large) — snug enough to stay inside grates/arches.
         fSx = fSy = fR * 0.86f;
         if (fSx < 26.0f) fSx = fSy = 26.0f;
         if (fSx > 86.0f) fSx = fSy = 86.0f;
@@ -3913,7 +3923,7 @@ static void RealFireCollectRecursive(NiAVObject* pObj, const NiPoint3& kCamPos, 
         {
             NiPoint3 kWPos = pNode->GetWorldTranslate();
             if (uiKind == rhi::REAL_FIRE_CANDLE)
-                kWPos.z -= 0.45f;
+                kWPos.z -= 0.15f;
             else if (uiKind == rhi::REAL_FIRE_TORCH)
                 kWPos.z -= fChildRadius * 0.14f;
             RealFireAddCandidate(pName, (uintptr_t)pNode, uiKind, kWPos, ExtractWorldYaw(pNode),
@@ -3936,7 +3946,7 @@ static void RealFireCollectRecursive(NiAVObject* pObj, const NiPoint3& kCamPos, 
                 uiKind = rhi::REAL_FIRE_HEARTH;
             NiNode* pNode = (NiNode*)pObj;
             float fPrimaryR = 0.0f;
-            HideFlameChildrenRecursive(pNode, bHideVanilla, pHidden, ruiHiddenCount, uiMaxHidden, fPrimaryR);
+            HideFlameChildrenRecursive(pNode, bHideVanilla, true, pHidden, ruiHiddenCount, uiMaxHidden, fPrimaryR);
             if (fPrimaryR < 1.5f)
                 fPrimaryR = pNode->GetWorldBound().GetRadius();
             if (fPrimaryR > 1.5f && fPrimaryR < 220.0f)
@@ -3974,8 +3984,11 @@ static void RealFireCollectRecursive(NiAVObject* pObj, const NiPoint3& kCamPos, 
                 pFireRoot = pParent->GetParent();
 
             float fPrimaryR = pObj->GetWorldBound().GetRadius();
+            bool bPureFire = pFireRoot && pFireRoot->GetName() &&
+                             (!_strnicmp(pFireRoot->GetName(), "BASE Fire\\", 10) ||
+                              ClassifyExactFireName(pFireRoot->GetName()) != kFireKindInvalid);
             if (pFireRoot)
-                HideFlameChildrenRecursive(pFireRoot, bHideVanilla, pHidden, ruiHiddenCount, uiMaxHidden, fPrimaryR);
+                HideFlameChildrenRecursive(pFireRoot, bHideVanilla, bPureFire, pHidden, ruiHiddenCount, uiMaxHidden, fPrimaryR);
             else if (bHideVanilla && ruiHiddenCount < uiMaxHidden)
             {
                 pHidden[ruiHiddenCount].pObj = pObj;

@@ -137,21 +137,21 @@ static inline float SrgbToLinear(float v)
 
 // Per-kind looks calibrated for Oblivion's HDR bloom from ApocryphaRealm/VolumetricFireCS JSON configs.
 static const FireLookPreset kPresets[kNumKinds] = {
-    // 0: Candle (derived from Torch.json: calm, zero smoke, luminous golden teardrop)
+    // 0: Candle (derived from Torch.json: calm, zero smoke, crisp tiny golden teardrop)
     {
-        /* flameGain, emission, shapePow, intensity */ 1.45f, 1.45f, 1.55f, 2.85f,
-        /* coreBoost, remapRamp, gradEnd */            0.40f, 0.55f, 0.85f,
+        /* flameGain, emission, shapePow, intensity */ 1.65f, 1.75f, 1.50f, 3.20f,
+        /* coreBoost, remapRamp, gradEnd */            0.45f, 0.52f, 0.85f,
         /* sharpF, sharpT, sharpS, sharpMip */         1.60f, 0.00f, 0.00f, 1.20f,
-        /* smokeAbs, smokeAlb, smokeAmb, flameAbs */   0.00f, 0.25f, 0.30f, 0.06f,
+        /* smokeAbs, smokeAlb, smokeAmb, flameAbs */   0.00f, 0.25f, 0.30f, 0.05f,
         /* scatterGain, scatterMip, shDens, shSteps */ 1.40f, 2.80f, 0.00f, 0.0f,
-        /* scatterCol, shadowVox */                    { 1.0f, 0.52f, 0.16f }, 6.0f,
-        /* stepVox, maxSteps, smokeClear */            1.10f, 72.0f, 0.0f,
-        /* yellow, coreKnee, yellowLo, yellowHi */     0.55f, 0.08f, 0.18f, 0.45f,
-        /* rolloffLimit */                             3.60f,
+        /* scatterCol, shadowVox */                    { 1.0f, 0.54f, 0.18f }, 6.0f,
+        /* stepVox, maxSteps, smokeClear */            1.00f, 72.0f, 0.0f,
+        /* yellow, coreKnee, yellowLo, yellowHi */     0.60f, 0.06f, 0.18f, 0.45f,
+        /* rolloffLimit */                             4.00f,
         /* topFadeStart, smokeInt, smokeExt */         0.68f, 0.0f, 0.0f,
-        /* coolAbs, coolLo, coolHi */                  0.10f, 0.05f, 0.30f,
+        /* coolAbs, coolLo, coolHi */                  0.08f, 0.05f, 0.30f,
         /* plainLook */                                0.0f,
-        /* voxelCmScale */                             0.48f,
+        /* voxelCmScale */                             1.15f,
     },
     // 1: Torch / Lantern / Wall Sconce (Torch.json — rich amber/orange curls inside cages)
     {
