@@ -3503,9 +3503,10 @@ static UInt32 ClassifyExactFireName(const char* pName)
 {
     if (!pName || !*pName)
         return kFireKindInvalid;
-    // Never treat smoke, embers, particles, sparks, glows, or structural props as fire volumes.
+    // Never treat embers, particles, sparks, glows, or structural props as fire volumes.
+    // Note: FireOpen*Smoke / FireTorchLargeSmoke ARE real fires (checked before rejecting bare "smoke").
     static const char* kReject[] = {
-        "smoke", "ember", "particle", "spark", "glow", "coal", "cap",
+        "ember", "particle", "spark", "glow", "coal", "cap",
         "wood", "log", "rock", "stone", "grate", "holder", "bracket", "light"
     };
     for (int i = 0; i < (int)(sizeof(kReject) / sizeof(kReject[0])); ++i)
@@ -3523,6 +3524,71 @@ static UInt32 ClassifyExactFireName(const char* pName)
     if (ContainsCI(pName, "fireopensmall") || ContainsCI(pName, "fireopenmedium") || ContainsCI(pName, "fireopenlarge"))
         return rhi::REAL_FIRE_CAMPFIRE;
     return kFireKindInvalid;
+}
+
+static bool IsVanillaFlameSubNode(const char* pName)
+{
+    if (!pName || !*pName)
+        return false;
+    // Keep sparks and smoke particles for extra liveliness; hide all flipbook cards and fire-particle flame layers.
+    if (ContainsCI(pName, "spark") || ContainsCI(pName, "smoke") || !_stricmp(pName, "FlameCap"))
+        return false;
+    if (!_strnicmp(pName, "billboard", 9) || !_strnicmp(pName, "Fire", 4) || !_strnicmp(pName, "Flame", 5))
+        return true;
+    return false;
+}
+
+static void HideFlameChildrenRecursive(NiNode* pRoot, bool bHideVanilla,
+                                       RealFireHiddenChild* pHidden, UInt32& ruiHiddenCount, UInt32 uiMaxHidden,
+                                       float& rfPrimaryRadius)
+{
+    if (!pRoot)
+        return;
+    UInt32 uiCount = pRoot->GetArrayCount();
+    for (UInt32 i = 0; i < uiCount; ++i)
+    {
+        NiAVObject* pChild = pRoot->GetAt(i);
+        if (!pChild || pChild->GetAppCulled())
+            continue;
+        const char* pCN = pChild->GetName();
+        if (pCN && (ContainsCI(pCN, "spark") || ContainsCI(pCN, "smoke") || !_stricmp(pCN, "FlameCap")))
+            continue;
+        if (pChild->IsNode())
+        {
+            if (pCN && (!_strnicmp(pCN, "billboard", 9) || !_strnicmp(pCN, "Fire", 4)))
+            {
+                float r = pChild->GetWorldBound().GetRadius();
+                if (r > 1.0f && r < 220.0f && r > rfPrimaryRadius)
+                    rfPrimaryRadius = r;
+                if (bHideVanilla && ruiHiddenCount < uiMaxHidden)
+                {
+                    pHidden[ruiHiddenCount].pObj = pChild;
+                    pHidden[ruiHiddenCount].bPrevCulled = false;
+                    ++ruiHiddenCount;
+                    pChild->SetAppCulled(true);
+                }
+                continue;
+            }
+            HideFlameChildrenRecursive((NiNode*)pChild, bHideVanilla, pHidden, ruiHiddenCount, uiMaxHidden, rfPrimaryRadius);
+        }
+        else if (IsVanillaFlameSubNode(pCN))
+        {
+            // Ignore FireParticles bounds when picking primary radius; use flipbook card / main shape.
+            if (!ContainsCI(pCN, "particle"))
+            {
+                float r = pChild->GetWorldBound().GetRadius();
+                if (r > 1.0f && r < 220.0f && r > rfPrimaryRadius)
+                    rfPrimaryRadius = r;
+            }
+            if (bHideVanilla && ruiHiddenCount < uiMaxHidden)
+            {
+                pHidden[ruiHiddenCount].pObj = pChild;
+                pHidden[ruiHiddenCount].bPrevCulled = false;
+                ++ruiHiddenCount;
+                pChild->SetAppCulled(true);
+            }
+        }
+    }
 }
 
 // Exact engine FlameNode lookup matching ModelLoader::LoadFlames (ModelLoader.cpp:4564).
@@ -3858,30 +3924,87 @@ static void RealFireCollectRecursive(NiAVObject* pObj, const NiPoint3& kCamPos, 
         return;
     }
 
+    // 1b. Exact meshes\fire\*.nif root NiNode (e.g. FireOpenSmall, FireOpenMedium, FireTorchLarge).
+    // Matching at the root NiNode gives the authored wick/log base (GetWorldTranslate) AND hides ALL
+    // vanilla flame sub-layers (billboardUp + FireParticles/Fire) while keeping sparks/smoke intact.
+    if (bIsNode && pName && (pName[0] == 'F' || pName[0] == 'f'))
+    {
+        UInt32 uiKind = ClassifyExactFireName(pName);
+        if (uiKind != kFireKindInvalid)
+        {
+            if (uiKind == rhi::REAL_FIRE_CAMPFIRE && (ParentLooksLikeHearth(pObj) || ((uiFlags & 2u) && ContainsCI(pName, "fireopensmall"))))
+                uiKind = rhi::REAL_FIRE_HEARTH;
+            NiNode* pNode = (NiNode*)pObj;
+            float fPrimaryR = 0.0f;
+            HideFlameChildrenRecursive(pNode, bHideVanilla, pHidden, ruiHiddenCount, uiMaxHidden, fPrimaryR);
+            if (fPrimaryR < 1.5f)
+                fPrimaryR = pNode->GetWorldBound().GetRadius();
+            if (fPrimaryR > 1.5f && fPrimaryR < 220.0f)
+            {
+                bool bOpen = (uiKind == rhi::REAL_FIRE_CAMPFIRE || uiKind == rhi::REAL_FIRE_HEARTH);
+                NiPoint3 kWPos = pNode->GetWorldTranslate();
+                if (uiKind == rhi::REAL_FIRE_CANDLE)
+                    kWPos.z -= 0.45f;
+                else if (uiKind == rhi::REAL_FIRE_TORCH)
+                    kWPos.z -= fPrimaryR * 0.08f;
+                float fDedup = bOpen ? 90.0f : 12.0f;
+                RealFireAddCandidate(pName, (uintptr_t)pNode, uiKind, kWPos, ExtractWorldYaw(pNode),
+                                     kCamPos, fPrimaryR, pNode->GetWorldScale(),
+                                     fNow, uiFlags, fDedup, kDir, kUp, kRight, kF,
+                                     pCands, ruiCandCount, uiMaxCands, ruiLogRemaining);
+            }
+            return;
+        }
+    }
+
+    // 2. Standalone leaf meshes\fire\*.nif shape (e.g. FireOpenSmall:0, FireTorchLarge:0 inside billboardUp).
+    // Climb out of billboard* to the authored Fire NIF root (BSFadeNode / NiNode) so we get the EXACT
+    // wick/log base coordinate (GetWorldTranslate) AND hide sibling Fire/FireParticles flame layers!
     if (!bIsNode && pName && (pName[0] == 'F' || pName[0] == 'f'))
     {
         UInt32 uiKind = ClassifyExactFireName(pName);
         if (uiKind != kFireKindInvalid)
         {
-            float fR = pObj->GetWorldBound().GetRadius();
-            if (fR > 1.5f && fR < 220.0f)
+            if (uiKind == rhi::REAL_FIRE_CAMPFIRE && (ParentLooksLikeHearth(pObj) || ((uiFlags & 2u) && ContainsCI(pName, "fireopensmall"))))
+                uiKind = rhi::REAL_FIRE_HEARTH;
+
+            NiNode* pParent = pObj->GetParent();
+            NiNode* pFireRoot = pParent;
+            if (pParent && pParent->GetName() && !_strnicmp(pParent->GetName(), "billboard", 9) && pParent->GetParent())
+                pFireRoot = pParent->GetParent();
+
+            float fPrimaryR = pObj->GetWorldBound().GetRadius();
+            if (pFireRoot)
+                HideFlameChildrenRecursive(pFireRoot, bHideVanilla, pHidden, ruiHiddenCount, uiMaxHidden, fPrimaryR);
+            else if (bHideVanilla && ruiHiddenCount < uiMaxHidden)
             {
-                if (uiKind == rhi::REAL_FIRE_CAMPFIRE && (ParentLooksLikeHearth(pObj) || ((uiFlags & 2u) && ContainsCI(pName, "fireopensmall"))))
-                    uiKind = rhi::REAL_FIRE_HEARTH;
-                NiPoint3 kWPos = pObj->GetWorldBound().GetCenter();
+                pHidden[ruiHiddenCount].pObj = pObj;
+                pHidden[ruiHiddenCount].bPrevCulled = false;
+                ++ruiHiddenCount;
+                pObj->SetAppCulled(true);
+            }
+
+            if (fPrimaryR > 1.5f && fPrimaryR < 220.0f)
+            {
                 bool bOpen = (uiKind == rhi::REAL_FIRE_CAMPFIRE || uiKind == rhi::REAL_FIRE_HEARTH);
-                kWPos.z -= bOpen ? fR * 0.92f : fR * 0.42f;
-                float fDedup = bOpen ? 120.0f : 10.0f;
-                if (bHideVanilla && ruiHiddenCount < uiMaxHidden)
+                NiPoint3 kWPos = pFireRoot ? pFireRoot->GetWorldTranslate() : pObj->GetWorldBound().GetCenter();
+                if (!pFireRoot)
+                    kWPos.z -= bOpen ? fPrimaryR * 0.92f : fPrimaryR * 0.42f;
+                else if (uiKind == rhi::REAL_FIRE_TORCH)
+                    kWPos.z -= fPrimaryR * 0.05f;
+                if (ruiLogRemaining > 0)
                 {
-                    pHidden[ruiHiddenCount].pObj = pObj;
-                    pHidden[ruiHiddenCount].bPrevCulled = false;
-                    ++ruiHiddenCount;
-                    pObj->SetAppCulled(true);
+                    rhi::Log("RealFire chain: leaf='%s' p='%s' root='%s' rootT=(%.1f,%.1f,%.1f) leafR=%.1f primR=%.1f",
+                             pName,
+                             (pParent && pParent->GetName()) ? pParent->GetName() : "<null>",
+                             (pFireRoot && pFireRoot->GetName()) ? pFireRoot->GetName() : "<null>",
+                             kWPos.x, kWPos.y, kWPos.z, pObj->GetWorldBound().GetRadius(), fPrimaryR);
                 }
-                RealFireAddCandidate(pName, (uintptr_t)pObj, uiKind, kWPos,
-                                     ExtractWorldYaw(pObj->GetParent() ? pObj->GetParent() : pObj),
-                                     kCamPos, fR, pObj->GetWorldScale(),
+                float fDedup = bOpen ? 90.0f : 12.0f;
+                uintptr_t uId = (uintptr_t)(pFireRoot ? (void*)pFireRoot : (void*)pObj);
+                RealFireAddCandidate(pName, uId, uiKind, kWPos,
+                                     ExtractWorldYaw(pFireRoot ? pFireRoot : pObj),
+                                     kCamPos, fPrimaryR, pObj->GetWorldScale(),
                                      fNow, uiFlags, fDedup, kDir, kUp, kRight, kF,
                                      pCands, ruiCandCount, uiMaxCands, ruiLogRemaining);
                 return;
@@ -4090,7 +4213,7 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
     }
     int iRealFireMode = rhi::g_pActiveDevice ? rhi::GetRealFireMode() : 0;
     RealFireCand akFireCands[128];
-    RealFireHiddenChild akFireHidden[128];
+    RealFireHiddenChild akFireHidden[512];
     UInt32 uiFireCands = 0, uiFireHidden = 0;
     float fFireTime = 0.0f;
     if (iRealFireMode && pSceneCamera)
@@ -4110,7 +4233,7 @@ void Main::DrawWorld(BSRenderedTexture* apDestination)
         RealFireCollectRecursive((NiAVObject*)pScene, kCamPos, fFireTime,
                                  bHideVanilla, uiFireFlags, kCamDir, kCamUp, kCamRight, kF,
                                  akFireCands, uiFireCands, 128,
-                                 akFireHidden, uiFireHidden, 128, uiLogBudget);
+                                 akFireHidden, uiFireHidden, 512, uiLogBudget);
         if (uiFireCands && s_uiFireLogBudget > 0)
             --s_uiFireLogBudget;
         QueryPerformanceCounter(&kRfT1);
