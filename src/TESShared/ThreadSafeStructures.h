@@ -852,7 +852,7 @@ public:
         TESObjectREFR* Key;                    // 00. Name src: OR PDB
         NiPointer<QueuedReference> Data;     // 04 Links the node into the deleted list once unlinked. Name src: inferred
         MarkedPointer<HashListNode> pNext;          // 08. Name src: OR PDB
-#ifdef TES4_PTR64
+#ifdef VIBLIVION
         // Link in the parking thread's deleted list. Retail stored it in Data, which other threads may still read.
         HashListNode* pDeletedNext;
 #endif

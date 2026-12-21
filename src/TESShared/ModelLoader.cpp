@@ -6815,7 +6815,7 @@ bool RefMap::LockFreeMapInterface::FindValue(UInt32 aiBucket, const NiPointer<Qu
 void RefMap::LockFreeMapInterface::DeleteNode(HashListNode* apNode)
 {
     apNode->Data = 0;
-#ifdef TES4_PTR64
+#ifdef VIBLIVION
     apNode->pDeletedNext = pDeleteHead;
 #else
     *(HashListNode**)&apNode->Data = pDeleteHead;
@@ -6838,7 +6838,7 @@ void RefMap::LockFreeMapInterface::ScanForDeletedNodes()
     while (pDeleteHead)
     {
         HashListNode* pNode = pDeleteHead;
-#ifdef TES4_PTR64
+#ifdef VIBLIVION
         pDeleteHead = pNode->pDeletedNext;
 #else
         pDeleteHead = *(HashListNode**)&pNode->Data;
@@ -6848,7 +6848,7 @@ void RefMap::LockFreeMapInterface::ScanForDeletedNodes()
         {
             if (pNode == ppSnapshot[i])
             {
-#ifdef TES4_PTR64
+#ifdef VIBLIVION
                 pNode->pDeletedNext = pKept;
 #else
                 *(HashListNode**)&pNode->Data = pKept;
@@ -6862,7 +6862,7 @@ void RefMap::LockFreeMapInterface::ScanForDeletedNodes()
         if (!bKeep)
         {
             TESObjectREFR* pKey = pNode->Key;
-#ifndef TES4_PTR64
+#ifndef VIBLIVION
             *(HashListNode**)&pNode->Data = 0;
 #endif
             pOwner->DeleteKey(pKey);
@@ -6932,7 +6932,7 @@ bool RefMap::GetAt(TESObjectREFR* aKey, NiPointer<QueuedReference>& arData)
 RefMapNode::HashListNode(TESObjectREFR* apKey, const NiPointer<QueuedReference>& aspValue)
 {
     pNext.Clear();
-#ifdef TES4_PTR64
+#ifdef VIBLIVION
     pDeletedNext = 0;
 #endif
     Key = apKey;
