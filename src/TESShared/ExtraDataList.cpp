@@ -2340,6 +2340,8 @@ void ExtraDataList::InitItem(TESForm* apOwner)
                 Warning("Unable to find travel horse %08X. Travel horse data will be removed.", tempID);
                 RemoveExtra(pItem, true);
             }
+            else
+                ((ExtraTravelHorse*)pItem)->pHorse->SetTargeted(true);
             break;
         }
         case EXTRA_XTARGET:

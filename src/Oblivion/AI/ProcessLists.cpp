@@ -3535,6 +3535,9 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
                     pproc->ClearMovementStoped();
                 }
             }
+            ExtraTravelHorse* xHorse = (ExtraTravelHorse*)pactor->GetExtra()->GetExtraData(EXTRA_TRAVELHORSE);
+            if (xHorse && xHorse->pHorse == apActor)
+                pactor->GetExtra()->SetTravelHorse(0);
             if (apActor->IsActor())
             {
                 pactor->RemoveDispostionModifierForActor((Actor*)apActor);
@@ -3624,6 +3627,12 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
                 pproc->SetFurniture(0, 0x7F, pactor->GetCurrentAIProcess()->GetFurnitureMarker());
             }
         }
+    }
+    if (pPlayer)
+    {
+        ExtraTravelHorse* xHorse = (ExtraTravelHorse*)pPlayer->GetExtra()->GetExtraData(EXTRA_TRAVELHORSE);
+        if (xHorse && xHorse->pHorse == apActor)
+            pPlayer->GetExtra()->SetTravelHorse(0);
     }
     RemoveActorCloseToPlayer((Actor*)apActor);
 }
