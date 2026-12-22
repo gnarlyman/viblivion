@@ -9798,6 +9798,7 @@ void Actor::DropAddOnObjects()
     ItemChange* pshieldItem = pCurrentProcess->GetCurrentShield(true);
     if (pshieldItem && !pshieldItem->IsFirstExtraLeveledCreature())
     {
+#ifdef VIBLIVION
         NiNode* pnode = pCurrentProcess->GetShieldBone(GetBiped());
         if (pnode)
         {
@@ -9805,13 +9806,23 @@ void Actor::DropAddOnObjects()
             NiPoint3 rotate;
             pnode->GetWorldRotate().ToEulerAnglesXYZ(rotate.x, rotate.y, rotate.z);
             InventoryChanges* pinventory = m_Extra.GetContainerChanges();
-            ItemChange* pchange = pinventory->GetWornItem(BO_SHIELD, false);
+            ItemChange* pchange = pinventory ? pinventory->GetWornItem(BO_SHIELD, false) : NULL;
             if (pchange)
             {
                 TESObjectREFR::SetDroppedItemData(this, DropObject(pshieldItem->GetContainerObject(), pchange->GetExtraDataList()->m_item, 1, &point, &rotate));
                 delete pchange;
             }
         }
+#else
+        NiNode*pnode = pCurrentProcess->GetShieldBone(GetBiped());
+        NiPoint3 point = pnode->GetWorldTranslate();
+        NiPoint3 rotate;
+        pnode->GetWorldRotate().ToEulerAnglesXYZ(rotate.x, rotate.y, rotate.z);
+        InventoryChanges* pinventory = m_Extra.GetContainerChanges();
+        ItemChange* pchange = pinventory->GetWornItem(BO_SHIELD, false);
+        TESObjectREFR::SetDroppedItemData(this, DropObject(pshieldItem->GetContainerObject(), pchange->GetExtraDataList()->m_item, 1, &point, &rotate));
+        delete pchange;
+#endif
     }
     bool btorchNotWorn = false;
     ItemChange* ptorchItem = pCurrentProcess->GetCurrentTorch(true);
@@ -9822,8 +9833,9 @@ void Actor::DropAddOnObjects()
     }
     if (ptorchItem)
     {
+#ifdef VIBLIVION
         InventoryChanges* pinventory = this->m_Extra.GetContainerChanges();
-        ItemChange* pchange = pinventory->GetWornItem(BO_TORCH, false);
+        ItemChange* pchange = pinventory ? pinventory->GetWornItem(BO_TORCH, false) : NULL;
         if (pchange)
         {
             if (btorchNotWorn)
@@ -9841,6 +9853,21 @@ void Actor::DropAddOnObjects()
             }
             delete pchange;
         }
+#else
+        InventoryChanges* pinventory = this->m_Extra.GetContainerChanges();
+        ItemChange* pchange = pinventory->GetWornItem(BO_TORCH, false);
+        if (btorchNotWorn)
+            UnEquipObject(pchange->GetContainerObject(), 1, 0, 0, 0, 0);
+        else
+        {
+            NiAVObject* pnode = pCurrentProcess->GetTorchBone(GetBiped());
+            NiPoint3 point = pnode->GetWorldTranslate();
+            NiPoint3 rotate;
+            pnode->GetWorldRotate().ToEulerAnglesXYZ(rotate.x, rotate.y, rotate.z);
+            TESObjectREFR::SetDroppedItemData(this, DropObject(ptorchItem->GetContainerObject(), pchange->GetExtraDataList()->m_item, 1, &point, &rotate));
+        }
+        delete pchange;
+#endif
     }
     ItemChange* pweaponItem = pCurrentProcess->GetCurrentWeapon(true);
     TESObjectWEAP* pboundWeapon = pCurrentProcess->GetLastBoundWeapon();
