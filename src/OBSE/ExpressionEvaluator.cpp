@@ -131,8 +131,8 @@ void ExpressionEvaluator::PrintStackTrace() {
 	while (eval) {
 		sprintf_s(output, sizeof(output), "  %s @%04X script %08X", CommandNameAt(eval->script, eval->m_baseOffset),
 			eval->m_baseOffset, eval->script ? eval->script->GetFormID() : 0);
-		_MESSAGE(output);
-		Console_Print(output);
+		_MESSAGE("%s", output);
+		Console_Print("%s", output);
 
 		eval = eval->m_parent;
 	}
