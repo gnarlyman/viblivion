@@ -1049,7 +1049,7 @@ void ExtraDataList::SaveGame(UInt32 aiFlags, TESObjectREFR* apRef)
                 pSaveLoadGame->SaveGameData(&cextratype, 1);
                 ExtraPoison* ppoison = dynamic_cast<ExtraPoison*>(work);
                 TESForm* pform = (TESForm*)ppoison->pPoison;
-                UInt32 ipoisonID = pform->GetFormID();
+                UInt32 ipoisonID = pform ? pform->GetFormID() : 0;
                 pSaveLoadGame->SaveNumericID(&ipoisonID, 4);
             }
             break;
@@ -5961,6 +5961,8 @@ void ExtraDataList::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags, TESObjectREF
             AlchemyItem* ppoison = dynamic_cast<AlchemyItem*>(TESForm::GetFormByNumericID(formID));
             if (ppoison)
                 SetPoison(ppoison);
+            else
+                RemovePoison();
         }
     }
     if (bisActor)
