@@ -6111,7 +6111,12 @@ void ExtraDataList::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags, TESObjectREF
     }
     TESObjectREFR* ptarget = GetHeadTrackTargetExtra();
     if (ptarget)
-        SetHeadTrackTargetExtra(dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID((UInt32)(uintptr_t)ptarget)));
+    {
+        TESObjectREFR* presolved = dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID((UInt32)(uintptr_t)ptarget));
+        SetHeadTrackTargetExtra(presolved);
+        if (presolved)
+            presolved->SetTargeted(true);
+    }
 }
 
 // Name & args & locals src: OR PDB.

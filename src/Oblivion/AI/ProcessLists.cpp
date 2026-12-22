@@ -3535,6 +3535,9 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
                     pproc->ClearMovementStoped();
                 }
             }
+            ExtraHeadingTarget* pheading = (ExtraHeadingTarget*)pactor->GetExtra()->GetExtraData(EXTRA_HEAD_TRACK_TARGET);
+            if (pheading && pheading->pheadingtarget == apActor)
+                pactor->GetExtra()->SetHeadTrackTargetExtra(0);
             if (apActor->IsActor())
             {
                 pactor->RemoveDispostionModifierForActor((Actor*)apActor);
@@ -3624,6 +3627,12 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
                 pproc->SetFurniture(0, 0x7F, pactor->GetCurrentAIProcess()->GetFurnitureMarker());
             }
         }
+    }
+    if (pPlayer)
+    {
+        ExtraHeadingTarget* pheading = (ExtraHeadingTarget*)pPlayer->GetExtra()->GetExtraData(EXTRA_HEAD_TRACK_TARGET);
+        if (pheading && pheading->pheadingtarget == apActor)
+            pPlayer->GetExtra()->SetHeadTrackTargetExtra(0);
     }
     RemoveActorCloseToPlayer((Actor*)apActor);
 }
