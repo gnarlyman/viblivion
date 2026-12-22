@@ -27,14 +27,14 @@ const char* GetEditorID(TESForm* form)
 
 static void ShowError(const char* msg, void* userData)
 {
-	Console_Print(msg);
-	_MESSAGE(msg);
+	Console_Print("%s", msg);
+	_MESSAGE("%s", msg);
 }
 
 static bool ShowWarning(const char* msg, void* userData, bool canDisable)
 {
-	Console_Print(msg);
-	_MESSAGE(msg);
+	Console_Print("%s", msg);
+	_MESSAGE("%s", msg);
 	return false;
 }
 
