@@ -645,6 +645,11 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 	//extract args
 	while ((strIdx = fmtString.find('%', strIdx)) != -1)
 	{
+		if (strIdx + 1 >= fmtString.length())
+		{
+			fmtString.insert(strIdx, 1, '%');
+			break;
+		}
 		char argType = fmtString.at(strIdx+1);
 		switch (argType)
 		{
@@ -662,7 +667,12 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 				const char* toInsert = StringFromStringVar(strID);
 
 				if (toInsert && toInsert[0])
-					fmtString.insert(strIdx, toInsert);
+				{
+					std::string strVal(toInsert);
+					ConvertLiteralPercents(&strVal);
+					fmtString.insert(strIdx, strVal);
+					strIdx += strVal.length();
+				}
 			}
 			break;
 		case 'r':										//newline
@@ -891,6 +901,8 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 				if (!args.Arg(args.kArgType_Float, &data))
 					return false;
 
+				if (argIdx >= maxArgs)
+					return false;
 				UInt64* hexArg = (UInt64*)(&f[argIdx++]);
 				*hexArg = data;
 				fmtString.erase(strIdx, 2);
@@ -915,6 +927,8 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 				if (!args.Arg(args.kArgType_Float, &data))
 					return false;
 
+				if (argIdx >= maxArgs)
+					return false;
 				f[argIdx++] = data;
 				strIdx++;
 			}
@@ -926,7 +940,7 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 		buffer[0] = '\0';
 		return true;
 	}
-	else if (sprintf(buffer, fmtString.c_str(), f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18], f[19]) > 0)
+	else if (snprintf(buffer, kMaxMessageLength, fmtString.c_str(), f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18], f[19]) > 0)
 	{
 		return true;
 	}
@@ -1202,8 +1216,8 @@ void ShowCompilerError(ScriptLineBuffer* lineBuf, const char * fmt, ...)
 	vsprintf_s(errorMsg, 0x200, fmt, args);
 
 	strcat_s(errorHeader, 0x400, errorMsg);
-	Console_Print(errorHeader);
-	_MESSAGE(errorHeader);
+	Console_Print("%s", errorHeader);
+	_MESSAGE("%s", errorHeader);
 
 	va_end(args);
 }
