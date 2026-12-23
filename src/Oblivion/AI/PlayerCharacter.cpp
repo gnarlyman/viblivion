@@ -1842,6 +1842,12 @@ void PlayerCharacter::Revert(UInt32 aiFlags)
         p1stPersonAnimation->Revert(this);
     ResetLastPlayingTimeUpdate();
     DestroyMouseSpring();
+#ifdef VIBLIVION
+    pHorseAlpha = 0;
+    pLastRiddenHorse = 0;
+    pLastDoorActivated = 0;
+    pForceActivateRef = 0;
+#endif
     while (DroppedRefList.m_pkNext)
     {
         BSSimpleList<TESObjectREFR*>* next = DroppedRefList.m_pkNext->m_pkNext;
@@ -7129,6 +7135,24 @@ bool PlayerCharacter::IsAlarmForPlayerCharactaer()
     return result;
 }
 
+#ifdef VIBLIVION
+void PlayerCharacter::ClearReferencePointers(TESObjectREFR* apRef)
+{
+    if (!apRef)
+        return;
+    if (pGrabbedObject == apRef)
+        DestroyMouseSpring();
+    if (pHorseAlpha == apRef)
+        pHorseAlpha = 0;
+    if (pLastRiddenHorse == apRef)
+        pLastRiddenHorse = 0;
+    if (pLastDoorActivated == apRef)
+        pLastDoorActivated = 0;
+    if (pForceActivateRef == apRef)
+        pForceActivateRef = 0;
+}
+#endif
+
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x0066A670 XB1.2.1 0x82423178 PC1.2 0x0066A120 PC1.1 0x00653810 PC1.0 0x00653AA0 XB1.0 ?.
 void PlayerCharacter::DestroyMouseSpring()
@@ -8000,6 +8024,14 @@ void PlayerCharacter::FastTravel(TESObjectREFR* apRef)
     iSleepTime = 10;
     g_processManager.MoveActorsToReference(apRef);
     iSleepTime = 0;
+#ifdef VIBLIVION
+    if (pHorsetoBring)
+    {
+        pHorsetoBring = this->pLastRiddenHorse;
+        if (pHorsetoBring && (pHorsetoBring->IsDead(false) || pHorsetoBring->GetDisabled() || pHorsetoBring->GetDelete()))
+            pHorsetoBring = 0;
+    }
+#endif
     if (pHorsetoBring && apRef->GetSpace() == pHorsetoBring->GetSpace() && !GetHorse())
     {
         TESObjectCELL* ptelcell = apRef->GetParentCell();
@@ -9232,10 +9264,17 @@ extern SettingT<GameSettingCollection> fMagicTelekinesisComplexMaxForce;
 // FUNCTION PC1.2.1 0x0066D120 XB1.2.1 0x824221C8 PC1.2 0x0066CBE0 PC1.1 0x00656FB0 PC1.0 0x00657210 XB1.0 ?.
 void PlayerCharacter::CreateMouseSpring(TESObjectREFR* apObject, PlayerCharacter::GrabbingType aeGrabType, float afDistance)
 {
+#ifdef VIBLIVION
+    if (!apObject || !apObject->GetParentCell())
+        return;
+    if (!bAllowHavokGrabTheLiving.uValue.b && apObject->IsActor() && !apObject->IsDead(false))
+        return;
+#else
     if (!bAllowHavokGrabTheLiving.uValue.b && apObject->IsActor() && !apObject->IsDead(false))
         return;
     if (!apObject || !apObject->GetParentCell())
         return;
+#endif
     NiNode* pRoot = (NiNode*)apObject->Get3D();
     bhkWorldObject* pbody = FindHeaviestRigidBody(pRoot);
     if (pbody)
