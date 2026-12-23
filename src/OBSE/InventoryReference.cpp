@@ -58,8 +58,6 @@ namespace InvUtil
 	// first, as the game does for its item script ref
 	void ClearList(ExtraDataList* list)
 	{
-		if (ExtraScript* xScript = (ExtraScript*)list->GetExtraData(EXTRA_SCRIPT))
-			xScript->pScriptVars = NULL;
 		list->RemoveAll(true);
 	}
 
@@ -229,6 +227,21 @@ bool InventoryReference::WriteRefDataToContainer()
 		if (m_backupList->CompareList(xTemp)) {
 			ClearList(m_data.xData);
 			m_data.xData->CopyList(xTemp);
+		}
+		else {
+			ExtraScript* pDstScript = (ExtraScript*)m_data.xData->GetExtraData(EXTRA_SCRIPT);
+			ExtraScript* pSrcScript = (ExtraScript*)xTemp->GetExtraData(EXTRA_SCRIPT);
+			if (pDstScript && pSrcScript && pDstScript->pScriptVars && pSrcScript->pScriptVars) {
+				pDstScript->pScriptVars->m_cFlags = pSrcScript->pScriptVars->m_cFlags;
+				BSSimpleList<SCRIPT_LOCAL*>* pSrcNode = pSrcScript->pScriptVars->m_pLocalList;
+				BSSimpleList<SCRIPT_LOCAL*>* pDstNode = pDstScript->pScriptVars->m_pLocalList;
+				while (pSrcNode && !pSrcNode->IsEmpty() && pDstNode && !pDstNode->IsEmpty()) {
+					if (pSrcNode->m_item && pDstNode->m_item && pSrcNode->m_item->uiID == pDstNode->m_item->uiID)
+						pDstNode->m_item->fValue = pSrcNode->m_item->fValue;
+					pSrcNode = pSrcNode->m_pkNext;
+					pDstNode = pDstNode->m_pkNext;
+				}
+			}
 		}
 	}
 	else if (m_data.entry) {
