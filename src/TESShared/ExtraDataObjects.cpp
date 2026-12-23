@@ -8,6 +8,9 @@
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "SDK/BSMemory/MemoryHeap.h"
 #include <string.h>
+#ifdef VIBLIVION
+#include <mutex>
+#endif
 #include "TESShared/Animation.h"
 #include "TESShared/InventoryChanges.h"
 #include "TESShared/ExtraDataList.h"
@@ -1304,6 +1307,7 @@ ExtraMerchantContainer::ExtraMerchantContainer() : BSExtraData(EXTRA_MERCHANTCON
 
 #ifdef VIBLIVION
 static ExtraTravelHorse* s_pTravelHorseHead = 0;
+static std::mutex s_kTravelHorseMutex;
 #endif
 
 // FUNCTION PC1.2.1 0x0042A6A0 XB1.2.1 ? PC1.2 0x0042A4B0 PC1.1 0x00428870 PC1.0 0x00428970 XB1.0 ?.
@@ -1324,6 +1328,7 @@ ExtraTravelHorse::~ExtraTravelHorse()
 
 void ExtraTravelHorse::LinkTravelHorse()
 {
+    std::lock_guard<std::mutex> kLock(s_kTravelHorseMutex);
     if (pPrevTravelHorse || s_pTravelHorseHead == this)
         return;
     pNextTravelHorse = s_pTravelHorseHead;
@@ -1334,6 +1339,7 @@ void ExtraTravelHorse::LinkTravelHorse()
 
 void ExtraTravelHorse::UnlinkTravelHorse()
 {
+    std::lock_guard<std::mutex> kLock(s_kTravelHorseMutex);
     if (!pPrevTravelHorse && s_pTravelHorseHead != this)
         return;
     if (pPrevTravelHorse)
@@ -1350,13 +1356,24 @@ void ExtraTravelHorse::ClearTravelHorse(TESObjectREFR* apTarget)
 {
     if (!apTarget)
         return;
+    std::lock_guard<std::mutex> kLock(s_kTravelHorseMutex);
     for (ExtraTravelHorse* pCur = s_pTravelHorseHead; pCur;)
     {
         ExtraTravelHorse* pNext = pCur->pNextTravelHorse;
         if (pCur->pHorse == apTarget)
         {
             pCur->pHorse = 0;
-            pCur->UnlinkTravelHorse();
+            if (pCur->pPrevTravelHorse || s_pTravelHorseHead == pCur)
+            {
+                if (pCur->pPrevTravelHorse)
+                    pCur->pPrevTravelHorse->pNextTravelHorse = pNext;
+                else
+                    s_pTravelHorseHead = pNext;
+                if (pNext)
+                    pNext->pPrevTravelHorse = pCur->pPrevTravelHorse;
+                pCur->pPrevTravelHorse = 0;
+                pCur->pNextTravelHorse = 0;
+            }
         }
         pCur = pNext;
     }
