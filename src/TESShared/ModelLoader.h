@@ -230,6 +230,9 @@ public:
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x0043BAF0 XB1.2.1 0x82153A68 PC1.2 0x0043B9F0 PC1.1 - PC1.0 - XB1.0 -.
     NiPointer<class QueuedHelmet> QueueHelmet(class BipedAnim* apBipedAnim, IO_TASK_PRIORITY aePriority, QueuedFile* apParent);
+#ifdef VIBLIVION
+    void CancelHelmet(TESObjectREFR* apRef);
+#endif
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0043B990 XB1.2.1 0x82153768 PC1.2 0x0043B890 PC1.1 - PC1.0 - XB1.0 ?.
     NiPointer<class QueuedModel> QueueBoundObject(class TESBoundObject* apBoundObject, IO_TASK_PRIORITY aePriority,
