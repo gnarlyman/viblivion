@@ -3253,6 +3253,7 @@ TESObjectREFR::~TESObjectREFR()
                 g_processManager.ReferDestructorNullOut(this);
 #ifdef VIBLIVION
             ExtraTravelHorse::ClearTravelHorse(this);
+            ExtraAction::ClearActionRef(this);
 #endif
             g_processManager.FinishMagicHitEffect(this);
         }
