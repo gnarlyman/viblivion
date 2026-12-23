@@ -7859,6 +7859,26 @@ void TESSaveLoadGame::CleanUpExpiredData()
                 }
                 else
                     uiSkip = 0x1C;
+#ifdef VIBLIVION
+                if (bufferHeader.iSize < uiSkip)
+                {
+                    g_formHeap.FreeIfNotNull(poldBuffer);
+                    m_pChanges->RemoveChanges(iformID, true);
+                    m_pBuffer = 0;
+                    continue;
+                }
+                bufferHeader.iSize -= uiSkip;
+                UInt32 ioldbufferSizeToCopy = bufferHeader.iSize;
+                UInt32 newSize = (UInt32)bufferHeader.iSize + ((iflags & 0x800000) ? 4 : 0);
+                bufferHeader.iSize = (UInt16)newSize;
+                UInt8* pBuffer = (UInt8*)CreateBuffer(newSize + 4);
+                pSaveLoadGame->SaveGameData(&bufferHeader, 4);
+                if (iflags & 0x800000)
+                {
+                    UInt32 uiRef = AddNumericIDToArray(ilocationID);
+                    pSaveLoadGame->SaveGameData(&uiRef, 4);
+                }
+#else
                 bufferHeader.iSize -= uiSkip;
                 UInt32 ioldbufferSizeToCopy = bufferHeader.iSize;
                 if (iflags & 0x800000)
@@ -7870,6 +7890,7 @@ void TESSaveLoadGame::CleanUpExpiredData()
                     UInt32 uiRef = ilocationID;
                     pSaveLoadGame->SaveGameData(&uiRef, 4);
                 }
+#endif
                 SaveGameData(poldBuffer + uiSkip + 4, ioldbufferSizeToCopy);
                 g_formHeap.FreeIfNotNull(poldBuffer);
                 pchange->SetBuffer(pBuffer);
