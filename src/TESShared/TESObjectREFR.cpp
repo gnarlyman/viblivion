@@ -3238,6 +3238,9 @@ TESObjectREFR::~TESObjectREFR()
         if (!pDataHandler->GetClearingData())
         {
 #ifdef VIBLIVION
+            ExtraPackage::ClearPackageTarget(this);
+            if (IsActor())
+                ExtraFollower::ClearFollower((Actor*)this);
             if (GetTargeted() || IsFurniture())
 #else
             if (GetTargeted())

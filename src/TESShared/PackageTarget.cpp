@@ -331,7 +331,8 @@ void PackageTarget::SetTargReference(TESObjectREFR* apRef)
 #ifdef VIBLIVION
     {
         pReference = apRef;
-        if (apRef && (uintptr_t)apRef > 0xFFFFFFFFULL && !pSaveLoadGame->GetLoading())
+        if (apRef && !(pDataHandler && pDataHandler->GetSaveLoad())
+            && !(pSaveLoadGame && (pSaveLoadGame->GetLoading() || pSaveLoadGame->GetSaveGameLoading())))
             apRef->SetTargeted(true);
     }
 #else

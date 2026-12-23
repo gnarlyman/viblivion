@@ -3178,7 +3178,8 @@ void ExtraDataList::SetPackageExtra(TESPackage* apPack, SInt32 aiIndex, TESObjec
     if (apPack)
     {
 #ifdef VIBLIVION
-        if (apRef && (uintptr_t)apRef > 0xFFFFFFFFULL && !pSaveLoadGame->GetLoading())
+        if (apRef && !(pDataHandler && pDataHandler->GetSaveLoad())
+            && !(pSaveLoadGame && (pSaveLoadGame->GetLoading() || pSaveLoadGame->GetSaveGameLoading())))
             apRef->SetTargeted(true);
 #endif
         if (!pExtra)
@@ -3190,6 +3191,12 @@ void ExtraDataList::SetPackageExtra(TESPackage* apPack, SInt32 aiIndex, TESObjec
             pExtra->pPack = apPack;
             pExtra->iindex = aiIndex;
             pExtra->pTarg = apRef;
+#ifdef VIBLIVION
+            if (apRef)
+                pExtra->LinkPackage();
+            else
+                pExtra->UnlinkPackage();
+#endif
         }
     }
     else if (pExtra)
