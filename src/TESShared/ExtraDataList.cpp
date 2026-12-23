@@ -2346,7 +2346,10 @@ void ExtraDataList::InitItem(TESForm* apOwner)
             }
 #ifdef VIBLIVION
             else
+            {
                 ((ExtraTravelHorse*)pItem)->pHorse->SetTargeted(true);
+                ((ExtraTravelHorse*)pItem)->LinkTravelHorse();
+            }
 #endif
             break;
         }
@@ -5682,11 +5685,19 @@ void ExtraDataList::SetTravelHorse(TESObjectREFR* apRef)
     {
         ExtraTravelHorse* pextra = (ExtraTravelHorse*)GetExtraData(EXTRA_TRAVELHORSE);
         if (pextra)
+        {
             pextra->pHorse = apRef;
+#ifdef VIBLIVION
+            pextra->LinkTravelHorse();
+#endif
+        }
         else
         {
             pextra = new ExtraTravelHorse();
             pextra->pHorse = apRef;
+#ifdef VIBLIVION
+            pextra->LinkTravelHorse();
+#endif
             AddExtra(pextra);
         }
     }

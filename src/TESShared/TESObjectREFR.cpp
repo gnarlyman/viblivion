@@ -3242,6 +3242,9 @@ TESObjectREFR::~TESObjectREFR()
         {
             if (GetTargeted())
                 g_processManager.ReferDestructorNullOut(this);
+#ifdef VIBLIVION
+            ExtraTravelHorse::ClearTravelHorse(this);
+#endif
             g_processManager.FinishMagicHitEffect(this);
         }
         if (IsRecentPCDrop())
