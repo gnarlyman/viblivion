@@ -210,20 +210,43 @@ bool ContainerIterLoop::UnsetIterator()
 	*/
 }
 
-bool ContainerIterLoop::SetIterator()
+static bool IsContainerIterElementValid(TESObjectREFR* contRef, const InventoryReference::Data& elem)
 {
-	TESObjectREFR* refr = m_invRef->GetRef();
-	if (m_iterIndex < m_elements.size() && refr) {
-		m_invRef->SetData(m_elements[m_iterIndex]);
-		*((UInt64*)&m_refVar->fValue) = refr->GetFormID();
+	if (!elem.entry)
 		return true;
-	}
-	else {
-		// loop ends, ref will shortly be invalid so zero out the var
-		m_refVar->fValue = 0;
-//		m_invRef->SetData(IRefData(nullptr, nullptr, nullptr)); /*Reference released in the destructor*/
+	InventoryChanges* xChanges = InvUtil::GetChanges(contRef);
+	if (!xChanges)
+		return false;
+	for (InvUtil::EntryList* n = xChanges->pListofChanges; n; n = n->GetNext()) {
+		if (n->GetItem() != elem.entry)
+			continue;
+		if (!elem.xData)
+			return true;
+		for (InvUtil::XList* x = InvUtil::EntryExtend(elem.entry); x; x = x->GetNext()) {
+			if (x->GetItem() == elem.xData)
+				return true;
+		}
 		return false;
 	}
+	return false;
+}
+
+bool ContainerIterLoop::SetIterator()
+{
+	TESObjectREFR* refr = m_invRef ? m_invRef->GetRef() : nullptr;
+	TESObjectREFR* contRef = m_invRef ? m_invRef->GetContainer() : nullptr;
+	while (m_iterIndex < m_elements.size() && refr) {
+		if (IsContainerIterElementValid(contRef, m_elements[m_iterIndex])) {
+			m_invRef->SetData(m_elements[m_iterIndex]);
+			*((UInt64*)&m_refVar->fValue) = refr->GetFormID();
+			return true;
+		}
+		m_iterIndex++;
+	}
+	// loop ends, ref will shortly be invalid so zero out the var
+	if (m_refVar)
+		m_refVar->fValue = 0;
+	return false;
 }
 
 bool ContainerIterLoop::Update(COMMAND_ARGS)
@@ -237,8 +260,28 @@ bool ContainerIterLoop::Update(COMMAND_ARGS)
 ContainerIterLoop::~ContainerIterLoop()
 {
 	m_elements.clear();
-	m_invRef->Release();    //Execute Deferred actions after the loop ended. Real Time Pickpocketing rely on this.
-	m_refVar->fValue = 0;
+	if (m_invRef) {
+		bool stillLive = false;
+		for (const auto& it : InventoryReference::s_refmap) {
+			if (it.second == m_invRef) {
+				stillLive = true;
+				break;
+			}
+		}
+		if (stillLive)
+			m_invRef->Release();    //Execute Deferred actions after the loop ended. Real Time Pickpocketing rely on this.
+		m_invRef = nullptr;
+	}
+	if (m_refVar)
+		m_refVar->fValue = 0;
+}
+
+void LoopManager::UnwindTo(UInt32 targetDepth)
+{
+	while (m_loops.size() > targetDepth) {
+		delete m_loops.top().loop;
+		m_loops.pop();
+	}
 }
 
 void LoopManager::Add(Loop* loop, ScriptExecutionState* state, UInt32 startOffset, UInt32 endOffset, COMMAND_ARGS)

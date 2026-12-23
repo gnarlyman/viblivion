@@ -29,6 +29,15 @@ namespace OBSEHooks
     // Main::OnIdle, once a frame: temp string/array cleanup, deferred tasks, events.
     void OnFrame();
 
+    // RAII unwind for LoopManager and ExtractArgsOverride::s_stack across ScriptRunner::Run exits.
+    struct ScriptRunGuard
+    {
+        UInt32 loopDepth;
+        UInt32 ctxDepth;
+        ScriptRunGuard();
+        ~ScriptRunGuard();
+    };
+
     // ScriptCompiler::GetFunctionDef and GetFunction: OBSE's table (script functions and commands from 0x1400).
     SCRIPT_FUNCTION* GetFunctionDef(UInt32 auiOpcode);
     SCRIPT_FUNCTION* GetFunctionByName(const char* apName);
