@@ -774,6 +774,9 @@ void InventoryChanges::CleanUpBadData()
                         pNode = pNode->m_pkNext;
                         pWorn->RemoveOwnership();
                     }
+#ifdef VIBLIVION
+                    pWorn = 0;
+#endif
                 }
                 if (pInventoryItem->GetWorn(false) && !pInventoryItem->IsEnChanted())
                 {
@@ -805,8 +808,21 @@ void InventoryChanges::CleanUpBadData()
                             pWorn->RemoveAll(true);
                             pWorn->DuplicateExtraListForContainer(pExtraList);
                             pWorn->SetWorn(true, false);
+#ifdef VIBLIVION
+                            for (BSSimpleList<ExtraDataList*>* pDel = pInventoryItem->pExtraObjectList; pDel;)
+                            {
+                                ExtraDataList* pCur = pDel->m_item;
+                                pDel = pDel->m_pkNext;
+                                if (pCur && pCur != pWorn)
+                                    delete pCur;
+                            }
                             pInventoryItem->pExtraObjectList->RemoveAll();
                             pInventoryItem->pExtraObjectList->AddHead(pWorn);
+                            break;
+#else
+                            pInventoryItem->pExtraObjectList->RemoveAll();
+                            pInventoryItem->pExtraObjectList->AddHead(pWorn);
+#endif
                         }
                     }
                     if (pInventoryItem->iNumber < pInventoryItem->GetExtraTotalCount())
@@ -2547,7 +2563,11 @@ void InventoryChanges::CreateCopyofList(InventoryChanges* apCopy, TESObjectREFR*
                 preturnitem->iNumber = pitem->iNumber;
                 ExtraDataList* pNewExtra = new ExtraDataList;
                 pNewExtra->SetOriginalReferenceExtra(apRef);
+#ifdef VIBLIVION
+                pNewExtra->SetCount(pitem->iNumber);
+#else
                 pNewExtra->SetCount(preturnitem->iNumber);
+#endif
                 preturnitem->pExtraObjectList->AddHead(pNewExtra);
                 apCopy->AddChangeItem(preturnitem, true);
                 {
@@ -2582,7 +2602,11 @@ void InventoryChanges::CreateCopyofList(InventoryChanges* apCopy, TESObjectREFR*
             {
                 ExtraDataList* pNewExtra = new ExtraDataList;
                 pNewExtra->SetOriginalReferenceExtra(apRef);
+#ifdef VIBLIVION
+                pNewExtra->SetCount(pitem->iNumber);
+#else
                 pNewExtra->SetCount(preturnitem->iNumber);
+#endif
                 preturnitem->pExtraObjectList->AddHead(pNewExtra);
             }
             preturnitem->pContainerObj = pitem->pContainerObj;
@@ -7406,9 +7430,24 @@ void InventoryChanges::RemoveNonStolenItems(TESObjectREFR* apRef, TESObjectREFR*
             bool bReset = false;
             if (pextra->GetOwner() && pextra->GetOwner() != apNewContainer->GetObjectReference())
             {
+#ifdef VIBLIVION
+                SInt32 inumber = pInventoryItem->GetExtraTotalCount();
+                if (inumber > 0)
+                {
+                    SInt32 iLoose = pInventoryItem->iNumber - inumber;
+                    if (iLoose > 0)
+                    {
+                        this->RemoveItem(apRef, pObj, 0, iLoose, 0, 0, apNewContainer, 0, 0, 1, 0);
+                        pInventoryItem = GetObjectInList(pObj, true, 0);
+                        if (!pInventoryItem || !pInventoryItem->pExtraObjectList)
+                            bflag = true;
+                    }
+                }
+#else
                 SInt32 inumber = pInventoryItem->GetAmountNonDefaultExtra() + pInventoryItem->GetAmountDefaultExtra();
                 if (inumber > 0)
                     this->RemoveItem(apRef, pObj, 0, pInventoryItem->iNumber - inumber, 0, 0, apNewContainer, 0, 0, 1, 0);
+#endif
             }
             else
             {
@@ -7416,6 +7455,11 @@ void InventoryChanges::RemoveNonStolenItems(TESObjectREFR* apRef, TESObjectREFR*
             if (uiStacks <= 1) bflag = true;
             else bReset = true;
             this->RemoveItem(apRef, pObj, 0, pextra->GetCount(), pextra, 0, apNewContainer, 0, 0, 1, 0);
+#ifdef VIBLIVION
+            pInventoryItem = GetObjectInList(pObj, true, 0);
+            if (!pInventoryItem || !pInventoryItem->pExtraObjectList)
+                bflag = true;
+#endif
             }
             if (bflag)
             {
@@ -7486,6 +7530,14 @@ void InventoryChanges::RemoveStolenItems(TESObjectREFR* apRef, TESObjectREFR* ap
                         }
                         RemoveItem(apRef, pObj, 0, pextra->GetCount(), pextra, 0, apStolenContainer, 0, 0, 1, 0);
                         pListInv = this->pListofChanges;
+#ifdef VIBLIVION
+                        pInventoryItem = GetObjectInList(pObj, true, 0);
+                        if (!pInventoryItem || !pInventoryItem->pExtraObjectList)
+                        {
+                            bflag = true;
+                            break;
+                        }
+#endif
                         if (bOnly)
                         {
                             bflag = true;  // the list changed: start over from its head
