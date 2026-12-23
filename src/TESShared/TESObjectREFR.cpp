@@ -1799,7 +1799,9 @@ void TESObjectREFR::SetTravelHorse(TESObjectREFR* apRef)
         TESCreature* pCreature = (TESCreature*)apRef->GetObjectReference();
         if (!pCreature || pCreature->Data.eType != 4)
             return;
+#ifdef VIBLIVION
         apRef->SetTargeted(true);
+#endif
     }
     m_Extra.SetTravelHorse(apRef);
 }

@@ -3576,9 +3576,11 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
             if (pheading && pheading->pheadingtarget == apActor)
                 pactor->GetExtra()->SetHeadTrackTargetExtra(0);
 #endif
+#ifdef VIBLIVION
             ExtraTravelHorse* xHorse = (ExtraTravelHorse*)pactor->GetExtra()->GetExtraData(EXTRA_TRAVELHORSE);
             if (xHorse && xHorse->pHorse == apActor)
                 pactor->GetExtra()->SetTravelHorse(0);
+#endif
             if (apActor->IsActor())
             {
                 pactor->RemoveDispostionModifierForActor((Actor*)apActor);
@@ -3677,12 +3679,14 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
             pPlayer->GetExtra()->SetHeadTrackTargetExtra(0);
     }
 #endif
+#ifdef VIBLIVION
     if (pPlayer)
     {
         ExtraTravelHorse* xHorse = (ExtraTravelHorse*)pPlayer->GetExtra()->GetExtraData(EXTRA_TRAVELHORSE);
         if (xHorse && xHorse->pHorse == apActor)
             pPlayer->GetExtra()->SetTravelHorse(0);
     }
+#endif
     RemoveActorCloseToPlayer((Actor*)apActor);
 }
 
