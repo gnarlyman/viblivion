@@ -416,6 +416,7 @@ bool VulkanDevice::EnsureGammaPass()
 
 void VulkanDevice::DestroyDrawResources()
 {
+    DestroyRealFire();
     StopPrewarm();
     SaveManifest();
     StopPipelineWorker();

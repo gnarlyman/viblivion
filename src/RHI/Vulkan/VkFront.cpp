@@ -877,6 +877,11 @@ void VulkanDevice::EndEvent()
     Emit([this]() { W_EndEvent(); });
 }
 
+void VulkanDevice::RenderVolumetricFires(const RealFireFrame& kFrame)
+{
+    EmitData(&kFrame, sizeof(kFrame), [this](const void* d) { W_RenderVolumetricFires(*(const RealFireFrame*)d); });
+}
+
 void VulkanDevice::W_FrameCounters(uint32_t uiStateCalls, uint32_t uiDedupe, int64_t iApiTicks, uint64_t uiApiFrame,
                                    const MainFrame& kMain)
 {

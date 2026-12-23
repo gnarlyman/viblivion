@@ -294,7 +294,53 @@ public:
     // Named GPU work ranges (D3DPERF events / Vulkan debug labels and profiler passes). Nestable.
     virtual void BeginEvent(const char* pName) { (void)pName; }
     virtual void EndEvent() {}
+    // Experimental native volumetric fire pass (enabled via VK_RHI_REAL_FIRE=1|2).
+    virtual void RenderVolumetricFires(const struct RealFireFrame& kFrame) { (void)kFrame; }
 };
+
+enum RealFireKind : uint32_t
+{
+    REAL_FIRE_CANDLE   = 0,
+    REAL_FIRE_TORCH    = 1,
+    REAL_FIRE_CAMPFIRE = 2,
+    REAL_FIRE_HEARTH   = 3,
+    REAL_FIRE_ARCANE   = 4,
+    REAL_FIRE_KIND_COUNT = 4, // 4 baked .vf3d volumes (Arcane reuses Campfire with tint)
+};
+
+struct RealFireAnchor
+{
+    float pos[3];      // world-space bottom-center position relative to camera
+    float yaw;         // world-space Z rotation in radians (oriented hearth/fireplace boxes)
+    float size[3];     // world-space volume box dimensions (x, y, z)
+    float phase;       // deterministic per-emitter loop phase [0..1)
+    float intensity;   // HDR emission multiplier
+    float lean[3];     // world-space velocity/wind lean vector
+    float color[3];    // linear tint (1,1,1 for standard fire)
+    uint32_t kind;     // RealFireKind
+    uint32_t flags;    // bit 0: 1st-person torch, bit 1: interior cell (less smoke)
+};
+
+struct RealFireFrame
+{
+    static constexpr uint32_t kMaxAnchors = 64;
+    float camPos[3];       // world camera position (for logging/state)
+    float time;            // monotonic time in seconds
+    float camDir[3];       // normalized forward
+    float camUp[3];        // normalized up
+    float camRight[3];     // normalized right
+    float frustum[6];      // left, right, bottom, top, near, far
+    float port[4];         // NiCamera viewport: left, right, bottom, top
+    uint32_t anchorCount;
+    RealFireAnchor anchors[kMaxAnchors];
+};
+
+// 0 = off, 1 = replace vanilla FlameNode clones, 2 = overlay both. Controlled by VK_RHI_REAL_FIRE.
+int GetRealFireMode();
+// True once at least one .vf3d volume pack loaded and compiled shaders are ready.
+// Main.cpp keeps vanilla flames visible while false (e.g. missing volume packs).
+bool IsRealFireReady();
+inline bool IsRealFireEnabled() { return GetRealFireMode() != 0; }
 
 // The device the renderer created (for engine code that marks passes without access to the renderer).
 extern Device* g_pActiveDevice;

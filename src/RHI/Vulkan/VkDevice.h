@@ -658,6 +658,9 @@ public:
     void W_FsrUpscale(Surface* pSrc, Surface* pDst, float fSharpness);
     void W_BeginEvent(const char* pName);
     void W_EndEvent();
+    void W_RenderVolumetricFires(const RealFireFrame& kFrame);
+    void DestroyRealFire();
+    struct RealFireState* m_pRealFire = nullptr;
 
     // ---- backend internals (VkDevice.cpp, VkResources.cpp, VkDraw.cpp)
     DeviceMutex m_kMutex;
@@ -1136,6 +1139,7 @@ public:
     // ---- events, debug labels and the frame profiler (VkProfile.cpp)
     void BeginEvent(const char* pName) override;
     void EndEvent() override;
+    void RenderVolumetricFires(const RealFireFrame& kFrame) override;
     enum
     {
         kProfCategories = 5,
