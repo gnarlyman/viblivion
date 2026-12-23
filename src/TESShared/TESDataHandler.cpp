@@ -4359,7 +4359,12 @@ void TESDataHandler::RemoveItemBarterContainer(ItemChange* apitem, SInt32 aiNumb
                         {
                             pitem->pExtraObjectList->Remove(pextra);
                             plist = pitem->pExtraObjectList;
+#ifdef VIBLIVION
+                            if (InventoryChanges::ConsumeBarterOwnedExtra(pextra))
+                                delete pextra;
+#else
                             delete pextra;
+#endif
                         }
                         else if (pextra->GetCount() <= 1 || pextra->ItemsInList() >= 2)
                             pextra->ItemsInList();

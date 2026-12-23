@@ -307,6 +307,11 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0048F180 XB1.2.1 0x821C3CE8 PC1.2 0x0048EFB0 PC1.1 0x00484EC0 PC1.0 0x00485050 XB1.0 ?.
     void ClearAllChangeItems();
+#ifdef VIBLIVION
+    static void RegisterBarterOwnedExtra(ExtraDataList* apExtra);
+    static bool ConsumeBarterOwnedExtra(ExtraDataList* apExtra);
+    static void UnregisterBarterOwnedExtra(ExtraDataList* apExtra);
+#endif
     // Total value of the items held, skipping quest items and gold unless asked for.
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x00488100 XB1.2.1 0x821C1F70 PC1.2 0x00487F30 PC1.1 0x004837F0 PC1.0 0x00483980 XB1.0 ?.

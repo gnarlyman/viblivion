@@ -5228,6 +5228,9 @@ void TESObjectCELL::FillBarterContainer(TESObjectREFR* apActor, InventoryChanges
             if (!pitem->pExtraObjectList)
                 pitem->pExtraObjectList = new BSSimpleList<ExtraDataList*>();
             ExtraDataList* pExtra = new ExtraDataList();
+#ifdef VIBLIVION
+            InventoryChanges::RegisterBarterOwnedExtra(pExtra);
+#endif
             pExtra->DuplicateExtraListForContainer(pref->GetExtra());
             pExtra->SetOriginalReferenceExtra(pref);
             pExtra->RemoveOwnership();
