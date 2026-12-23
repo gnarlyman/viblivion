@@ -311,8 +311,13 @@ void ArrowProjectile::DeleteAttachedArrows(TESObjectREFR* apRef, bool abInstant)
             }
             pprocess->GetAttachedArrowList()->RemoveAll();
         }
+#ifdef VIBLIVION
+        if (!pprocess->GetProcessLevel())
+            bdoMiddleHigh = true;
+#else
         if (!pprocess->GetProcessLevel())
             bdoMiddleHigh = false;
+#endif
         else if (pprocess->GetProcessLevel() == PROCESS_TYPE_MIDDLE_HIGH)
             bLevel1 = true;
     }
@@ -334,6 +339,10 @@ void ArrowProjectile::DeleteAttachedArrows(TESObjectREFR* apRef, bool abInstant)
                     if (parrow->GetAttachedRef() == apRef)
                     {
                         parrow->ClearAttachedRef();
+#ifdef VIBLIVION
+                        if (parrow->psCollisionData)
+                            parrow->psCollisionData->pClosestObject = 0;
+#endif
                         if (!pmob->GetDelete())
                         {
                             if ((UInt8)abInstant)
@@ -382,6 +391,10 @@ void ArrowProjectile::DeleteAttachedArrows(TESObjectREFR* apRef, bool abInstant)
                     if (parrow->GetAttachedRef() == apRef)
                     {
                         parrow->ClearAttachedRef();
+#ifdef VIBLIVION
+                        if (parrow->psCollisionData)
+                            parrow->psCollisionData->pClosestObject = 0;
+#endif
                         if (!pmob->GetDelete())
                         {
                             parrow->SetDelete(true);
@@ -1001,6 +1014,9 @@ void ArrowProjectile::FinishInitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags)
             if (ref && ref->GetDisabled() && ref->GetDelete())
             {
                 SetDelete(true);
+#ifdef VIBLIVION
+                ClearAttachedRef();
+#endif
                 psCollisionData->pClosestObject = 0;
                 return;
             }

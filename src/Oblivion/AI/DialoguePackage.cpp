@@ -45,6 +45,9 @@ DialoguePackage::DialoguePackage(Conversation* apConversation, Actor* apact, Act
     if (fdistance < 800.0f && (!pPlayer->pClosesConversation || pPlayer->pClosesConversation->pTargetActor->GetDistanceFromReference(pPlayer, 0) > fdistance))
         pPlayer->pClosesConversation = this;
     bWaitingforLipFile = 0;
+#ifdef VIBLIVION
+    pbDeleted = 0;
+#endif
 }
 
 // Name & args src: OR PDB.
@@ -75,6 +78,9 @@ DialoguePackage::DialoguePackage()
     ptopic = 0;
     pTalkingActor = 0;
     bWaitingforLipFile = 0;
+#ifdef VIBLIVION
+    pbDeleted = 0;
+#endif
 }
 
 // Name src: OR PDB.
@@ -98,6 +104,10 @@ UInt16 DialoguePackage::GetSaveSize()
 // FUNCTION PC1.2.1 0x00625E70 XB1.2.1 ? PC1.2 0x00625C00 PC1.1 0x006151F0 PC1.0 0x00615390 XB1.0 ?.
 DialoguePackage::~DialoguePackage()
 {
+#ifdef VIBLIVION
+    if (pbDeleted)
+        *pbDeleted = true;
+#endif
     if (this == pPlayer->pClosesConversation)
         pPlayer->pClosesConversation = 0;
     delete pConversation;
@@ -316,8 +326,25 @@ void DialoguePackage::Speak(bool abUseSound)
         }
         if (!pCurrentResponse)
         {
+#ifdef VIBLIVION
+            if (pCurrentItem)
+            {
+                bool bDeleted = false;
+                bool* pPrevDeleted = pbDeleted;
+                pbDeleted = &bDeleted;
+                pCurrentItem->RunResult();
+                if (bDeleted)
+                {
+                    if (pPrevDeleted)
+                        *pPrevDeleted = true;
+                    return;
+                }
+                pbDeleted = pPrevDeleted;
+            }
+#else
             if (pCurrentItem)
                 pCurrentItem->RunResult();
+#endif
             pConversation->NextItem();
             pCurrentItem = (DialogueItem*)((DialogueItem*)pConversation)->GetCurrentResponse();
         }

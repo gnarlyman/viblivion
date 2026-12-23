@@ -3240,6 +3240,10 @@ TESObjectREFR::~TESObjectREFR()
             if (GetTargeted())
                 g_processManager.ReferDestructorNullOut(this);
             g_processManager.FinishMagicHitEffect(this);
+#ifdef VIBLIVION
+            if (ArrowProjectile::GetArrowCount() > 0)
+                ArrowProjectile::DeleteAttachedArrows(this, 1);
+#endif
         }
         if (IsRecentPCDrop())
             pPlayer->ClearDroppedReference(this);
