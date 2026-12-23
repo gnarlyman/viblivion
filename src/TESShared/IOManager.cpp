@@ -116,6 +116,19 @@ void BSTaskManagerThread<T >::ThreadUpdate()
 template <class T>
 bool BSTaskManager<T >::AddTask(BSTask<T >* apTask)
 {
+#ifdef VIBLIVION
+    NiPointer<BSTask<T> > spTask(apTask);
+    T taskKey = apTask->Key;
+    UInt32 uiThread = GetThreadForTask(apTask);
+    apTask->eState = BS_TASK_STATE_QUEUED;
+    if (SetAt(taskKey, apTask, false))
+    {
+        InterlockedIncrement(&pBucketCounts[GetBucketForKey(taskKey)]);
+        pThreads[uiThread]->SignalSemaphore();
+        return true;
+    }
+    return false;
+#else
     apTask->eState = BS_TASK_STATE_QUEUED;
     if (SetAt(apTask->Key, apTask, false))
     {
@@ -125,6 +138,7 @@ bool BSTaskManager<T >::AddTask(BSTask<T >* apTask)
         return true;
     }
     return false;
+#endif
 }
 
 // Name & args src: OR PDB.
@@ -886,6 +900,9 @@ void IOManager::CancelAllTasks()
 template <>
 bool BSTaskManager<__int64 >::RequeueTask(BSTask<__int64 >* apTask, __int64 aNewKey)
 {
+#ifdef VIBLIVION
+    NiPointer<BSTask<__int64> > spTask(apTask);
+#endif
     BS_TASK_STATE eState = apTask->GetState();
     if (eState == BS_TASK_STATE_PENDING)
     {
@@ -907,6 +924,9 @@ bool BSTaskManager<__int64 >::RequeueTask(BSTask<__int64 >* apTask, __int64 aNew
 // FUNCTION PC1.2.1 0x00432820 XB1.2.1 ? PC1.2 0x004324B0 PC1.1 - PC1.0 - XB1.0 ?.
 bool IOManager::RequeueTask(IOTask* apTask, IO_TASK_PRIORITY aeNewPriority)
 {
+#ifdef VIBLIVION
+    NiPointer<IOTask> spTask(apTask);
+#endif
     __int64 ikey = (apTask->Key & 0xFFFFFFFFFF00FFFFi64) + (__int64)(SInt32)aeNewPriority * 0x10000;
     return BSTaskManager<__int64 >::RequeueTask(apTask, ikey);
 }
@@ -997,6 +1017,9 @@ void IOTask::GenerateKey()
 // FUNCTION PC1.2.1 0x004320A0 XB1.2.1 0x82149AF8 PC1.2 0x00431DA0 PC1.1 - PC1.0 - XB1.0 ?.
 bool IOManager::AddTask(BSTask<__int64 >* apTask)
 {
+#ifdef VIBLIVION
+    NiPointer<BSTask<__int64> > spTask(apTask);
+#endif
     IOTask* pioTask = (IOTask*)apTask;
     if (eLoadingQueuedPriority != IO_TASK_PRIORITY_COUNT && pioTask->GetPriority() <= (SInt32)eLoadingQueuedPriority)
         pioTask->SetPriority(0);
