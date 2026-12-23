@@ -877,8 +877,10 @@ void FpsUnlock::DrawStats()
         s_fMaxMs = 0;
         return;
     }
+    bool bUpdated = false;
     if (!s_bShown || (double)s_iWindow * fScale >= 1000.0)
     {
+        bUpdated = true;
         if (!s_bShown)
         {
             memset(s_aiStatPhase, 0, sizeof(s_aiStatPhase));
@@ -962,7 +964,7 @@ void FpsUnlock::DrawStats()
         s_fMaxMs = 0;
         s_bShown = true;
     }
-    if (bStatsLogOnly.uValue.b)
+    if (bStatsLogOnly.uValue.b || !bUpdated)
         return;
     bStatsPrinting = true;
     for (int i = 0; i < kLines; i++)

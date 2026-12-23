@@ -4,6 +4,7 @@
 #include "Gamebryo2.0/CORELIBS/NiMain/NiRenderer.h"
 #ifdef VIBLIVION
 #include "FpsUnlock.h"
+#include "RenderThread.h"
 #endif
 #include "Gamebryo2.0/CORELIBS/NiMain/NiAlphaProperty.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiBillboardNode.h"
@@ -292,6 +293,9 @@ NiNode* DebugText::CreateDebugText(const char* apText, float afX, float afY, SIn
     ptri->SetTranslate(kOrigin);
     pnode->AttachChild(ptri, true);
     pnode->m_uFlags &= ~1;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
     if (InterfaceManager::Instance(false, true)->GetDebugTextRoot())
         InterfaceManager::Instance(false, true)->GetDebugTextRoot()->AttachChild(pnode, true);
     pnode->SetTranslate(NiPoint3(afX, -5.0f, afY));
@@ -320,6 +324,9 @@ void DebugText::Idle()
             pLine->fDie -= appTimer.GetSeconds();
             if (pLine->fDie <= 0.0f && pLine->spNode)
             {
+#ifdef VIBLIVION
+                RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
                 InterfaceManager* pInterface = InterfaceManager::Instance(false, true);
                 ((NiNode*)pInterface->GetDebugTextRoot())->DetachChild((NiAVObject*)(NiRefObject*)pLine->spNode);
                 pLine->spNode = 0;
@@ -344,6 +351,9 @@ void DebugText::Idle()
             pData->fDie -= appTimer.GetSeconds();
             if (pData->fDie < 0.0f)
             {
+#ifdef VIBLIVION
+                RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
                 ((NiAVObject*)(NiRefObject*)pData->spNode)->GetParent()->DetachChild((NiAVObject*)(NiRefObject*)pData->spNode);
                 pData->spNode = 0;
                 delete pme->xFloatingTextList.Remove(pData);
@@ -412,6 +422,9 @@ void DebugText::DeleteAllDebugText()
         DebugText::DebugTextData* pLine = &pDebugTextList[i];
         if (pLine->spNode)
         {
+#ifdef VIBLIVION
+            RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
             InterfaceManager* pManager = InterfaceManager::Instance(false, true);
             ((NiNode*)pManager->GetDebugTextRoot())->DetachChild((NiAVObject*)(NiRefObject*)pLine->spNode);
             pLine->spNode = 0;
@@ -514,6 +527,9 @@ SInt32 DebugText::Print(const char* apText, float afX, float afY, SInt32 aiJusti
         }
         if (pDebugTextList[a].spNode)
         {
+#ifdef VIBLIVION
+            RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
             InterfaceManager* pManager = InterfaceManager::Instance(false, true);
             ((NiNode*)pManager->GetDebugTextRoot())->DetachChild((NiAVObject*)(NiRefObject*)pDebugTextList[a].spNode);
             pDebugTextList[a].spNode = 0;
