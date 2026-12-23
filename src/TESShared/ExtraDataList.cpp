@@ -1300,9 +1300,30 @@ void ExtraDataList::AddExtraCopy(BSExtraData* apCopy)
         SetSoul((SOUL_LEVEL)((ExtraSoul*)apCopy)->cSoul);
         break;
     case EXTRA_SCRIPT:
-        SetScript((Script*)((ExtraScript*)apCopy)->pScript);
+    {
+        Script* pScript = (Script*)((ExtraScript*)apCopy)->pScript;
+        SetScript(pScript);
+#ifdef VIBLIVION
+        ScriptLocals* pSrcVars = (ScriptLocals*)((ExtraScript*)apCopy)->pScriptVars;
+        ScriptLocals* pDstVars = (pScript && pSrcVars) ? pScript->CloneLocals() : 0;
+        if (pDstVars && pSrcVars->m_pLocalList && pDstVars->m_pLocalList)
+        {
+            BSSimpleList<SCRIPT_LOCAL*>* pSrcNode = pSrcVars->m_pLocalList;
+            BSSimpleList<SCRIPT_LOCAL*>* pDstNode = pDstVars->m_pLocalList;
+            while (pSrcNode && !pSrcNode->IsEmpty() && pDstNode && !pDstNode->IsEmpty())
+            {
+                if (pSrcNode->m_item && pDstNode->m_item && pSrcNode->m_item->uiID == pDstNode->m_item->uiID)
+                    pDstNode->m_item->fValue = pSrcNode->m_item->fValue;
+                pSrcNode = pSrcNode->m_pkNext;
+                pDstNode = pDstNode->m_pkNext;
+            }
+        }
+        SetScriptLocals(pDstVars);
+#else
         SetScriptLocals((ScriptLocals*)((ExtraScript*)apCopy)->pScriptVars);
+#endif
         break;
+    }
     case EXTRA_SCALE:
         SetScale(((ExtraScale*)apCopy)->fScale);
         break;
