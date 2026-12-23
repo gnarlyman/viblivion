@@ -5289,6 +5289,10 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
         pPlayer->RestoreInitialState(uiFlags);
         pSaveLoadGame->CleanupMaps();
         pSaveLoadGame->PerformDeferredDeletions();
+#ifdef VIBLIVION
+        if (pIOManager)
+            pIOManager->Resume();
+#endif
         pSaveLoadGame->SetLoading(false);
         pSaveLoadGame->PerformDeferredInitActorPackages();
         g_processManager.InitPackageLocations();
