@@ -6102,6 +6102,10 @@ void TESObjectREFR::Disable()
             }
             ((MobileObject*)this)->pCurrentProcess = 0;
         }
+#ifdef VIBLIVION
+        if (m_Extra.GetHeadTrackTargetExtra())
+            m_Extra.SetHeadTrackTargetExtra(0);
+#endif
     }
     Set3D(0);
     pPlayer->CheckForQuestTargetUpdate(this);
