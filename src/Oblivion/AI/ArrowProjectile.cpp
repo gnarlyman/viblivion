@@ -558,7 +558,14 @@ void ArrowProjectile::ApplyCollisionForce(NiPoint3 aContactPoint, NiPoint3 aDire
 void ArrowProjectile::ClearAttachedRef()
 {
     if (psCollisionData)
+#ifdef VIBLIVION
+    {
         psCollisionData->pCollidee = 0;
+        psCollisionData->pClosestObject = 0;
+    }
+#else
+        psCollisionData->pCollidee = 0;
+#endif
 }
 
 bhkCollisionObject* FindFirstCollisionObject(NiAVObject* object);
