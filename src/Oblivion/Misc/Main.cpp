@@ -5269,6 +5269,12 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
             pPlayer->GetParentCell()->RemoveReference(pPlayer);
         ReleaseModelRoot(pPlayer->Get3D(true));
         ReleaseModelRoot(pPlayer->Get3D(false));
+#ifdef VIBLIVION
+        if (pIOManager)
+            pIOManager->Pause();
+        if (pModelLoader)
+            pModelLoader->CancelAllFiles();
+#endif
         tes->ClearAllCells(false, false);
         tes->iCurrentGridX = 0x7FFFFFFF;
         tes->iCurrentGridY = 0x7FFFFFFF;
