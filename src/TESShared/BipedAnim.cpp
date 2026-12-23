@@ -513,6 +513,10 @@ BipedAnim::BipedAnim(TESObjectREFR* apRef, NiNode* apNode)
 // FUNCTION PC1.2.1 0x0047AB80 XB1.2.1 0x821A2C40 PC1.2 0x0047A9C0 PC1.1 0x00472100 PC1.0 0x004721C0 XB1.0 ?.
 BipedAnim::~BipedAnim() throw()
 {
+#ifdef VIBLIVION
+    if (pModelLoader && m_pRequester)
+        pModelLoader->CancelHelmet(m_pRequester);
+#endif
     RemoveAllParts();
 }
 
@@ -543,6 +547,10 @@ void BipedAnim::RemovePart(TESForm* apObj)
 // FUNCTION PC1.2.1 0x00478780 XB1.2.1 0x821A2CA0 PC1.2 0x004785C0 PC1.1 0x00471510 PC1.0 0x004715B0 XB1.0 ?.
 void BipedAnim::RemovePart(BIPOBJECT* apObj, bool abClear, SInt32 aiClearValue)
 {
+#ifdef VIBLIVION
+    if (apObj == &object[1] && pModelLoader && m_pRequester)
+        pModelLoader->CancelHelmet(m_pRequester);
+#endif
     if (apObj->pPartClone)
     {
         BIPOBJECT* pSaved = (BIPOBJECT*)g_aucSavedBipObjects;
