@@ -2715,6 +2715,10 @@ void PlayerCharacter::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags)
         UInt32 igrabbedObjectID = (UInt32)(uintptr_t)this->pGrabbedObject;
         if (igrabbedObjectID)
             this->pGrabbedObject = dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID(igrabbedObjectID));
+#ifdef VIBLIVION
+        if (!this->pGrabbedObject)
+            DestroyMouseSpring();
+#endif
     }
     if (pSaveLoadGame->GetCurrentVersion() >= 0x42)
     {
@@ -4097,6 +4101,13 @@ bool PlayerCharacter::UpdateDropSpring(float afTimeDelta)
 {
     if (eGrabType == PlayerCharacter::GRAB_INVENTORY_DROP)
     {
+#ifdef VIBLIVION
+        if (!pGrabbedObject || !pGrabbedObject->GetParentCell() || pGrabbedObject->GetDisabled())
+        {
+            DestroyMouseSpring();
+            return false;
+        }
+#endif
         Controls* input = appMain->GetControls();
         if (!spGrabSpring)
         {
@@ -8029,7 +8040,10 @@ void PlayerCharacter::FastTravel(TESObjectREFR* apRef)
     {
         pHorsetoBring = this->pLastRiddenHorse;
         if (pHorsetoBring && (pHorsetoBring->IsDead(false) || pHorsetoBring->GetDisabled() || pHorsetoBring->GetDelete()))
+        {
+            this->pLastRiddenHorse = 0;
             pHorsetoBring = 0;
+        }
     }
 #endif
     if (pHorsetoBring && apRef->GetSpace() == pHorsetoBring->GetSpace() && !GetHorse())
