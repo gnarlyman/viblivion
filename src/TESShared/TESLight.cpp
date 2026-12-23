@@ -186,6 +186,9 @@
 #include "TESShared/TESLand.h"
 #include "TESShared/TESLandTexture.h"
 #include "TESShared/TESLight.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #include "TESShared/TESModel.h"
 #include "TESShared/TESNPC.h"
 #include "TESShared/TESObjectAPPA.h"
@@ -914,6 +917,21 @@ void TESObjectLIGH::GenDynamic(TESObjectREFR* pRequester, NiAVObject* pModel)
     plight->m_kSpec = kRadius;
     plight->m_kDiff = color;
     plight->m_uiRevID += 2;
+#ifdef VIBLIVION
+    if (RenderThreadIsMainThread())
+    {
+        RenderThreadTouch(RT_TOUCH_LIGHTS);
+        bool bdidLock = false;
+        if (ShadowSceneNode::bEnableSSNCrit)
+        {
+            ShadowSceneNode::SSNCrit.Lock();
+            bdidLock = true;
+        }
+        BSShaderManager::GetShadowSceneNode(0)->AddLight(plight, false);
+        if (bdidLock)
+            ShadowSceneNode::SSNCrit.Unlock();
+    }
+#else
     bool bdidLock = false;
     if (ShadowSceneNode::bEnableSSNCrit)
     {
@@ -925,6 +943,7 @@ void TESObjectLIGH::GenDynamic(TESObjectREFR* pRequester, NiAVObject* pModel)
     {
         ShadowSceneNode::SSNCrit.Unlock();
     }
+#endif
     SetLightAttenuation(plight, data.radius);
     plight->SetDimmer(fFade);
 }
