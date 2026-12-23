@@ -1630,6 +1630,11 @@ void DoDeferredDelete()
 	}
 }
 
+void ClearDeferredDelete()
+{
+	s_deletedREFRs.clear();
+}
+
 static bool Cmd_DeleteReference_Execute(COMMAND_ARGS)
 {
 	result = 0;

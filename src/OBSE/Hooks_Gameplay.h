@@ -8,10 +8,16 @@ class TESForm;
 extern UInt32 g_gameLoaded;		// set by a new game or a load; GetGameLoaded clears it
 extern DWORD g_mainThreadID;
 
-extern TESForm* g_LastEnchantedItem;
-extern TESForm* g_LastCreatedSpell;
-extern TESForm* g_LastCreatedPotion;
-extern TESForm* g_LastUniqueCreatedPotion;
+extern UInt32 g_LastEnchantedItemID;
+extern UInt32 g_LastCreatedSpellID;
+extern UInt32 g_LastCreatedPotionID;
+extern UInt32 g_LastUniqueCreatedPotionID;
+
+TESForm* GetLastEnchantedItem();
+TESForm* GetLastCreatedSpell();
+TESForm* GetLastCreatedPotion();
+TESForm* GetLastUniqueCreatedPotion();
+void ResetGameplayCaches();
 
 void ToggleUIMessages(bool enableSpam);
 void ToggleConsoleOutput(bool enable);

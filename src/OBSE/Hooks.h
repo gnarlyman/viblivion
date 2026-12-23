@@ -65,6 +65,10 @@ namespace OBSEHooks
     void RenameGame(const char* apOldPath, const char* apNewPath);
     // MainMenu::ConfirmNewGame.
     void NewGame();
+    // Main::WinMain (bResetGame / shutdown) and Script::QuitGame.
+    void ExitToMainMenu();
+    void ExitGame();
+    void ExitGameConsole();
 
     // Event sources for SetEventHandler (OBSE patched each one).
     // Script::SetActionFlag: the game's script events (OnHit, OnDeath, OnActorEquip, OnPackageStart...).

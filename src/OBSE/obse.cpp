@@ -15,6 +15,7 @@
 #include "OBSE/Hooks_Gameplay.h"
 #include "OBSE/InventoryReference.h"
 #include "OBSE/Commands_MiscReference.h"
+#include "OBSE/GameMenus.h"
 #include "TESShared/TESScriptShared.h"
 #include "OBSE/ScriptUtils.h"
 
@@ -60,11 +61,11 @@ void OBSEHooks::OnFrame()
 	// clean up any temp arrays/strings
 	g_ArrayMap.Clean();
 	g_StringMap.Clean();
-	// refs queued by DeleteReference
-	DoDeferredDelete();
-	// inventory references live for one frame
+	// inventory references live for one frame — clean before DoDeferredDelete() frees temp containers
 	if (InventoryReference::HasData())
 		InventoryReference::Clean();
+	// refs queued by DeleteReference
+	DoDeferredDelete();
 
 	EventManager::Tick();
 }
@@ -111,6 +112,11 @@ void OBSEHooks::SaveGame(const char* apPath)
 
 void OBSEHooks::PreLoadGame(const char* apPath)
 {
+	if (InventoryReference::HasData())
+		InventoryReference::Clean();
+	ClearDeferredDelete();
+	ResetGameplayCaches();
+	ResetMenuCaches();
 	Serialization::HandlePreloadGame(apPath);
 }
 
@@ -119,6 +125,8 @@ static std::string s_loadPath;
 void OBSEHooks::LoadGame(const char* apPath)
 {
 	g_gameLoaded = 1;
+	ResetGameplayCaches();
+	ResetMenuCaches();
 	_MESSAGE("DoLoadGameHook: %s", apPath);
 	s_loadPath = apPath;
 	Serialization::HandleLoadGame(apPath);
@@ -147,11 +155,46 @@ void OBSEHooks::NewGame()
 {
 	_MESSAGE("HandleNewGameHook");
 
+	if (InventoryReference::HasData())
+		InventoryReference::Clean();
+	ClearDeferredDelete();
+	ResetGameplayCaches();
+	ResetMenuCaches();
+
 	// sent here: Serialization::HandleNewGame() also runs for a save without a co-save, which is not a new game
 	EventManager::HandleEvent(EventManager::kEventID_OnNewGame, nullptr, nullptr);
 
 	g_gameLoaded = 1;
 	Serialization::HandleNewGame();
+}
+
+void OBSEHooks::ExitToMainMenu()
+{
+	if (InventoryReference::HasData())
+		InventoryReference::Clean();
+	ClearDeferredDelete();
+	ResetGameplayCaches();
+	ResetMenuCaches();
+	g_gameLoaded = 0;
+	PluginManager::Dispatch_Message(0, OBSEMessagingInterface::kMessage_ExitToMainMenu, NULL, 0, NULL);
+	EventManager::HandleOBSEMessage(OBSEMessagingInterface::kMessage_ExitToMainMenu, NULL);
+}
+
+void OBSEHooks::ExitGame()
+{
+	if (InventoryReference::HasData())
+		InventoryReference::Clean();
+	ClearDeferredDelete();
+	ResetGameplayCaches();
+	ResetMenuCaches();
+	PluginManager::Dispatch_Message(0, OBSEMessagingInterface::kMessage_ExitGame, NULL, 0, NULL);
+	EventManager::HandleOBSEMessage(OBSEMessagingInterface::kMessage_ExitGame, NULL);
+}
+
+void OBSEHooks::ExitGameConsole()
+{
+	PluginManager::Dispatch_Message(0, OBSEMessagingInterface::kMessage_ExitGame_Console, NULL, 0, NULL);
+	EventManager::HandleOBSEMessage(OBSEMessagingInterface::kMessage_ExitGame_Console, NULL);
 }
 
 // Harness: writes the OBSE command table for the smoke test generator (toolchain/tools/obse_smoke.py).

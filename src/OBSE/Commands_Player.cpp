@@ -656,9 +656,9 @@ static bool Cmd_GetTransactionInfo_Execute(COMMAND_ARGS)
 
 		if (info) {
 			arrID = g_ArrayMap.Create(kDataType_String, false, scriptObj->GetModIndex());
-			g_ArrayMap.SetElementFormID(arrID, "buyer", info->buyer->GetFormID());
-			g_ArrayMap.SetElementFormID(arrID, "seller", info->seller->GetFormID());
-			g_ArrayMap.SetElementFormID(arrID, "item", info->item->GetFormID());
+			g_ArrayMap.SetElementFormID(arrID, "buyer", info->buyer ? info->buyer->GetFormID() : 0);
+			g_ArrayMap.SetElementFormID(arrID, "seller", info->seller ? info->seller->GetFormID() : 0);
+			g_ArrayMap.SetElementFormID(arrID, "item", info->item ? info->item->GetFormID() : 0);
 			g_ArrayMap.SetElementNumber(arrID, "price", info->price);
 			g_ArrayMap.SetElementNumber(arrID, "quantity", info->quantity);
 		}

@@ -1172,17 +1172,17 @@ void OBSEHooks::ItemCreated(UInt32 kind, TESForm* form, bool isNew)
 {
 	switch (kind) {
 		case kCreated_Enchanted:
-			g_LastEnchantedItem = form;
+			g_LastEnchantedItemID = form ? form->GetFormID() : 0;
 			EventManager::HandleEvent(EventManager::kEventID_OnEnchant, form, NULL);
 			break;
 		case kCreated_Spell:
-			g_LastCreatedSpell = form;
+			g_LastCreatedSpellID = form ? form->GetFormID() : 0;
 			EventManager::HandleEvent(EventManager::kEventID_OnCreateSpell, form, NULL);
 			break;
 		case kCreated_Potion:
-			g_LastCreatedPotion = form;
+			g_LastCreatedPotionID = form ? form->GetFormID() : 0;
 			if (isNew)
-				g_LastUniqueCreatedPotion = form;
+				g_LastUniqueCreatedPotionID = form ? form->GetFormID() : 0;
 			EventManager::HandleEvent(EventManager::kEventID_OnCreatePotion, form, (void*)(uintptr_t)(isNew ? 1 : 0));
 			break;
 	}
