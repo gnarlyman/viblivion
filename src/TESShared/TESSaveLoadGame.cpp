@@ -7889,7 +7889,6 @@ void TESSaveLoadGame::CleanUpExpiredData()
                 }
                 else
                 {
-                    g_formHeap.FreeIfNotNull(poldBuffer);
                     m_pChanges->RemoveChanges(iformID, true);
                     m_pBuffer = 0;
                 }
