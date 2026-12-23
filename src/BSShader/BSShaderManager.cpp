@@ -6,6 +6,9 @@
 #include "BSShader/BSShaderManager.h"
 #include "BSShader/BSShaderProperty.h"
 #include "BSShader/DebugShader.h"
+#ifdef VIBLIVION
+#include "BSShader/GeometryDecalShader.h"
+#endif
 #include "BSShader/TallGrassGroup.h"
 #include "BSShader/DistantLODGroup.h"
 #include "BSShader/BSTextureManager.h"
@@ -1272,6 +1275,8 @@ static void ReleaseStaticShaderData()
     ReleaseAll(g_aspSkinPasses, 20);
     ReleaseAll(g_aspParallaxPasses, 60);
     ReleaseAll(g_aspSpeedTreeBranchPasses, 28);
+    GeometryDecalShader::spShaderDecl = 0;
+    GeometryDecalShader::spSkinnedShaderDecl = 0;
 }
 #endif
 
