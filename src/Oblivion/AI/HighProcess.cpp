@@ -2006,6 +2006,10 @@ void HighProcess::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags, MobileObject* 
             UInt32 itargetID = (UInt32)(uintptr_t)HeadTrackingTargets[i];
             if (itargetID)
                 HeadTrackingTargets[i] = dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID(itargetID));
+#ifdef VIBLIVION
+            if (!HeadTrackingTargets[i])
+                HeadTrackingTargetFlags[i] = false;
+#endif
         }
         UInt32 ilastTargetID = (UInt32)(uintptr_t)pLastTarget;
         if (ilastTargetID)
@@ -2090,6 +2094,13 @@ void HighProcess::Revert(UInt32 aiFlags, MobileObject* pmob)
         pArraylastFourObjects[1] = 0;
         pArraylastFourObjects[2] = 0;
         pArraylastFourObjects[3] = 0;
+#ifdef VIBLIVION
+        pGreetActor = 0;
+        plastDetected = 0;
+        pTeleportFadeRef = 0;
+        TempDetectList.RemoveAll();
+        pDialogTarget = 0;
+#endif
         if (pactor)
             FreeUpSpecialIdle(pactor);
     }

@@ -3237,7 +3237,11 @@ TESObjectREFR::~TESObjectREFR()
         tes->RemoveRunScriptOnceRef(this);
         if (!pDataHandler->GetClearingData())
         {
+#ifdef VIBLIVION
+            if (GetTargeted() || IsFurniture())
+#else
             if (GetTargeted())
+#endif
                 g_processManager.ReferDestructorNullOut(this);
             g_processManager.FinishMagicHitEffect(this);
         }
