@@ -392,6 +392,9 @@ public:
     // Name src: FNV PDB.
     // FUNCTION PC1.2.1 0x007B8940 XB1.2.1 0x826CDD90 PC1.2 0x007C74B0 PC1.1 0x00853110 PC1.0 0x00850F20 XB1.0 ?.
     static bool PrepareObject(NiAVObject* apObject, UInt32 auiIndex, bool abFaceGenModel, bool abSkipPreCache);
+#ifdef VIBLIVION
+    static bool bVanillaSimpleShadowShaders;
+#endif
 };
 
 #if OBLIVION_VERSION < OBLIVION_1_2_0214

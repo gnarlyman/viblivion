@@ -2037,6 +2037,9 @@ SettingT<INISettingCollection> Renderer::iActorShadowCountInt("iActorShadowCount
 // DEST PC1.2.1 0x00A19B60 XB1.2.1 ? PC1.2 0x00A19880 PC1.1 0x009F09A0 PC1.0 0x009DF340 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B06F0C XB1.2.1 ? PC1.2 0x00B06F0C PC1.1 0x00AF0580 PC1.0 0x00AD94D4 XB1.0 ?. Name src: OR PDB
 SettingT<INISettingCollection> Renderer::bActorSelfShadowing("bActorSelfShadowing:Display", false);
+#ifdef VIBLIVION
+SettingT<INISettingCollection> Renderer::bEnhancedActorShadows("bEnhancedActorShadows:Display", true);
+#endif
 
 // INIT PC1.2.1 0x009DEBC0 XB1.2.1 ? PC1.2 0x009DE8E0 PC1.1 0x009A4A60 PC1.0 0x0099DEE0 XB1.0 ?.
 // DEST PC1.2.1 0x00A19B90 XB1.2.1 ? PC1.2 0x00A198B0 PC1.1 0x009F09B0 PC1.0 0x009DF350 XB1.0 ?.

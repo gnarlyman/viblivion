@@ -174,6 +174,13 @@ public:
     float pfClipSpacePlanes[6][4];          // 1B4. Name src: FNV PDB
     UInt8 bClipSpacePlanesReady;            // 214. Name src: FNV PDB
     UInt8 aucPad215[0x220 - 0x215];       // 215. Name src: inferred
+#ifdef VIBLIVION
+    bool bWantCloseShadowMap;
+    bool bUseCloseShadowMap;
+    NiAVObject* pCachedShadowTarget;
+    float fCachedFrustumRadius;
+    ULONGLONG ullLastFrustumExpandMs;
+#endif
     // Name src: inferred.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     bool GetCubeShadowMap() const { return bCubeShadowMap; }

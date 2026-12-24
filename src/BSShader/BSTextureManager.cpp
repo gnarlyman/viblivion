@@ -128,6 +128,9 @@ BSTextureManager::BSTextureManager()
     else
         spSharedDepthBuffer = pgroup->GetDepthStencilBuffer();
     spShadowDepthBuffer = 0;
+#ifdef VIBLIVION
+    uiCloseFrustumShadowRes = 0;
+#endif
 }
 
 // Name src: Gamebryo 1.2.2.6.
@@ -141,6 +144,12 @@ BSTextureManager::~BSTextureManager()
         usedFrustumShadowRTPool.RemoveHead();
     while (unusedFrustumShadowRTPool.GetSize())
         unusedFrustumShadowRTPool.RemoveHead();
+#ifdef VIBLIVION
+    while (usedCloseFrustumShadowRTPool.GetSize())
+        usedCloseFrustumShadowRTPool.RemoveHead();
+    while (unusedCloseFrustumShadowRTPool.GetSize())
+        unusedCloseFrustumShadowRTPool.RemoveHead();
+#endif
     while (usedRTPool.GetSize())
     {
         BSTextureManager::RenderedTextureData* pEntry = usedRTPool.GetHead();
@@ -312,6 +321,24 @@ void BSTextureManager::ReturnFrustumShadowTexture(BSRenderedTexture* apTexToRetu
             unusedFrustumShadowRTPool.AddTail(spfoundTexture);
             usedFrustumShadowRTPool.RemovePos(it);
         }
+#ifdef VIBLIVION
+        else
+        {
+            NiTListItem<NiPointer<BSRenderedTexture> >* itClose = usedCloseFrustumShadowRTPool.GetHeadPos();
+            while (itClose)
+            {
+                spfoundTexture = itClose->m_element;
+                if (spfoundTexture == apTexToReturn)
+                    break;
+                itClose = itClose->m_pkNext;
+            }
+            if (itClose)
+            {
+                unusedCloseFrustumShadowRTPool.AddTail(spfoundTexture);
+                usedCloseFrustumShadowRTPool.RemovePos(itClose);
+            }
+        }
+#endif
     }
 }
 
@@ -332,10 +359,22 @@ void BSTextureManager::SetFrustumShadowTextureCount(NiRenderer* apRenderer, UInt
             {
                 NiPointer<BSRenderedTexture> spfoundTexture = pList->RemoveHead();
                 BSRenderedTexture* pTexture = spfoundTexture;
+#ifdef VIBLIVION
+                UInt32 uiTexW = pTexture ? pTexture->GetWidth() : 0;
+#endif
                 pTexture->GetRenderTargetGroup()->AttachDepthStencilBuffer(0);
                 ReturnRenderedTexture(spfoundTexture);
+#ifdef VIBLIVION
+                if (uiTexW > 1024u)
+                    FreeUnusedSized(uiTexW, uiTexW, g_uiShadowMapD3DFormat);
+#endif
             }
             while (--uiRemaining);
+#ifdef VIBLIVION
+            if (auiMaxShadows == 0 && unusedFrustumShadowRTPool.m_uiCount == 0
+                && unusedCloseFrustumShadowRTPool.m_uiCount == 0 && usedCloseFrustumShadowRTPool.m_uiCount == 0)
+                ClearShadowDepthBuffer();
+#endif
         }
         else if (uiCurrent < auiMaxShadows)
         {
@@ -371,6 +410,140 @@ void BSTextureManager::FreeUnusedSized(UInt32 auiWidth, UInt32 auiHeight, UInt32
         pPos = pNext;
     }
 }
+
+UInt32 BSTextureManager::GetCloseActorShadowResolution()
+{
+    UInt32 uiSize = BSShaderManager::usShadowMapResolution;
+#if !defined(__SWITCH__)
+    if (Renderer::bActorSelfShadowing.uValue.b && Renderer::bEnhancedActorShadows.uValue.b
+        && BSShaderManager::bVanillaSimpleShadowShaders)
+    {
+        UInt32 uiScaled = uiSize * 4u;
+        if (uiScaled > 4096u)
+            uiScaled = 4096u;
+        if (uiScaled > uiSize)
+            uiSize = uiScaled;
+    }
+#endif
+    UInt32 uiPow = 1u;
+    while (uiPow < uiSize && uiPow < 4096u)
+        uiPow <<= 1;
+    return uiPow;
+}
+
+void* BSTextureManager::GetShadowDepthBufferForSize(UInt32 auiSize)
+{
+    Ni2DBuffer* pShared = spSharedDepthBuffer;
+    UInt32 uiFormat = g_uiShadowMapD3DFormat;
+    NiRenderer* pRenderer = NiRenderer::GetRenderer();
+    if (pShared && auiSize <= pShared->GetWidth() && auiSize <= pShared->GetHeight())
+        return pShared;
+    NiPointer<NiRefObject>& rspOwn = spShadowDepthBuffer;
+    if (rspOwn)
+    {
+        Ni2DBuffer* pOwn = (Ni2DBuffer*)(NiRefObject*)rspOwn;
+        if (pOwn->GetWidth() < auiSize || pOwn->GetHeight() < auiSize)
+            rspOwn = 0;
+    }
+    if (!rspOwn)
+    {
+        NiPixelFormat* pFormat = NiDX9PixelFormat::CreateFromD3DFormat(uiFormat);
+        const NiPixelFormat* pDepthFormat = pRenderer->FindClosestDepthStencilFormat(pFormat);
+        rspOwn = (NiRefObject*)NiDepthStencilBuffer::Create(auiSize, auiSize, pRenderer, *pDepthFormat);
+        operator delete((void*)pDepthFormat);
+        delete pFormat;
+    }
+    return (NiRefObject*)rspOwn;
+}
+
+void BSTextureManager::RebindStandardFrustumDepthBuffers()
+{
+    if (!spShadowDepthBuffer)
+        return;
+    Ni2DBuffer* pOwn = (Ni2DBuffer*)(NiRefObject*)spShadowDepthBuffer;
+    if (pOwn->GetWidth() <= (UInt32)BSShaderManager::usShadowMapResolution)
+        return;
+    if (usedCloseFrustumShadowRTPool.m_uiCount != 0 || unusedCloseFrustumShadowRTPool.m_uiCount != 0)
+        return;
+    spShadowDepthBuffer = 0;
+    if (unusedFrustumShadowRTPool.m_uiCount == 0 && usedFrustumShadowRTPool.m_uiCount == 0)
+        return;
+    NiDepthStencilBuffer* pBaseDepth = (NiDepthStencilBuffer*)GetShadowDepthBuffer();
+    for (NiTListItem<NiPointer<BSRenderedTexture> >* it = unusedFrustumShadowRTPool.GetHeadPos(); it; it = it->m_pkNext)
+    {
+        if (it->m_element && it->m_element->GetRenderTargetGroup())
+            it->m_element->GetRenderTargetGroup()->AttachDepthStencilBuffer(pBaseDepth);
+    }
+    for (NiTListItem<NiPointer<BSRenderedTexture> >* it = usedFrustumShadowRTPool.GetHeadPos(); it; it = it->m_pkNext)
+    {
+        if (it->m_element && it->m_element->GetRenderTargetGroup())
+            it->m_element->GetRenderTargetGroup()->AttachDepthStencilBuffer(pBaseDepth);
+    }
+}
+
+void BSTextureManager::SetCloseFrustumShadowTextureCount(NiRenderer* apRenderer, UInt32 auiMaxClose, UInt32 auiCloseSize)
+{
+    if (auiCloseSize <= (UInt32)BSShaderManager::usShadowMapResolution)
+    {
+        auiMaxClose = 0;
+        auiCloseSize = 0;
+    }
+    if (uiCloseFrustumShadowRes != 0 && uiCloseFrustumShadowRes != auiCloseSize && usedCloseFrustumShadowRTPool.m_uiCount == 0)
+    {
+        const UInt32 uiOldRes = uiCloseFrustumShadowRes;
+        while (unusedCloseFrustumShadowRTPool.m_uiCount > 0)
+        {
+            NiPointer<BSRenderedTexture> spTex = unusedCloseFrustumShadowRTPool.RemoveHead();
+            if (spTex && spTex->GetRenderTargetGroup())
+                spTex->GetRenderTargetGroup()->AttachDepthStencilBuffer(0);
+            ReturnRenderedTexture(spTex);
+        }
+        if (uiOldRes != (UInt32)BSShaderManager::usShadowMapResolution)
+            FreeUnusedSized(uiOldRes, uiOldRes, g_uiShadowMapD3DFormat);
+        uiCloseFrustumShadowRes = 0;
+    }
+    while (usedCloseFrustumShadowRTPool.m_uiCount + unusedCloseFrustumShadowRTPool.m_uiCount > auiMaxClose
+           && unusedCloseFrustumShadowRTPool.m_uiCount > 0)
+    {
+        NiPointer<BSRenderedTexture> spTex = unusedCloseFrustumShadowRTPool.RemoveHead();
+        const UInt32 uiTexW = spTex ? spTex->GetWidth() : uiCloseFrustumShadowRes;
+        if (spTex && spTex->GetRenderTargetGroup())
+            spTex->GetRenderTargetGroup()->AttachDepthStencilBuffer(0);
+        ReturnRenderedTexture(spTex);
+        if (uiTexW && uiTexW != (UInt32)BSShaderManager::usShadowMapResolution)
+            FreeUnusedSized(uiTexW, uiTexW, g_uiShadowMapD3DFormat);
+    }
+    if (auiMaxClose > 0 && auiCloseSize > 0)
+    {
+        uiCloseFrustumShadowRes = auiCloseSize;
+        while (usedCloseFrustumShadowRTPool.m_uiCount + unusedCloseFrustumShadowRTPool.m_uiCount < auiMaxClose)
+        {
+            NiPointer<BSRenderedTexture> spTex =
+                BorrowRenderedTexture(apRenderer, auiCloseSize, auiCloseSize, 6, g_uiShadowMapD3DFormat, 0);
+            if (!spTex)
+                break;
+            spTex->GetRenderTargetGroup()->AttachDepthStencilBuffer(
+                (NiDepthStencilBuffer*)GetShadowDepthBufferForSize(auiCloseSize));
+            unusedCloseFrustumShadowRTPool.AddTail(spTex);
+        }
+    }
+    if (usedCloseFrustumShadowRTPool.m_uiCount == 0 && unusedCloseFrustumShadowRTPool.m_uiCount == 0)
+    {
+        uiCloseFrustumShadowRes = 0;
+        RebindStandardFrustumDepthBuffers();
+    }
+}
+
+BSRenderedTexture* BSTextureManager::BorrowCloseFrustumShadowTexture()
+{
+    NiPointer<BSRenderedTexture> spfoundTexture;
+    if (unusedCloseFrustumShadowRTPool.GetSize() > 0)
+    {
+        spfoundTexture = unusedCloseFrustumShadowRTPool.RemoveHead();
+        usedCloseFrustumShadowRTPool.AddTail(spfoundTexture);
+    }
+    return spfoundTexture;
+}
 #endif
 
 // Returns the shared depth buffer when it is large enough, else the factory's own square one.
@@ -378,6 +551,9 @@ void BSTextureManager::FreeUnusedSized(UInt32 auiWidth, UInt32 auiHeight, UInt32
 // FUNCTION PC1.2.1 0x007C1360 XB1.2.1 ? PC1.2 0x007CFFB0 PC1.1 0x0086C380 PC1.0 0x0086C1B0 XB1.0 ?.
 void* BSTextureManager::GetShadowDepthBuffer()
 {
+#ifdef VIBLIVION
+    return GetShadowDepthBufferForSize(BSShaderManager::usShadowMapResolution);
+#else
     Ni2DBuffer* pShared = spSharedDepthBuffer;
     UInt32 uiFormat = g_uiShadowMapD3DFormat;
     NiRenderer* pRenderer = NiRenderer::GetRenderer();
@@ -394,6 +570,7 @@ void* BSTextureManager::GetShadowDepthBuffer()
         delete pFormat;
     }
     return (NiRefObject*)rspOwn;
+#endif
 }
 
 #ifdef VIBLIVION

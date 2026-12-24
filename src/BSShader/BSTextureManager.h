@@ -103,6 +103,11 @@ public:
     NiTPointerList<NiPointer<BSRenderedTexture> > usedFrustumShadowRTPool;  // 30 (targets in use). Name src: FNV PDB
     NiPointer<Ni2DBuffer> spSharedDepthBuffer;   // 40. Name src: FNV PDB
     NiPointer<NiRefObject> spShadowDepthBuffer;   // 44. Name src: FNV PDB
+#ifdef VIBLIVION
+    NiTPointerList<NiPointer<BSRenderedTexture> > unusedCloseFrustumShadowRTPool;
+    NiTPointerList<NiPointer<BSRenderedTexture> > usedCloseFrustumShadowRTPool;
+    UInt32 uiCloseFrustumShadowRes;
+#endif
     // FUNCTION PC1.2.1 0x007C1FF0 XB1.2.1 ? PC1.2 0x007D09F0 PC1.1 0x0086CF30 PC1.0 0x0086CD20 XB1.0 ?.
     BSTextureManager();
     // Name src: Gamebryo 1.2.2.6.
@@ -126,6 +131,11 @@ public:
 #ifdef VIBLIVION
     // Frees the spare pooled targets of one size (optionally filtered by D3D format when auiFormat != 0).
     void FreeUnusedSized(UInt32 auiWidth, UInt32 auiHeight, UInt32 auiFormat = 0);
+    static UInt32 GetCloseActorShadowResolution();
+    void* GetShadowDepthBufferForSize(UInt32 auiSize);
+    void RebindStandardFrustumDepthBuffers();
+    void SetCloseFrustumShadowTextureCount(NiRenderer* apRenderer, UInt32 auiMaxClose, UInt32 auiCloseSize);
+    BSRenderedTexture* BorrowCloseFrustumShadowTexture();
 #endif
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x007C1F50 XB1.2.1 0x826E0228 PC1.2 0x007D0950 PC1.1 0x0086CEB0 PC1.0 0x0086CCA0 XB1.0 ?.
