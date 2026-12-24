@@ -912,6 +912,10 @@ SInt32 Controls::GetPadUserAction(USERACTIONS aeAction, TOGGLE_FLAGS aeToggleFla
 #endif
 {
     // menus read the menu control map; in game each action picks the pad toggle it reacts to
+#ifdef VIBLIVION_OBSE
+    if ((UInt32)aeAction < 0x1D && OBSEHooks::ControlDisabled((UInt32)aeAction))
+        return 0;
+#endif
     if (Interface::GetMenuMode())
     {
         if ((UInt32)aeAction <= UACTN_MENUMODE)
@@ -1032,6 +1036,10 @@ SInt32 Controls::GetUserAction(USERACTIONS aeAction, TOGGLE_FLAGS aeToggleFlags)
 {
     if (aeAction < 0x1D)
     {
+#ifdef VIBLIVION_OBSE
+        if (OBSEHooks::ControlDisabled((UInt32)aeAction))
+            return 0;
+#endif
         SInt32 iretVal = 0;
 #ifdef VIBLIVION_SDL
         for (SInt32 n = 0; n <= DEVICE_JOYRAW; n++)   // the raw column reads its pad, not the controller's
@@ -1161,6 +1169,10 @@ SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 // FUNCTION PC1.2.1 0x00403C90 XB1.2.1 - PC1.2 0x00403CA0 PC1.1 0x004030B0 PC1.0 0x00403010 XB1.0 -.
 SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 {
+#ifdef VIBLIVION_OBSE
+    if (SInt32 iFake = OBSEHooks::InputFakeBufferedKey(pKey))  // MenuTapKey and friends
+        return iFake;
+#endif
 #ifdef VIBLIVION_SDL
     bool bDown;
     if (!port::InputNextKey(*pKey, bDown))
@@ -1169,10 +1181,6 @@ SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 #else
     if (!pKeyboardDevice)
         return 0;
-#ifdef VIBLIVION_OBSE
-    if (SInt32 iFake = OBSEHooks::InputFakeBufferedKey(pKey))  // MenuTapKey and friends
-        return iFake;
-#endif
     DIDEVICEOBJECTDATA kData;
     DWORD uiCount = 1;
     if (pKeyboardDevice->GetDeviceData(sizeof(kData), &kData, &uiCount, 0) || !uiCount)
