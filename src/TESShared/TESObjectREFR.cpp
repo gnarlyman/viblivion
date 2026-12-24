@@ -3259,6 +3259,10 @@ TESObjectREFR::~TESObjectREFR()
             ExtraAction::ClearActionRef(this);
 #endif
             g_processManager.FinishMagicHitEffect(this);
+#ifdef VIBLIVION
+            if (ArrowProjectile::GetArrowCount() > 0)
+                ArrowProjectile::DeleteAttachedArrows(this, 1);
+#endif
         }
         if (IsRecentPCDrop())
             pPlayer->ClearDroppedReference(this);
@@ -3643,12 +3647,19 @@ void TESObjectREFR::Set3D(NiAVObject* pNode)
             if (appMain->GetAudioManager())
                 appMain->GetAudioManager()->StopMovingSounds(this, 0.0f);
         }
+#ifdef VIBLIVION
+        if (!pParentCell || pParentCell->GetState() != 1)
+            g_processManager.FinishMagicHitEffect(this);
+        if (ArrowProjectile::GetArrowCount() > 0)
+            ArrowProjectile::DeleteAttachedArrows(this, 1);
+#else
         if (!pParentCell || pParentCell->GetState() != 1)
         {
             g_processManager.FinishMagicHitEffect(this);
             if (ArrowProjectile::GetArrowCount() > 0)
                 ArrowProjectile::DeleteAttachedArrows(this, 1);
         }
+#endif
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
         sp3D->RemoveExtraData("REF"); // 1.2 addition
 #endif
