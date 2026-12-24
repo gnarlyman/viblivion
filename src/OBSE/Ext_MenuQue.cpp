@@ -1683,8 +1683,11 @@ bool Execute(UInt32 op, UInt16 count, COMMAND_ARGS)
 		result = QuestArray(scriptObj->GetModIndex(), 0, true);
 		break;
 	case 0x26B2:
-		if (ExtractArgs(PASS_EXTRACT_ARGS, buffer, &first) && *buffer && strlen(buffer) < MAX_PATH - 20)
+		if (ExtractArgs(PASS_EXTRACT_ARGS, buffer, &first) && *buffer && strlen(buffer) < MAX_PATH - 20 &&
+			FileFinder::pFinder && FileFinder::pFinder->Exist(("Data\\Menus\\Generic\\" + std::string(buffer)).c_str(), 0, 0, 0xFFFFFFFF))
 		{
+			if (Tile* existing = Tile::GetMenuByClass(Tile::eGenericMenu))
+				delete existing;
 			pendingClosingIDs.push_back(first);
 			if (GenericMenu::Create(buffer, nullptr, false, nullptr, Interface::eDONE))
 				result = 1;

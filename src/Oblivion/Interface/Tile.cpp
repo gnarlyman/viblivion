@@ -1174,6 +1174,10 @@ void Tile::Release()
     if (InterfaceManager::spPickedTile == this)
         InterfaceManager::spPickedTile = 0;
 #endif
+#ifdef VIBLIVION_OBSE
+    if (pim->pMouseOverTarget == this)
+        pim->pMouseOverTarget = 0;
+#endif
     bReleased = true;
     SeverExtraData();
     SetParent(0, 0);
@@ -1285,6 +1289,10 @@ Tile::~Tile()
 #ifdef VIBLIVION
     if (InterfaceManager::spPickedTile == this)
         InterfaceManager::spPickedTile = 0;
+#endif
+#ifdef VIBLIVION_OBSE
+    if (pim->pMouseOverTarget == this)
+        pim->pMouseOverTarget = 0;
 #endif
     if (!bReleased)
     {
