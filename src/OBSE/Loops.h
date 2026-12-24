@@ -115,4 +115,6 @@ public:
 	void Add(Loop* loop, ScriptExecutionState* state, UInt32 startOffset, UInt32 endOffset, COMMAND_ARGS);
 	bool Break(ScriptExecutionState* state, COMMAND_ARGS);
 	bool Continue(ScriptExecutionState* state, COMMAND_ARGS);
+	UInt32 GetLoopCount() const { return (UInt32)m_loops.size(); }
+	void UnwindTo(UInt32 targetDepth);
 };

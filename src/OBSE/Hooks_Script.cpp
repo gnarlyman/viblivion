@@ -212,6 +212,49 @@ namespace ExtractArgsOverride {
 		return context;
 	}
 
+	UInt32 GetContextDepthForCurrentThread()
+	{
+		DWORD curThreadID = GetCurrentThreadId();
+		UInt32 count = 0;
+
+		s_critSection.Enter();
+		for (ExecutingScriptContext* ctx : s_stack) {
+			if (ctx->threadID == curThreadID)
+				count++;
+		}
+		s_critSection.Leave();
+
+		return count;
+	}
+
+	void UnwindContextsTo(UInt32 targetDepth)
+	{
+		DWORD curThreadID = GetCurrentThreadId();
+
+		s_critSection.Enter();
+		UInt32 count = 0;
+		for (ExecutingScriptContext* ctx : s_stack) {
+			if (ctx->threadID == curThreadID)
+				count++;
+		}
+		while (count > targetDepth) {
+			bool erased = false;
+			for (std::vector<ExecutingScriptContext*>::reverse_iterator iter = s_stack.rbegin(); iter != s_stack.rend(); ++iter) {
+				ExecutingScriptContext* context = *iter;
+				if (context->threadID == curThreadID) {
+					delete context;
+					s_stack.erase((++iter).base());
+					count--;
+					erased = true;
+					break;
+				}
+			}
+			if (!erased)
+				break;
+		}
+		s_critSection.Leave();
+	}
+
 	bool ExtractArgs(const ParamInfo* paramInfo, UInt8* scriptData, Script* scriptObj, ScriptEventList* eventList, UInt32& opcodeOffset,
 		va_list varArgs, bool bConvertTESForms, UInt16 numArgs)
 	{
