@@ -74,6 +74,10 @@ extern CommandInfo kCommandInfo_SetFlyCameraSpeedMult;
 class TESObjectREFR;
 
 // OBSE's PlayerCharacter::SetSkeletonPath: rebuilds the third person 3D (false in first person)
+#ifdef VIBLIVION_OBSE
+class PlayerCharacter;
+void ChangeExperience(PlayerCharacter* pc, UInt32 valSkill, float expChange);
+#endif
 bool PlayerCharacter_SetSkeletonPath(const char* newPath);
 
 namespace OBSEHooks

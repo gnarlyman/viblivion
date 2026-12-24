@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/TileMenu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "Gamebryo2.0/CORELIBS/NiMain/NiMaterialProperty.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiNode.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiTArray.h"
@@ -21,6 +24,9 @@ TileMenu::~TileMenu()
 {
     if (pMenu)
     {
+#ifdef VIBLIVION_OBSE
+        OBSEHooks::MenuQueClose(pMenu);
+#endif
         Menu::SetMenuByClass(pMenu->GetClass(), 0);
         pMenu->SetMenuTile(0);
         if (pMenu)

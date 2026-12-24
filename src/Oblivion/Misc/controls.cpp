@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Misc/controls.cpp).
 #ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
 #include "OBSE/Hooks_Input.h"
 #endif
 #include "BSHavok/bhkBlendController.h"
@@ -534,6 +535,10 @@ static UInt8 ConsoleKey()
 // Escape, console, screenshot and the fixed number and function keys.
 static bool ReservedControlKey(UInt8 key)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueExtendKeys())
+        return key == 1 || key == 0x29 || (key >= 0x3B && key <= 0x3E) || key == 0xB7;
+#endif
     return (key >= 1 && key <= 9) || key == ConsoleKey() ||
         key == 0xB7 || (key >= 0x3B && key <= 0x3E);
 }

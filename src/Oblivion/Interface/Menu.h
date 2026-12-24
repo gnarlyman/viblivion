@@ -218,6 +218,18 @@ public:
     // Adds a child tile built from a template.
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00585410 XB1.2.1 0x822E2888 PC1.2 0x005853E0 PC1.1 0x005788D0 PC1.0 0x00578A80 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    Tile::TileTemplate* FindTemplate(const char* name)
+    {
+        for (auto entry = &xTemplates; entry; entry = entry->m_pkNext)
+            if (entry->m_item && !entry->m_item->xName.CompareI(name))
+                return entry->m_item;
+        return 0;
+    }
+#endif
+#ifdef VIBLIVION_OBSE
+    virtual class EditableTextField* MenuQueEditor(Tile*& tile) { return 0; }
+#endif
     Tile* RenderTemplate(Tile* apParent, const char* axName, Tile* apLast);
 
     // Adds an item owned by the menu.

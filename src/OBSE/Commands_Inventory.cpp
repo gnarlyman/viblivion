@@ -1,4 +1,5 @@
 #include "OBSE/obse_prefix.h"
+#include "OBSE/PluginManager.h"
 #include "OBSE/Hooks.h"
 #include "OBSE/Commands_Inventory.h"
 #include "OBSE/ParamInfos.h"
@@ -49,6 +50,7 @@
 #include "TESShared/Magic/EnchantmentItem.h"
 #include "Oblivion/Interface/Menus/QuickKeysMenu.h"
 #include <algorithm>
+#include <string_view>
 
 using namespace InvUtil;
 
@@ -3689,38 +3691,27 @@ static bool IsBuiltinExtensionDllPath(const char* rawPath)
 	if (!rawPath || !rawPath[0])
 		return false;
 
-	const char* p = rawPath;
-	if (p[0] == '.' && (p[1] == '\\' || p[1] == '/'))
-		p += 2;
-	while (*p == '\\' || *p == '/')
-		++p;
+	std::string path(rawPath);
+	for (char& c : path)
+		c = (c == '/') ? '\\' : (char)tolower((unsigned char)c);
 
-	std::string norm;
-	norm.reserve(strlen(p));
-	for (; *p; ++p)
-	{
-		char c = (*p == '/') ? '\\' : *p;
-		norm.push_back((char)tolower((unsigned char)c));
-	}
+	std::string_view rel(path);
+	while (rel.starts_with(".\\") || rel.starts_with("\\"))
+		rel.remove_prefix(rel.front() == '.' ? 2 : 1);
+	if (rel.starts_with("data\\"))
+		rel.remove_prefix(5);
 
-	if (norm.compare(0, 5, "data\\") == 0)
-		norm.erase(0, 5);
-
-	const char kPrefix[] = "obse\\plugins\\";
-	const size_t kPrefixLen = sizeof(kPrefix) - 1;
-	const size_t kSuffixLen = 4; // ".dll"
-	if (norm.size() <= kPrefixLen + kSuffixLen)
-		return false;
-	if (norm.compare(0, kPrefixLen, kPrefix) != 0)
-		return false;
-	if (norm.compare(norm.size() - kSuffixLen, kSuffixLen, ".dll") != 0)
+	constexpr std::string_view prefix = "obse\\plugins\\";
+	constexpr std::string_view suffix = ".dll";
+	if (!rel.starts_with(prefix) || !rel.ends_with(suffix) || rel.size() <= prefix.size() + suffix.size())
 		return false;
 
-	std::string stem = norm.substr(kPrefixLen, norm.size() - kPrefixLen - kSuffixLen);
-	if (stem.empty() || stem.find('\\') != std::string::npos)
-		return false;
+	std::string stem(rel.substr(prefix.size(), rel.size() - prefix.size() - suffix.size()));
+	if ((stem == "obse_kyoma_menuque" || stem == "menuque" || stem == "menuque\\submodule.game") &&
+		g_pluginManager.GetInfoByName("OBSE_Kyoma_MenuQue"))
+		return true;
 
-	return g_pluginManager.GetInfoByName(stem.c_str()) != NULL;
+	return !stem.empty() && stem.find('\\') == std::string::npos && g_pluginManager.GetInfoByName(stem.c_str()) != NULL;
 }
 
 static bool Cmd_FileExists_Execute(COMMAND_ARGS)
