@@ -994,12 +994,6 @@ void BSFaceGenManager::ClearBodyTexturesFromPalette(UInt32 aiID)
     spTexturePalette->RemoveTexture(modTextureName);
     strcpy(modTextureName + 8, "ModBody");
     spTexturePalette->RemoveTexture(modTextureName);
-#ifdef VIBLIVION_OBSE
-    OBSEHooks::BlockheadCollectBodyPaletteKeys(aiID, [](const char* key) {
-        if (spTexturePalette && key && key[0])
-            spTexturePalette->RemoveTexture(key);
-    });
-#endif
 }
 
 
@@ -1212,7 +1206,8 @@ void BSFaceGenManager::PrepareHeadForShaders(BSFaceGenNiNode* apNode, FaceGenNpc
 #ifdef VIBLIVION_OBSE
             char acDetailBuf[MAX_PATH * 2];
             bool bFoundDetail = OBSEHooks::BlockheadGetAgeDetailTexture(
-                apData->pNPC, apData->eSex, cAge, pName ? pName : "", acDetailBuf, sizeof(acDetailBuf));
+                apData->pNPC, apData->eSex, cAge, apData->pOrigHeadTex, pName ? pName : "",
+                acDetailBuf, sizeof(acDetailBuf));
             if (bFoundDetail)
                 fileDetail.Set(acDetailBuf, 0);
             if (bFoundDetail)
