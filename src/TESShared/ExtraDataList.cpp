@@ -1304,9 +1304,57 @@ void ExtraDataList::AddExtraCopy(BSExtraData* apCopy)
         SetSoul((SOUL_LEVEL)((ExtraSoul*)apCopy)->cSoul);
         break;
     case EXTRA_SCRIPT:
-        SetScript((Script*)((ExtraScript*)apCopy)->pScript);
+    {
+        Script* pScript = (Script*)((ExtraScript*)apCopy)->pScript;
+        SetScript(pScript);
+#ifdef VIBLIVION
+        ScriptLocals* pSrcVars = (ScriptLocals*)((ExtraScript*)apCopy)->pScriptVars;
+        if (ExtraScript* pExisting = (ExtraScript*)GetExtraData(EXTRA_SCRIPT))
+        {
+            if (pExisting->pScriptVars && pExisting->pScriptVars != pSrcVars)
+            {
+                delete pExisting->pScriptVars;
+                pExisting->pScriptVars = 0;
+            }
+        }
+        ScriptLocals* pDstVars = (pScript && pSrcVars) ? pScript->CloneLocals() : 0;
+        if (pDstVars)
+        {
+            pDstVars->m_cFlags = pSrcVars->m_cFlags;
+            if (pSrcVars->m_pLocalList && pDstVars->m_pLocalList)
+            {
+                BSSimpleList<SCRIPT_LOCAL*>* pSrcNode = pSrcVars->m_pLocalList;
+                BSSimpleList<SCRIPT_LOCAL*>* pDstNode = pDstVars->m_pLocalList;
+                while (pSrcNode && !pSrcNode->IsEmpty() && pDstNode && !pDstNode->IsEmpty())
+                {
+                    if (pSrcNode->m_item && pDstNode->m_item && pSrcNode->m_item->uiID == pDstNode->m_item->uiID)
+                        pDstNode->m_item->fValue = pSrcNode->m_item->fValue;
+                    pSrcNode = pSrcNode->m_pkNext;
+                    pDstNode = pDstNode->m_pkNext;
+                }
+                ScriptLocals::ClearOptimizations();
+            }
+            if (pSrcVars->m_pScriptEffectData)
+            {
+                pDstVars->m_pScriptEffectData = new SCRIPT_EFFECT_DATA;
+                *pDstVars->m_pScriptEffectData = *pSrcVars->m_pScriptEffectData;
+            }
+            if (pSrcVars->m_pActionList && !pSrcVars->m_pActionList->IsEmpty())
+            {
+                pDstVars->m_pActionList = new BSSimpleList<ACTION_OBJECT*>;
+                for (BSSimpleList<ACTION_OBJECT*>* pAct = pSrcVars->m_pActionList; pAct && !pAct->IsEmpty(); pAct = pAct->m_pkNext)
+                {
+                    if (pAct->m_item)
+                        pDstVars->m_pActionList->AddHead(new ACTION_OBJECT(*pAct->m_item));
+                }
+            }
+        }
+        SetScriptLocals(pDstVars);
+#else
         SetScriptLocals((ScriptLocals*)((ExtraScript*)apCopy)->pScriptVars);
+#endif
         break;
+    }
     case EXTRA_SCALE:
         SetScale(((ExtraScale*)apCopy)->fScale);
         break;
@@ -1495,6 +1543,25 @@ void ExtraDataList::CopyListForContainer(ExtraDataList* apCopy, bool abDontRemov
             }
             break;
         case EXTRA_SCRIPT:
+#ifdef VIBLIVION
+            if (!abDontRemove)
+            {
+                ExtraScript* pSrcScript = (ExtraScript*)work;
+                SetScript(pSrcScript->pScript);
+                if (ExtraScript* pDstScript = (ExtraScript*)GetExtraData(EXTRA_SCRIPT))
+                {
+                    if (pDstScript->pScriptVars && pDstScript->pScriptVars != pSrcScript->pScriptVars)
+                        delete pDstScript->pScriptVars;
+                    pDstScript->pScriptVars = pSrcScript->pScriptVars;
+                    pSrcScript->pScriptVars = 0;
+                }
+                apCopy->RemoveExtra(work, true);
+                work = apCopy->pHead;
+                bflag = false;
+            }
+            else
+                AddExtraCopy(work);
+#else
             AddExtraCopy(work);
             if (!abDontRemove)
             {
@@ -1502,6 +1569,7 @@ void ExtraDataList::CopyListForContainer(ExtraDataList* apCopy, bool abDontRemov
                 work = apCopy->pHead;
                 bflag = false;
             }
+#endif
             break;
         }
         if (work && bflag)
@@ -1579,8 +1647,21 @@ void ExtraDataList::CopyListForReference(ExtraDataList* apCopy, bool abremove)
         case EXTRA_SCRIPT:
             if (abremove)
             {
+#ifdef VIBLIVION
+                ExtraScript* pSrcScript = (ExtraScript*)work;
+                SetScript(pSrcScript->pScript);
+                if (ExtraScript* pDstScript = (ExtraScript*)GetExtraData(EXTRA_SCRIPT))
+                {
+                    if (pDstScript->pScriptVars && pDstScript->pScriptVars != pSrcScript->pScriptVars)
+                        delete pDstScript->pScriptVars;
+                    pDstScript->pScriptVars = pSrcScript->pScriptVars;
+                    pSrcScript->pScriptVars = 0;
+                }
+                apCopy->RemoveExtra(work, true);
+#else
                 AddExtraCopy(work);
                 apCopy->RemoveExtra(work, false);
+#endif
                 work = apCopy->pHead;
                 bnext = false;
             }
