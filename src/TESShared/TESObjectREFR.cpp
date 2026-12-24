@@ -6613,6 +6613,9 @@ void TESObjectREFR::InitAnimation()
         pBase->GetFormID());
         if (GetHealth() > 0.0f)
         {
+#ifdef VIBLIVION_OBSE
+            OBSEHooks::BlockheadRefreshSpecialAnims(this, (TESNPC*)pBase);
+#endif
             if (((TESNPC*)pBase)->HasKFFiles())
             {
                 strcpy(path, ((TESActorBase*)pBase)->GetModel());

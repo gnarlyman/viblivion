@@ -227,6 +227,9 @@ void RaceSexMenu::DoStillDown(SInt32 aiID, Tile* apTarget)
     }
     else if (aiID == 2 && !bDragingFace && !(((pim->iModifierKeys & (1 << 2)) != 0) ? true : false))
     {
+#ifdef VIBLIVION_OBSE
+        OBSEHooks::BlockheadRaceMenuPoserReset();
+#endif
         UpdateCamera(1.0f, (float)((pim->GetCursorX() - fMouseDownX) / 5.0f));
         fHeadRotStart = pim->GetCursorX() - fMouseDownX;
     }
@@ -244,6 +247,9 @@ bool RaceSexMenu::DoGamepad(Interface::enumGamepadButtons aeButton, float afValu
     appMain->GetControls()->GetStickAxes(2, &iX, &iY);
     if (abs(iX) <= 7849)
         return false;
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::BlockheadRaceMenuPoserReset();
+#endif
 #ifdef XENON
     UpdateCamera(1.0f, iX * 0.2f);
     fHeadRotStart += iX * 0.001f;
@@ -276,6 +282,12 @@ void RaceSexMenu::UpdateCamera(float afPercentage, float afAngleMod)
     targetPos = adjustRot * targetPos + headPos;
     pPlayer->Setup3rdPersonCameraCaster();
     pPlayer->UpdateChaseCamera(&this->xCameraPos, &targetPos, true);
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::BlockheadRaceMenuPoserTick(
+            pNameTextField && pNameTextField->EditingText(),
+            appTimer.GetSeconds(), this->xCameraPos, targetPos))
+        return;
+#endif
     // GLOBAL PC1.2.1 0x00B3B704 XB1.2.1 ? PC1.2 0x00B3B704 PC1.1 0x00AFCD80 PC1.0 0x00AE3780 XB1.0 ? `RaceSexMenu::UpdateCamera'::`6'::$S1. Name src: EXE
     // GLOBAL PC1.2.1 0x00B3B5E0 XB1.2.1 ? PC1.2 0x00B3B5E0 PC1.1 0x00AFCB00 PC1.0 0x00AE3500 XB1.0 ? `RaceSexMenu::UpdateCamera'::`6'::chaseCamera. Name src: inferred
     // Name src: EXE.
@@ -349,6 +361,9 @@ RaceSexMenu::RaceSexMenu()
     bResetClicked = false;
     bRandomClicked = false;
     bMenuFadingOut = false;
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::BlockheadRaceMenuPoserReset();
+#endif
     pModelLoader->LoadFile("Characters\\_Male\\Skeleton.nif", false, NiBSLODNode::LOD_MULT_NONE, 1);
     pModelLoader->LoadFile("Characters\\_Male\\SkeletonBeast.nif", false, NiBSLODNode::LOD_MULT_NONE, 1);
 }
@@ -1478,6 +1493,7 @@ void RaceSexMenu::Close()
     pPlayer->SetSelectedSpell(0);
     pPlayer->ComputeSkillAdvancesInChargen();
 #ifdef VIBLIVION_OBSE
+    OBSEHooks::BlockheadRaceMenuPoserReset();
     OBSEHooks::RaceSelectionComplete();
 #endif
     pPlayer->SetFirstPerson(!pMenu->bIsIn3rdPerson);
@@ -1591,7 +1607,11 @@ bool RaceSexMenu::UpdatePlayerHair(bool abSwapHairType)
         {
             NiMatrix3 matrot;
             matrot.MakeYRotation(-1.5707964f);
-            filename.SPrintF("Meshes\\%s", pnpc->GetHair()->GetModel());
+            const char* pHairModel = pnpc->GetHair()->GetModel();
+#ifdef VIBLIVION_OBSE
+            pHairModel = OBSEHooks::BlockheadGetHairModelPath(pnpc->GetHair(), pnpc->GetSex());
+#endif
+            filename.SPrintF("Meshes\\%s", pHairModel);
             const char* pPath = filename.m_data;
             BSFaceGenModel* phairModel = BSFaceGenManager::GetFaceGenModel(
                 BSFaceGenManager::GetAsEGMFile(fileEGM, pPath), pPath,
@@ -1606,7 +1626,11 @@ bool RaceSexMenu::UpdatePlayerHair(bool abSwapHairType)
                 BSFaceGenManager::ApplyHairMorph(spNewHair, pnpc->GetHairLength());
                 if (spHair->m_uFlags & 1)
                     spNewHair->m_uFlags |= 1;
-                fileEGT.SPrintF("Textures\\%s", pnpc->GetHair()->GetTextureName());
+                const char* pHairTex = pnpc->GetHair()->GetTextureName();
+#ifdef VIBLIVION_OBSE
+                pHairTex = OBSEHooks::BlockheadGetHairTexturePath(pnpc->GetHair(), pnpc->GetSex());
+#endif
+                fileEGT.SPrintF("Textures\\%s", pHairTex);
                 sptexBase = tes->CreateTextureImage(fileEGT.m_data, false, false);
                 if (sptexBase)
                 {
@@ -2728,6 +2752,10 @@ Tile* RaceSexMenu::Create(bool abFirstTime)
             }
         }
         RaceSexMenu::UpdatePlayerHead(false);
+#ifdef VIBLIVION_OBSE
+        if (OBSEHooks::BlockheadRaceMenuPoserEnabled())
+            RaceSexMenu::UpdatePlayerBody();
+#endif
         if (Interface::IsMenuIDVisible(Interface::eMessageMenu, 0))
             ptile->Set(Tile::eVisible, 1.0f);
         else
