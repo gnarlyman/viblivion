@@ -255,17 +255,18 @@ static bool Cmd_GetGameLoaded_Execute(COMMAND_ARGS)
 }
 
 // OBSE hooked PlayerCharacter::ChangeCell; polling the player's cell gives the same answer to callers
-static TESObjectCELL* s_lastPlayerCell = NULL;
+static UInt32 s_lastPlayerCellID = 0;
 
 static bool GetCellChanged()
 {
 	TESObjectCELL* cell = pPlayer ? pPlayer->GetParentCell() : NULL;
-	if (!cell || cell == s_lastPlayerCell)
+	UInt32 cellID = cell ? cell->GetFormID() : 0;
+	if (!cellID || cellID == s_lastPlayerCellID)
 		return false;
 
-	// null: the game just started, not a cell change
-	bool changed = s_lastPlayerCell != NULL;
-	s_lastPlayerCell = cell;
+	// 0: the game just started, not a cell change
+	bool changed = s_lastPlayerCellID != 0;
+	s_lastPlayerCellID = cellID;
 	return changed;
 }
 

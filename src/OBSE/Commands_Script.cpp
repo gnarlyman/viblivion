@@ -276,7 +276,7 @@ static bool Cmd_ResetAllVariables_Execute(COMMAND_ARGS)
 
 static bool Cmd_GetFormFromMod_Execute(COMMAND_ARGS)
 {
-	char refIDString[0x20] = { 0 };
+	char refIDString[0x100] = { 0 };
 	char modName[0x100] = { 0 };
 	UInt32* refResult = (UInt32*)&result;
 	*refResult = 0;
@@ -414,13 +414,13 @@ static bool Cmd_RunScript_Execute(COMMAND_ARGS)
 	return true;
 }
 
-static bool ExtractEventCallback(ExpressionEvaluator& eval, EventManager::EventCallback* outCallback, char* outName)
+static bool ExtractEventCallback(ExpressionEvaluator& eval, EventManager::EventCallback* outCallback, std::string& outName)
 {
 	if (eval.ExtractArgs() && eval.NumArgs() >= 2) {
 		const char* eventName = eval.Arg(0)->GetString();
 		Script* script = OBLIVION_CAST(eval.Arg(1)->GetTESForm(), TESForm, Script);
 		if (eventName && script) {
-			strcpy_s(outName, 0x20, eventName);
+			outName = eventName;
 			TESObjectREFR* sourceFilter = NULL;
 			TESForm* targetFilter = NULL;
 			TESObjectREFR* thisObjFilter = NULL;
@@ -480,9 +480,9 @@ static bool Cmd_SetEventHandler_Execute(COMMAND_ARGS)
 {
 	ExpressionEvaluator eval(PASS_COMMAND_ARGS);
 	EventManager::EventCallback callback;
-	char eventName[0x20];
+	std::string eventName;
 	if (ExtractEventCallback(eval, &callback, eventName)) {
-		if (EventManager::SetHandler(eventName, callback))
+		if (EventManager::SetHandler(eventName.c_str(), callback))
 			result = 1.0;
 	}
 
@@ -493,9 +493,9 @@ static bool Cmd_RemoveEventHandler_Execute(COMMAND_ARGS)
 {
 	ExpressionEvaluator eval(PASS_COMMAND_ARGS);
 	EventManager::EventCallback callback;
-	char eventName[0x20];
+	std::string eventName;
 	if (ExtractEventCallback(eval, &callback, eventName)) {
-		if (EventManager::RemoveHandler(eventName, callback))
+		if (EventManager::RemoveHandler(eventName.c_str(), callback))
 			result = 1.0;
 	}
 
@@ -506,10 +506,10 @@ static bool Cmd_EventHandlerExist_Execute(COMMAND_ARGS)
 {
 	ExpressionEvaluator eval(PASS_COMMAND_ARGS);
 	EventManager::EventCallback callback;
-	char eventName[0x20];
+	std::string eventName;
 	result = 0.0;
 	if (ExtractEventCallback(eval, &callback, eventName)) {
-		if (EventManager::EventHandlerExist(eventName, callback))
+		if (EventManager::EventHandlerExist(eventName.c_str(), callback))
 			result = 1.0;
 	}
 	return true;
@@ -573,32 +573,44 @@ static bool Cmd_DispatchEvent_Execute (COMMAND_ARGS)
 
 static bool Cmd_SetEventHandler_Parse(UInt16 numParams, const ParamInfo* paramInfo, ScriptLineBuffer* lineBuf, ScriptBuffer* scriptBuf) {
 	bool res = true;
-	char* context;
-	std::string sanitized = strtok_s(lineBuf->pLine, " \t", &context);
+	char* context = NULL;
+	char* tok0 = strtok_s(lineBuf->pLine, " \t", &context);
+	char* tok1 = tok0 ? strtok_s(NULL, " \t", &context) : NULL;
+	if (!tok0 || !tok1)
+		return Cmd_Expression_Parse(numParams, paramInfo, lineBuf, scriptBuf);
+	std::string sanitized = tok0;
 	sanitized += ' ';
-	sanitized += strtok_s(NULL, " \t", &context); //Script already validated;
+	sanitized += tok1; //Script already validated;
 	sanitized += ' ';
 	/*
 	This take care of unquoted string warnings for thefirst element of filter pair as well the token mismatch when the token name is defined as a variable when unquoted
 	TODO take a chance to create a more optimized code path for runtime
 	*/
 	while (char* tok = strtok_s(NULL, " \t", &context)) {
-		std::string  inner = tok;
+		std::string inner = tok;
+		size_t colonPos = inner.find(':');
+		if (colonPos == std::string::npos) {
+			sanitized += inner + " ";
+			continue;
+		}
 
-		std::string internal_inner = inner.substr(0, inner.find(':'));
+		std::string internal_inner = inner.substr(0, colonPos);
 		size_t pos = internal_inner.find("\"");
 		size_t pos_end = internal_inner.rfind("\"");
-		if (pos != std::string::npos && pos_end != std::string::npos) internal_inner = internal_inner.substr(pos + 1, pos_end - 1);
+		if (pos != std::string::npos && pos_end != std::string::npos && pos_end > pos)
+			internal_inner = internal_inner.substr(pos + 1, pos_end - pos - 1);
 
 		bool valid = internal_inner == "first" || internal_inner == "ref" || internal_inner == "second" || internal_inner == "object";
 		if (!valid) {
 			CompilerMessages::Show(CompilerMessages::kError_InvalidEventFilter, scriptBuf, internal_inner.data());
 			res = false;
 		}
-		sanitized += "\"" + internal_inner + "\"" + inner.substr(inner.find(':'), inner.length()) + " ";
+		sanitized += "\"" + internal_inner + "\"" + inner.substr(colonPos) + " ";
 	}
+	if (sanitized.size() >= sizeof(lineBuf->pLine))
+		return false;
 	strcpy_s(lineBuf->pLine, sanitized.c_str());
-	return res &&  Cmd_Expression_Parse(numParams, paramInfo, lineBuf, scriptBuf);
+	return res && Cmd_Expression_Parse(numParams, paramInfo, lineBuf, scriptBuf);
 }
 
 CommandInfo kCommandInfo_IsScripted =

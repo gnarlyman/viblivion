@@ -17,6 +17,8 @@ namespace OBSEHooks
     // Controls::GetBufferedKeyStateChange, once the keyboard check passes: keys queued by MenuTapKey and co.
     // Returns 1 press, 2 release, 0 when none is queued.
     SInt32 InputFakeBufferedKey(UInt32* apKey);
+    // Controls::GetUserAction / GetPadUserAction: true when DisableControl disabled this control code.
+    bool ControlDisabled(UInt32 auiAction);
     // InterfaceManager key dispatch, before the top menu's DoKey: true while text input owns that menu's keys
     // (OBSE swapped the menu's DoKey vtable slot for one that always returns true).
     bool MenuKeysDisabled(Menu* apMenu);
@@ -89,10 +91,16 @@ public:
 	DWORD			lastFrameTime;
 	std::deque<DIDEVICEOBJECTDATA> fakeBuffered;
 	UInt8			ReproHoldCount[kMaxButtons];
+	UInt32			ControlDisableMask;
+	UInt32			PadControlMask;
+	UInt32			PrevPadControlMask;
 
 	void SetMask(UInt16 keycode);
 	void SetUnMask(UInt16 keycode);
 	UInt8 GetMaskStatus(UInt16 keycode);
+	void SetControlDisabled(UInt16 ctrl, bool disabled);
+	bool IsControlDisabledMask(UInt16 ctrl) const;
+	bool IsPadControlPressed(UInt16 ctrl) const;
 	void SetTap(UInt16 keycode);
 	void SetHold(UInt16 keycode);
 	void SetUnHold(UInt16 keycode);
