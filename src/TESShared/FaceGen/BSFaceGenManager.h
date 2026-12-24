@@ -143,6 +143,7 @@ struct FaceGenNpcData
     BS_FACEGEN_LOD eLod;                             // C0. Name src: OR PDB
 #ifdef VIBLIVION_OBSE
     TESNPC* pNPC;
+    const char* pOrigHeadTex;
 #endif
 };
 
@@ -397,6 +398,7 @@ inline FaceGenNpcData::FaceGenNpcData()
     eLod = BS_FACEGEN_LOD_NONE;
 #ifdef VIBLIVION_OBSE
     pNPC = 0;
+    pOrigHeadTex = 0;
 #endif
 }
 

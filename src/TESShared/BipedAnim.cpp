@@ -1567,7 +1567,7 @@ void BipedAnim::AdjustSkinComplexion(NiAVObject* apObj)
                 if (pSource)
                     pSrcName = pSource->GetPlatformSpecificFilename();
 #ifdef VIBLIVION_OBSE
-                if (!OBSEHooks::BlockheadGetBodyNormalFilename(pfilename, sizeof(pfilename), pSrcName))
+                if (!OBSEHooks::BlockheadGetBodyAuxFilename(pfilename, sizeof(pfilename), pSrcName, "_n"))
                     BSShaderManager::GetModifiedTextureFilename(pfilename, pSrcName, "_n");
 #else
                 BSShaderManager::GetModifiedTextureFilename(pfilename, pSrcName, "_n");

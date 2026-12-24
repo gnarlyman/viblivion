@@ -179,7 +179,7 @@ void TESBipedModelForm::AddToBiped(BipedAnim* apBiped, SEX aeSex, BIPED_OBJECT a
 #ifdef VIBLIVION_OBSE
     if (apBiped)
     {
-        TESModel* pOverride = OBSEHooks::BlockheadEvalEquipmentOverride(apBiped->GetRequester(), pThisForm, aeSex);
+        TESModel* pOverride = OBSEHooks::BlockheadEvalEquipmentOverride(apBiped->GetRequester(), pThisForm, aeSex, aeBipedObject);
         if (pOverride)
         {
             apBiped->SetBipedPart(pThisForm, pOverride, aeBipedObject);

@@ -4,6 +4,7 @@
 
 #include "OBSE/Ext_Blockhead.h"
 #include "OBSE/Access.h"
+#include "OBSE/Commands_Player.h"
 #include "OBSE/Hooks.h"
 #include "OBSE/Hooks_Input.h"
 #include "OBSE/PluginAPI.h"
@@ -133,10 +134,6 @@ namespace
 	static std::unordered_map<UInt32, std::string> s_scriptAgePrefixes;
 	static std::set<UInt32> s_animOptOutNPCs;
 
-	// Custom body modulation texture palette names per NPC FormID for ClearBodyTexturesFromPalette.
-	static SRWLOCK s_paletteLock = SRWLOCK_INIT;
-	static std::unordered_map<UInt32, std::vector<std::string>> s_customBodyPaletteKeys;
-
 	struct EquipmentHandler
 	{
 		UInt32 id = 0;
@@ -150,12 +147,6 @@ namespace
 	static std::vector<EquipmentHandler> s_equipmentHandlers;
 	static UInt32 s_nextEquipmentHandlerID = 1;
 	static bool s_evaluatingEquipment = false;
-
-	// RaceSexMenu Poser state (main thread only)
-	static bool s_poserCustomActive = false;
-	static NiPoint3 s_poserCamPos = NiPoint3::ZERO;
-	static float s_poserYaw = 0.0f;
-	static float s_poserPitch = 0.0f;
 
 	// ---- Helpers ----
 
@@ -198,14 +189,7 @@ namespace
 	{
 		char outBuf[MAX_PATH] = { 0 };
 		GetPrivateProfileString(section, key, defVal, outBuf, sizeof(outBuf), iniPath);
-		// Trim surrounding whitespace
-		const char* start = outBuf;
-		while (*start && isspace((unsigned char)*start))
-			++start;
-		size_t len = strlen(start);
-		while (len > 0 && isspace((unsigned char)start[len - 1]))
-			--len;
-		return std::string(start, len);
+		return std::string(outBuf);
 	}
 
 	static void LoadBlockheadIni()
@@ -416,19 +400,12 @@ namespace
 
 	static bool BuildSuffixedPath(const char* origRelPath, char sep, char sexChar, const char* extWithDot, std::string& outRel)
 	{
-		if (!origRelPath || !origRelPath[0])
+		if (!origRelPath)
 			return false;
 		std::string norm = NormalizeRelPath(origRelPath);
-		size_t slash = norm.find_last_of('\\');
-		size_t dot = norm.find_last_of('.');
-		std::string stem;
-		if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
-			stem = norm.substr(0, dot);
-		else
-			stem = norm;
-		if (stem.empty())
+		if (norm.size() < 4)
 			return false;
-		outRel = stem;
+		outRel = norm.substr(0, norm.size() - 4);
 		outRel.push_back(sep);
 		outRel.push_back(sexChar);
 		outRel.append(extWithDot);
@@ -449,17 +426,21 @@ namespace
 		const char* ext = (assetType == 1) ? "dds" : "nif";
 		const char* dotExt = (assetType == 1) ? ".dds" : ".nif";
 
-		// Tier 1: Scripted override
+		// Tier 1: Scripted override (validated at assignment time)
 		if (apNPC)
 		{
+			bool hasScriptCand = false;
 			std::string scriptCand;
 			AcquireSRWLockShared(&s_overrideLock);
 			auto it = s_scriptHeadOverrides.find(OverrideKey{ apNPC->GetFormID(), (SInt32)partID, assetType });
 			if (it != s_scriptHeadOverrides.end())
+			{
+				hasScriptCand = true;
 				scriptCand = it->second;
+			}
 			ReleaseSRWLockShared(&s_overrideLock);
 
-			if (!scriptCand.empty() && AssetExists(root, scriptCand))
+			if (hasScriptCand && !scriptCand.empty())
 			{
 				outRelPath = std::move(scriptCand);
 				return true;
@@ -499,7 +480,7 @@ namespace
 			const bool hasAssigned = (defaultRelPath && defaultRelPath[0] != '\0');
 			if (hasAssigned)
 			{
-				// Assigned EarsMale (1) and EarsFemale (2) are already gender-specific; keep original at Tier 3.
+				// Assigned EarsMale (1) and EarsFemale (2) omit adjacent gender variant lookup.
 				if (partID != 1 && partID != 2)
 				{
 					std::string candStr;
@@ -512,9 +493,7 @@ namespace
 			}
 			else
 			{
-				// Unassigned race slot -> shared PerRace folder (ears only for matching sex).
-				if ((partID == 1 && sex != SEX_MALE) || (partID == 2 && sex != SEX_FEMALE))
-					return false;
+				// Unassigned race slot -> shared PerRace folder under actor's sex directory.
 				const char* raceName = apRace->GetFullName();
 				if (raceName && raceName[0])
 				{
@@ -548,17 +527,21 @@ namespace
 		const char* root = (assetType == 1) ? "Textures" : "Meshes";
 		const char* ext = (assetType == 1) ? "dds" : ((assetType == 2) ? "nif" : "egt");
 
-		// Tier 1: Scripted override
+		// Tier 1: Scripted override (validated at assignment time)
 		if (apNPC)
 		{
+			bool hasScriptCand = false;
 			std::string scriptCand;
 			AcquireSRWLockShared(&s_overrideLock);
 			auto it = s_scriptBodyOverrides.find(OverrideKey{ apNPC->GetFormID(), (SInt32)partID, assetType });
 			if (it != s_scriptBodyOverrides.end())
+			{
+				hasScriptCand = true;
 				scriptCand = it->second;
+			}
 			ReleaseSRWLockShared(&s_overrideLock);
 
-			if (!scriptCand.empty() && AssetExists(root, scriptCand))
+			if (hasScriptCand && !scriptCand.empty())
 			{
 				outRelPath = std::move(scriptCand);
 				return true;
@@ -628,7 +611,7 @@ namespace
 
 	static bool TryAgeTextureSequence(const std::string& prefixRelToTextures, SInt32 age, BSStringT<char>& aOutFilename)
 	{
-		if (prefixRelToTextures.empty() || age < 0 || age > 100)
+		if (age > 100)
 			return false;
 
 		char cand[MAX_PATH * 2];
@@ -639,10 +622,8 @@ namespace
 			return true;
 		}
 
-		for (SInt32 dec = (age / 10) * 10; dec >= 10; dec -= 10)
+		for (SInt32 dec = age - (age % 10); dec > 0; dec -= 10)
 		{
-			if (dec == age)
-				continue;
 			n = snprintf(cand, sizeof(cand), "%s%d.dds", prefixRelToTextures.c_str(), (int)dec);
 			if (n > 0 && (size_t)n < sizeof(cand) && AssetExists("Textures", std::string(cand, (size_t)n)))
 			{
@@ -653,20 +634,11 @@ namespace
 		return false;
 	}
 
-	static UInt32 HashStringFNV1a(const std::string& s)
+	static void NoopSaveCallback(void* /*reserved*/)
 	{
-		UInt32 h = 2166136261u;
-		for (char c : s)
-		{
-			unsigned char uc = (unsigned char)tolower((unsigned char)c);
-			if (uc == '/') uc = '\\';
-			h ^= uc;
-			h *= 16777619u;
-		}
-		return h;
 	}
 
-	// Reset all volatile session state across PreLoadGame / LoadGame / NewGame (§6).
+	// Reset all volatile session state across LoadGame / NewGame serialization callbacks.
 	static void ResetSessionOverrides(void* /*reserved*/)
 	{
 		AcquireSRWLockExclusive(&s_overrideLock);
@@ -678,8 +650,6 @@ namespace
 
 		if (!s_evaluatingEquipment)
 			s_equipmentHandlers.clear();
-
-		s_poserCustomActive = false;
 	}
 
 	static TESNPC* ResolveCommandTargetNPC(TESForm* explicitNPCForm, TESObjectREFR* thisObj, bool hasExplicitArg)
@@ -976,19 +946,12 @@ namespace
 	// 0x27F8: ref.RefreshAnimData [unused:int]
 	static bool Cmd_RefreshAnimData_Execute(COMMAND_ARGS)
 	{
-		result = 0;
 		UInt32 unusedInt = 0;
 		if (!ExtractArgsEx(kParams_Blockhead_RefreshAnimData, arg1, opcodeOffset, scriptObj, eventList, &unusedInt))
 			return true;
 
 		if (thisObj)
-		{
-			TESNPC* npc = OBLIVION_CAST(thisObj->GetObjectReference(), TESForm, TESNPC);
-			if (npc)
-				OBSEHooks::BlockheadRefreshSpecialAnims(thisObj, npc);
-			if (thisObj->Get3D())
-				thisObj->InitAnimation();
-		}
+			thisObj->InitAnimation();
 		return true;
 	}
 
@@ -1007,12 +970,8 @@ namespace
 		if (!npc)
 			return true;
 
-		std::string prefix = NormalizeRelPath(fmtBuf);
 		AcquireSRWLockExclusive(&s_overrideLock);
-		if (prefix.empty())
-			s_scriptAgePrefixes.erase(npc->GetFormID());
-		else
-			s_scriptAgePrefixes[npc->GetFormID()] = std::move(prefix);
+		s_scriptAgePrefixes[npc->GetFormID()] = std::string(fmtBuf);
 		ReleaseSRWLockExclusive(&s_overrideLock);
 		return true;
 	}
@@ -1187,8 +1146,8 @@ namespace
 
 		if (serIntfc)
 		{
-			// Blockhead writes zero co-save records; clear volatile overrides on game transitions (§6).
-			serIntfc->SetPreloadCallback(s_pluginHandle, ResetSessionOverrides);
+			// Blockhead writes zero co-save records; clear volatile overrides on LoadGame and NewGame.
+			serIntfc->SetSaveCallback(s_pluginHandle, NoopSaveCallback);
 			serIntfc->SetLoadCallback(s_pluginHandle, ResetSessionOverrides);
 			serIntfc->SetNewGameCallback(s_pluginHandle, ResetSessionOverrides);
 		}
@@ -1231,52 +1190,17 @@ namespace
 		if (hFind == INVALID_HANDLE_VALUE)
 			return;
 
-		std::vector<std::string> matches;
 		do
 		{
 			if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
 				continue;
 			size_t fnLen = strlen(fd.cFileName);
-			if (fnLen <= requiredSuffixWithExt.size()) // must have a non-empty <AnimStem> before _BLKD_
+			if (fnLen <= requiredSuffixWithExt.size())
 				continue;
 			if (_stricmp(fd.cFileName + fnLen - requiredSuffixWithExt.size(), requiredSuffixWithExt.c_str()) == 0)
-				matches.emplace_back(fd.cFileName);
+				anim->AddKFFile(fd.cFileName);
 		} while (FindNextFileA(hFind, &fd));
 		FindClose(hFind);
-
-		std::sort(matches.begin(), matches.end());
-		for (const std::string& fn : matches)
-			anim->AddKFFile(fn.c_str());
-	}
-
-	static void ApplyPoserCameraToWorld(const NiPoint3& camPos, float yaw, float pitch)
-	{
-		SceneGraph* pWorldRoot = OBSEAccess::Main_spWorldRoot<Main>();
-		if (!pWorldRoot || !pWorldRoot->GetAt(0))
-			return;
-
-		float cosPitch = cosf(pitch);
-		NiPoint3 forward(cosPitch * cosf(yaw), cosPitch * sinf(yaw), sinf(pitch));
-		NiPoint3 targetPos = camPos + forward * 10.0f;
-
-		static NiCamera poserCamera;
-		poserCamera.SetTranslate(camPos);
-		poserCamera.Update(0.0f, true);
-		poserCamera.LookAtWorldPoint(targetPos, NiPoint3::UNIT_Z);
-		NiMatrix3 kCamRot = poserCamera.GetRotate();
-		NiMatrix3 adjustRot;
-		adjustRot.SetEntry(0, 0, kCamRot.GetEntry(0, 2));
-		adjustRot.SetEntry(0, 1, kCamRot.GetEntry(0, 0));
-		adjustRot.SetEntry(0, 2, kCamRot.GetEntry(0, 1));
-		adjustRot.SetEntry(1, 0, kCamRot.GetEntry(1, 2));
-		adjustRot.SetEntry(1, 1, kCamRot.GetEntry(1, 0));
-		adjustRot.SetEntry(1, 2, kCamRot.GetEntry(1, 1));
-		adjustRot.SetEntry(2, 0, kCamRot.GetEntry(2, 2));
-		adjustRot.SetEntry(2, 1, kCamRot.GetEntry(2, 0));
-		adjustRot.SetEntry(2, 2, kCamRot.GetEntry(2, 1));
-		pWorldRoot->GetAt(0)->SetTranslate(camPos);
-		pWorldRoot->GetAt(0)->SetRotate(adjustRot);
-		pWorldRoot->GetAt(0)->Update(0.0f, false);
 	}
 }
 
@@ -1332,17 +1256,18 @@ const char* OBSEHooks::BlockheadGetHairTexturePath(TESHair* apHair, SInt32 aeSex
 	return defPath;
 }
 
-bool OBSEHooks::BlockheadGetAgeDetailTexture(TESNPC* apNPC, SInt32 aeSex, SInt8 acAge, const char* apFallbackHeadTex,
-	char* apOutPath, UInt32 auiOutSize)
+bool OBSEHooks::BlockheadGetAgeDetailTexture(TESNPC* apNPC, SInt32 aeSex, SInt32 aiAge, const char* apOrigHeadTex,
+	const char* apCurrentHeadTex, char* apOutPath, UInt32 auiOutSize)
 {
 	if (!apOutPath || !auiOutSize)
 		return false;
 	apOutPath[0] = '\0';
 
-	if (!s_blockheadActive)
+	if (!s_blockheadActive || !apNPC)
 	{
 		BSStringT<char> vanillaDetail;
-		if (acAge >= 0 && BSFaceGenManager::GetAsNearestDetailDDSFile(vanillaDetail, (SEX)aeSex, (UInt8)acAge, apFallbackHeadTex ? apFallbackHeadTex : ""))
+		if (aiAge >= 0 && BSFaceGenManager::GetAsNearestDetailDDSFile(
+				vanillaDetail, (SEX)aeSex, (UInt8)aiAge, apCurrentHeadTex ? apCurrentHeadTex : ""))
 		{
 			snprintf(apOutPath, auiOutSize, "%s", vanillaDetail.m_data);
 			return apOutPath[0] != '\0';
@@ -1350,36 +1275,56 @@ bool OBSEHooks::BlockheadGetAgeDetailTexture(TESNPC* apNPC, SInt32 aeSex, SInt8 
 		return false;
 	}
 
-	if (acAge < 0 || acAge > 100 || aeSex < 0 || aeSex >= SEX_COUNT)
+	if (aiAge > 100 || aeSex < 0 || aeSex >= SEX_COUNT)
 		return false;
 
 	BSStringT<char> resolved;
 
-	// Priority 1: Scripted prefix (SetAgeTextureOverride)
-	if (apNPC)
+	// Tier 1: Scripted prefix (may be empty)
+	bool hasScriptPrefix = false;
+	std::string scriptPrefix;
+	AcquireSRWLockShared(&s_overrideLock);
+	auto it = s_scriptAgePrefixes.find(apNPC->GetFormID());
+	if (it != s_scriptAgePrefixes.end())
 	{
-		std::string scriptPrefix;
-		AcquireSRWLockShared(&s_overrideLock);
-		auto it = s_scriptAgePrefixes.find(apNPC->GetFormID());
-		if (it != s_scriptAgePrefixes.end())
-			scriptPrefix = it->second;
-		ReleaseSRWLockShared(&s_overrideLock);
+		hasScriptPrefix = true;
+		scriptPrefix = it->second;
+	}
+	ReleaseSRWLockShared(&s_overrideLock);
 
-		if (!scriptPrefix.empty() && TryAgeTextureSequence(scriptPrefix, acAge, resolved))
+	if (hasScriptPrefix && TryAgeTextureSequence(scriptPrefix, aiAge, resolved))
+	{
+		snprintf(apOutPath, auiOutSize, "%s", resolved.m_data);
+		return true;
+	}
+
+	// Tier 2: PerNPC directory (Characters\AgeTextureOverrides\<Plugin>\<ID8>_<Age>.dds)
+	const char* plugin = GetOriginatingPlugin(apNPC);
+	if (plugin)
+	{
+		char id8[16];
+		FormatID8(apNPC->GetFormID(), id8);
+		char perNpcPrefix[MAX_PATH * 2];
+		int n = snprintf(perNpcPrefix, sizeof(perNpcPrefix), "Characters\\AgeTextureOverrides\\%s\\%s_", plugin, id8);
+		if (n > 0 && (size_t)n < sizeof(perNpcPrefix) &&
+			TryAgeTextureSequence(std::string(perNpcPrefix, (size_t)n), aiAge, resolved))
 		{
 			snprintf(apOutPath, auiOutSize, "%s", resolved.m_data);
 			return true;
 		}
+	}
 
-		// Priority 2: PerNPC directory (Characters\AgeTextureOverrides\<Plugin>\<ID8>_<Age>.dds)
-		const char* plugin = GetOriginatingPlugin(apNPC);
-		if (plugin)
+	// Tier 3: Retained original head diffuse stem (when slot 0 was overridden and had an original diffuse),
+	// otherwise the base path supplied by the current FaceGen call, plus base NPC sex ('M'/'F') + <Age>.dds.
+	const char* ageSrc = (apOrigHeadTex && apOrigHeadTex[0]) ? apOrigHeadTex : apCurrentHeadTex;
+	if (ageSrc)
+	{
+		size_t srcLen = strlen(ageSrc);
+		if (srcLen >= 4)
 		{
-			char id8[16];
-			FormatID8(apNPC->GetFormID(), id8);
-			char perNpcPrefix[MAX_PATH * 2];
-			int n = snprintf(perNpcPrefix, sizeof(perNpcPrefix), "Characters\\AgeTextureOverrides\\%s\\%s_", plugin, id8);
-			if (n > 0 && (size_t)n < sizeof(perNpcPrefix) && TryAgeTextureSequence(std::string(perNpcPrefix, (size_t)n), acAge, resolved))
+			std::string stem(ageSrc, srcLen - 4);
+			stem.push_back((apNPC->GetSex() == SEX_FEMALE) ? 'F' : 'M');
+			if (TryAgeTextureSequence(stem, aiAge, resolved))
 			{
 				snprintf(apOutPath, auiOutSize, "%s", resolved.m_data);
 				return true;
@@ -1387,34 +1332,7 @@ bool OBSEHooks::BlockheadGetAgeDetailTexture(TESNPC* apNPC, SInt32 aeSex, SInt8 
 		}
 	}
 
-	// Priority 3: Original un-overridden FaceGen head texture stem + <Sex><Age>.dds (§3.4)
-	const char* origHeadTex = nullptr;
-	if (apNPC && apNPC->GetRace())
-	{
-		TESTexture* raceHeadTex = apNPC->GetRace()->GetHeadPartTexture((RACE_HEAD_PART)0);
-		if (raceHeadTex)
-			origHeadTex = raceHeadTex->GetTextureName();
-	}
-	if (!origHeadTex || !origHeadTex[0])
-		origHeadTex = apFallbackHeadTex;
-
-	if (origHeadTex && origHeadTex[0])
-	{
-		std::string norm = NormalizeRelPath(origHeadTex);
-		size_t slash = norm.find_last_of('\\');
-		size_t dot = norm.find_last_of('.');
-		if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
-		{
-			std::string stem = norm.substr(0, dot);
-			stem.push_back((aeSex == SEX_FEMALE) ? 'F' : 'M');
-			if (TryAgeTextureSequence(stem, acAge, resolved))
-			{
-				snprintf(apOutPath, auiOutSize, "%s", resolved.m_data);
-				return true;
-			}
-		}
-	}
-
+	// Complete miss for a valid NPC yields an empty path with no vanilla retry.
 	return false;
 }
 
@@ -1438,84 +1356,89 @@ const char* OBSEHooks::BlockheadGetBodyTexturePath(TESRace* apRace, TESNPC* apNP
 	return apDefault;
 }
 
-const char* OBSEHooks::BlockheadGetBodyEGTPath(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot,
-	char* apPaletteNameInOut, UInt32 auiPaletteNameSize)
+const char* OBSEHooks::BlockheadGetBodyEGTPath(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot)
 {
 	if (!s_blockheadActive)
 		return nullptr;
 	std::string over;
 	if (!ResolveBodyOverridePath(apRace, apNPC, (SEX)aeSex, auiBipedSlot, 3, over))
 		return nullptr;
-
-	if (apNPC && apPaletteNameInOut && auiPaletteNameSize > 0)
-	{
-		UInt32 h = HashStringFNV1a(over);
-		snprintf(apPaletteNameInOut, auiPaletteNameSize, "%08XModBlk_%u_%08X",
-			(unsigned int)apNPC->GetFormID(), (unsigned int)auiBipedSlot, (unsigned int)h);
-		AcquireSRWLockExclusive(&s_paletteLock);
-		auto& vec = s_customBodyPaletteKeys[apNPC->GetFormID()];
-		std::string keyStr(apPaletteNameInOut);
-		if (std::find(vec.begin(), vec.end(), keyStr) == vec.end())
-			vec.push_back(std::move(keyStr));
-		ReleaseSRWLockExclusive(&s_paletteLock);
-	}
 	return InternCString(over);
 }
 
-void OBSEHooks::BlockheadCollectBodyPaletteKeys(UInt32 auiNPCFormID, void (*apRemoveFn)(const char*))
+bool OBSEHooks::BlockheadGetBodyAuxFilename(char* apOut, UInt32 auiOutSize, const char* apDiffusePath, const char* apSuffix)
 {
-	if (!s_blockheadActive || !apRemoveFn)
-		return;
-	std::vector<std::string> keys;
-	AcquireSRWLockExclusive(&s_paletteLock);
-	auto it = s_customBodyPaletteKeys.find(auiNPCFormID);
-	if (it != s_customBodyPaletteKeys.end())
-	{
-		keys = std::move(it->second);
-		s_customBodyPaletteKeys.erase(it);
-	}
-	ReleaseSRWLockExclusive(&s_paletteLock);
-
-	for (const std::string& k : keys)
-		apRemoveFn(k.c_str());
-}
-
-bool OBSEHooks::BlockheadGetBodyNormalFilename(char* apOut, UInt32 auiOutSize, const char* apDiffusePath)
-{
-	if (!s_blockheadActive || !apOut || !auiOutSize || !apDiffusePath || !apDiffusePath[0])
+	if (!s_blockheadActive || !apOut || !auiOutSize)
 		return false;
+	apOut[0] = '\0';
+	if (!apDiffusePath || !apDiffusePath[0] || !apSuffix)
+		return true;
 
-	// Blockhead 11.1 fix (§3.3): retain the full stem including _UpperBody/_LowerBody/_Hand/_Foot/_Tail
-	// before _n.dds when the diffuse path sits in the conventional BodyAssetOverrides directory.
-	if (!ContainsCaseInsensitive(apDiffusePath, "BodyAssetOverrides\\") &&
-		!ContainsCaseInsensitive(apDiffusePath, "BodyAssetOverrides/"))
+	size_t inLen = strlen(apDiffusePath);
+	if (inLen >= 0x200)
 		return false;
 
 	const char* dot = strrchr(apDiffusePath, '.');
 	if (!dot)
+		return true; // No dot -> empty returned path
+	size_t extLen = strlen(dot);
+	if (extLen >= 50)
 		return false;
 
-	static const char* const kTokens[5] = { "_UpperBody", "_LowerBody", "_Hand", "_Foot", "_Tail" };
-	bool matchedToken = false;
-	size_t stemLen = (size_t)(dot - apDiffusePath);
-	for (const char* tok : kTokens)
+	// Only backslash counts when locating the final directory separator.
+	const char* lastBackslash = strrchr(apDiffusePath, '\\');
+	const char* lastUnderscore = strrchr(apDiffusePath, '_');
+
+	const char* stemEnd = dot;
+	if (lastUnderscore && lastUnderscore < dot && (!lastBackslash || lastUnderscore > lastBackslash))
 	{
-		size_t tlen = strlen(tok);
-		if (stemLen > tlen && _strnicmp(dot - tlen, tok, tlen) == 0)
-		{
-			matchedToken = true;
-			break;
-		}
-	}
-	if (!matchedToken)
-		return false;
+		bool preserveFullStem = false;
+		const char* afterUnderscore = lastUnderscore + 1;
 
-	std::string stem(apDiffusePath, stemLen);
-	bool hasRoot = (apDiffusePath[0] == '\\' || apDiffusePath[1] == ':' || _strnicmp(apDiffusePath, "data", 4) == 0);
+		if (strstr(apDiffusePath, "HeadAssetOverrides") != nullptr)
+		{
+			static const char* const kHeadPrefixes[9] = {
+				"Head", "EarsMale", "EarsFemale", "Mouth", "TeethLower",
+				"TeethUpper", "Tongue", "EyesLeft", "EyesRight"
+			};
+			for (const char* pfx : kHeadPrefixes)
+			{
+				if (strncmp(afterUnderscore, pfx, strlen(pfx)) == 0)
+				{
+					preserveFullStem = true;
+					break;
+				}
+			}
+		}
+
+		if (!preserveFullStem && strstr(apDiffusePath, "BodyAssetOverrides") != nullptr)
+		{
+			static const char* const kBodyPrefixes[5] = {
+				"UpperBody", "LowerBody", "Hand", "Foot", "Tail"
+			};
+			for (const char* pfx : kBodyPrefixes)
+			{
+				if (strncmp(afterUnderscore, pfx, strlen(pfx)) == 0)
+				{
+					preserveFullStem = true;
+					break;
+				}
+			}
+		}
+
+		if (!preserveFullStem)
+			stemEnd = lastUnderscore;
+	}
+
+	std::string stem(apDiffusePath, (size_t)(stemEnd - apDiffusePath));
+	bool hasRoot = (!stem.empty() && stem[0] == '\\') ||
+		(stem.size() >= 2 && stem[1] == ':') ||
+		(stem.size() >= 4 && _strnicmp(stem.c_str(), "data", 4) == 0);
+
 	if (hasRoot)
-		snprintf(apOut, auiOutSize, "%s_n%s", stem.c_str(), dot);
+		snprintf(apOut, auiOutSize, "%s%s%s", stem.c_str(), apSuffix, dot);
 	else
-		snprintf(apOut, auiOutSize, "Data\\%s_n%s", stem.c_str(), dot);
+		snprintf(apOut, auiOutSize, "Data\\%s%s%s", stem.c_str(), apSuffix, dot);
 	return true;
 }
 
@@ -1524,7 +1447,7 @@ void OBSEHooks::BlockheadRefreshSpecialAnims(TESObjectREFR* /*apRef*/, TESNPC* a
 	if (!s_blockheadActive || !apNPC)
 		return;
 
-	// 1. Scrub any previously tagged _BLKD_ entries from apNPC's special animation list (§3.5).
+	// 1. Always remove existing _BLKD_ entries first, even when opted out or disabled in INI.
 	BSSimpleList<const char*>* kfList = apNPC->GetKFFiles();
 	if (kfList)
 	{
@@ -1554,25 +1477,22 @@ void OBSEHooks::BlockheadRefreshSpecialAnims(TESObjectREFR* /*apRef*/, TESNPC* a
 	if (!s_cfg.animPerRace && !s_cfg.animPerNPC)
 		return;
 
-	// Determine actor's skeleton directory relative to Data\Meshes (default Characters\_Male).
-	std::string skelRel = "Characters\\_Male";
 	const char* skelModel = apNPC->GetModel();
-	if (skelModel && skelModel[0])
-	{
-		std::string norm = NormalizeRelPath(skelModel);
-		size_t slash = norm.find_last_of('\\');
-		if (slash != std::string::npos && slash > 0)
-			skelRel = norm.substr(0, slash);
-	}
+	if (!skelModel || !skelModel[0])
+		return;
+	const char* slash = strrchr(skelModel, '\\');
+	if (!slash || slash == skelModel)
+		return;
+	std::string skelRel(skelModel, (size_t)(slash - skelModel));
 
 	std::string baseDir = GetOblivionDirectory();
 	std::string specialDir = baseDir + "Data\\Meshes\\" + skelRel + "\\SpecialAnims";
 
-	// 3. PerRace added before PerNPC (§3.5); requires race display name length > 2.
+	// 3. PerRace appended before PerNPC in filesystem enumeration order; race display name >= 3 bytes.
 	if (s_cfg.animPerRace)
 	{
 		const char* raceName = race->GetFullName();
-		if (raceName && strlen(raceName) > 2)
+		if (raceName && strlen(raceName) >= 3)
 		{
 			const char sexChar = (apNPC->GetSex() == SEX_FEMALE) ? 'F' : 'M';
 			char suffix[MAX_PATH];
@@ -1597,39 +1517,94 @@ void OBSEHooks::BlockheadRefreshSpecialAnims(TESObjectREFR* /*apRef*/, TESNPC* a
 	}
 }
 
-const char* OBSEHooks::BlockheadGetInventoryIdleFile(const char* apSkelDirRelToMeshes, SInt32 aiWeaponIndex, bool abTorch)
+void OBSEHooks::BlockheadApplyInventoryIdleOverrides(void* apKfFileList)
 {
-	if (!s_blockheadActive || !s_cfg.invIdleEnabled || !apSkelDirRelToMeshes || !apSkelDirRelToMeshes[0])
-		return nullptr;
+	if (!s_blockheadActive || !s_cfg.invIdleEnabled || !apKfFileList)
+		return;
 
-	// aiWeaponIndex matches animWeaponInfo[1..5]: 1=HandToHand, 2=OneHand, 3=TwoHand, 4=Staff, 5=Bow.
-	// Only the 7 INI keys in §5 exist (TwoHandTorchIdle, StaffTorchIdle, BowTorchIdle have no key).
-	const std::string* configured = nullptr;
-	switch (aiWeaponIndex)
+	struct IdleSlot
 	{
-	case 1: configured = abTorch ? &s_cfg.invHandToHandTorchIdle : &s_cfg.invHandToHandIdle; break;
-	case 2: configured = abTorch ? &s_cfg.invOneHandTorchIdle : &s_cfg.invOneHandIdle; break;
-	case 3: configured = abTorch ? nullptr : &s_cfg.invTwoHandIdle; break;
-	case 4: configured = abTorch ? nullptr : &s_cfg.invStaffIdle; break;
-	case 5: configured = abTorch ? nullptr : &s_cfg.invBowIdle; break;
-	default: break;
+		const char* basename;
+		const std::string* configured;
+	};
+
+	const IdleSlot kSlots[11] = {
+		{ "Idle.kf",                nullptr },
+		{ "HandToHandIdle.kf",      &s_cfg.invHandToHandIdle },
+		{ "HandToHandTorchIdle.kf", &s_cfg.invHandToHandTorchIdle },
+		{ "OneHandIdle.kf",         &s_cfg.invOneHandIdle },
+		{ "OneHandTorchIdle.kf",    &s_cfg.invOneHandTorchIdle },
+		{ "TwoHandIdle.kf",         &s_cfg.invTwoHandIdle },
+		{ "TwoHandTorchIdle.kf",    nullptr },
+		{ "StaffIdle.kf",           &s_cfg.invStaffIdle },
+		{ "StaffTorchIdle.kf",      nullptr },
+		{ "BowIdle.kf",             &s_cfg.invBowIdle },
+		{ "BowTorchIdle.kf",        nullptr },
+	};
+
+	auto* list = static_cast<BSSimpleList<const char*>*>(apKfFileList);
+	size_t tablePos = 0;
+	for (BSSimpleList<const char*>* cur = list; cur && cur->m_item; cur = cur->m_pkNext)
+	{
+		const char* item = cur->m_item;
+		const char* slash = strrchr(item, '\\');
+		if (!slash)
+			break;
+		const char* base = slash + 1;
+
+		while (tablePos < 11 && _stricmp(base, kSlots[tablePos].basename) != 0)
+			++tablePos;
+		if (tablePos >= 11)
+			break; // Unmatched or out-of-order entry ends the search
+
+		const std::string* cfg = kSlots[tablePos].configured;
+		++tablePos;
+
+		if (!cfg || cfg->size() < 4 || !FileFinder::pFinder)
+			continue;
+
+		std::string dir(item, (size_t)(slash - item));
+		std::string cand = "Meshes\\" + dir + "\\" + *cfg;
+		if (cand.size() >= 0x104)
+			continue;
+
+		if (FileFinder::pFinder->Exist(cand.c_str(), nullptr, FileFinder::SKIP_NONE, 0xFFFFFFFF) != FileFinder::NOTFOUND)
+		{
+			// Replace the MAX_PATH (0x104) FormHeap entry in place with "Meshes\<Dir>\<INIValue>".
+			memcpy(const_cast<char*>(item), cand.c_str(), cand.size() + 1);
+		}
 	}
-
-	if (!configured || configured->empty())
-		return nullptr;
-
-	std::string rel = std::string(apSkelDirRelToMeshes) + "\\" + NormalizeRelPath(configured->c_str());
-	if (!AssetExists("Meshes", rel))
-		return nullptr;
-
-	return InternCString(NormalizeRelPath(configured->c_str()));
 }
 
-TESModel* OBSEHooks::BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TESForm* apItem, SInt32 aeSex)
+TESModel* OBSEHooks::BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TESForm* apItem, SInt32 aeSex, SInt32 aeBipedObject)
 {
 	if (!s_blockheadActive || !s_cfg.equipEnabled || s_evaluatingEquipment || s_equipmentHandlers.empty())
 		return nullptr;
 	if (!apWearer || !apItem || !s_scriptIntfc || !s_arrayIntfc || aeSex < 0 || aeSex >= SEX_COUNT)
+		return nullptr;
+
+	TESBipedModelForm* origBiped = OBLIVION_CAST(apItem, TESForm, TESBipedModelForm);
+	if (!origBiped)
+		return nullptr;
+
+	const bool hasRing = origBiped->FillsBipedSlot(BO_RIGHT_RING, false) || origBiped->FillsBipedSlot(BO_LEFT_RING, false);
+	bool hasOccupiedSlot = false;
+	if ((aeBipedObject == BO_RIGHT_RING || aeBipedObject == BO_LEFT_RING) && hasRing)
+	{
+		hasOccupiedSlot = true;
+	}
+	else
+	{
+		for (UInt32 s = 0; s < 16; ++s)
+		{
+			if (origBiped->FillsBipedSlot((BIPED_OBJECT)s, true))
+			{
+				hasOccupiedSlot = true;
+				break;
+			}
+		}
+	}
+	if (!hasOccupiedSlot)
 		return nullptr;
 
 	TESNPC* npc = OBLIVION_CAST(apWearer->GetObjectReference(), TESForm, TESNPC);
@@ -1647,6 +1622,7 @@ TESModel* OBSEHooks::BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TES
 
 	bool hasWinner = false;
 	SInt32 bestPriority = 0;
+	UInt32 bestID = 0;
 	TESModel* bestModel = nullptr;
 	const uintptr_t isFemaleArg = (aeSex == SEX_FEMALE) ? 1u : 0u;
 
@@ -1706,11 +1682,12 @@ TESModel* OBSEHooks::BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TES
 		if (sexBipedModel.GetModelLength() == 0)
 			continue;
 
-		// Highest priority wins; ties go to the most recently registered handler (§3.6).
-		if (!hasWinner || prio >= bestPriority)
+		// Winner maximizes (score, registration ID) lexicographically.
+		if (!hasWinner || prio > bestPriority || (prio == bestPriority && h.id > bestID))
 		{
 			hasWinner = true;
 			bestPriority = prio;
+			bestID = h.id;
 			bestModel = &sexBipedModel;
 		}
 	}
@@ -1723,88 +1700,86 @@ bool OBSEHooks::BlockheadRaceMenuPoserEnabled()
 	return s_blockheadActive && s_cfg.poserEnabled;
 }
 
-void OBSEHooks::BlockheadRaceMenuPoserReset()
+void OBSEHooks::BlockheadRaceMenuRefreshPlayer3D()
 {
-	s_poserCustomActive = false;
+	if (!s_blockheadActive || !s_cfg.poserEnabled || !pPlayer)
+		return;
+
+	TESModel* model = dynamic_cast<TESModel*>((TESForm*)pPlayer->GetObjectReference());
+	if (!model)
+		return;
+
+	const char* rawSkel = model->TESModel::GetModel();
+	std::string skelCopy(rawSkel ? rawSkel : "");
+	const char* skelArg = skelCopy.empty() ? nullptr : skelCopy.c_str();
+
+	const bool wasFirstPerson = !pPlayer->Is3rdPerson();
+	if (wasFirstPerson)
+		pPlayer->SetFirstPerson(false);
+	PlayerCharacter_SetSkeletonPath(skelArg);
+	if (wasFirstPerson)
+		pPlayer->SetFirstPerson(true);
 }
 
-bool OBSEHooks::BlockheadRaceMenuPoserTick(bool abEditingText, float afDeltaSeconds,
-	const NiPoint3& arDefaultCamPos, const NiPoint3& arDefaultTargetPos)
+void OBSEHooks::BlockheadRaceMenuPoserInputTick()
 {
-	if (!s_blockheadActive || !s_cfg.poserEnabled)
-		return false;
+	if (!s_blockheadActive || !s_cfg.poserEnabled || !g_inputGlobal)
+		return;
+	if (!Interface::IsTopMenuID(Interface::eRaceSexMenu) || IsConsoleOpen())
+		return;
 
-	bool canAcceptInput = Interface::IsTopMenuID(Interface::eRaceSexMenu) &&
-		!IsConsoleOpen() && !abEditingText && g_inputGlobal != nullptr;
+	SceneGraph* pWorldRoot = OBSEAccess::Main_spWorldRoot<Main>();
+	NiAVObject* pCamNode = pWorldRoot ? pWorldRoot->GetAt(0) : nullptr;
+	if (!pCamNode || !g_inputGlobal->CurrentKeyState)
+		return;
 
-	float moveFB = 0.0f;
-	float moveLR = 0.0f;
-	float rotYawDelta = 0.0f;
-	float rotPitchDelta = 0.0f;
+	const UInt8* keys = g_inputGlobal->CurrentKeyState;
+	const bool fwd = (keys[DIK_W] != 0) || (keys[DIK_UP] != 0);
+	const bool back = (keys[DIK_S] != 0) || (keys[DIK_DOWN] != 0);
+	const bool left = (keys[DIK_A] != 0) || (keys[DIK_LEFT] != 0);
+	const bool right = (keys[DIK_D] != 0) || (keys[DIK_RIGHT] != 0);
+	const bool shiftHeld = (keys[DIK_LSHIFT] != 0) || (keys[DIK_RSHIFT] != 0);
+	const bool tabHeld = (keys[DIK_TAB] != 0);
 
-	if (canAcceptInput && g_inputGlobal->CurrentKeyState)
+	float fwdCoeff = 0.0f;
+	if (back)
+		fwdCoeff = -1.0f;
+	else if (fwd)
+		fwdCoeff = 1.0f;
+
+	float latCoeff = 0.0f;
+	if (left)
+		latCoeff = -1.0f;
+	else if (right)
+		latCoeff = 1.0f;
+
+	const NiMatrix3 worldRot = pCamNode->GetWorldRotate();
+
+	if (fwdCoeff != 0.0f || latCoeff != 0.0f)
 	{
-		const UInt8* keys = g_inputGlobal->CurrentKeyState;
-		bool fwd = (keys[DIK_W] != 0) || (keys[DIK_UP] != 0);
-		bool back = (keys[DIK_S] != 0) || (keys[DIK_DOWN] != 0);
-		bool left = (keys[DIK_A] != 0) || (keys[DIK_LEFT] != 0);
-		bool right = (keys[DIK_D] != 0) || (keys[DIK_RIGHT] != 0);
+		NiPoint3 col0, col1;
+		worldRot.GetCol(0, col0);
+		worldRot.GetCol(1, col1);
+		NiPoint3 delta = (col1 * fwdCoeff + col0 * latCoeff) * s_cfg.poserMovementSpeed;
+		pCamNode->SetTranslate(pCamNode->GetTranslate() + delta);
+		pCamNode->SetWorldTranslate(pCamNode->GetWorldTranslate() + delta);
+	}
 
-		// Simultaneous forward/backward selects backward; simultaneous left/right selects left (§4).
-		if (back)
-			moveFB = -1.0f;
-		else if (fwd)
-			moveFB = 1.0f;
-
-		if (left)
-			moveLR = -1.0f;
-		else if (right)
-			moveLR = 1.0f;
-
-		bool shiftHeld = (keys[DIK_LSHIFT] != 0) || (keys[DIK_RSHIFT] != 0);
-		if (shiftHeld && g_inputGlobal->CurrentMouseState)
+	if (shiftHeld && g_inputGlobal->CurrentMouseState)
+	{
+		const LONG dx = g_inputGlobal->CurrentMouseState->lX;
+		const LONG dy = g_inputGlobal->CurrentMouseState->lY;
+		if (dx != 0 || dy != 0)
 		{
-			LONG dx = g_inputGlobal->CurrentMouseState->lX;
-			LONG dy = g_inputGlobal->CurrentMouseState->lY;
-			if (dx != 0 || dy != 0)
-			{
-				rotYawDelta = -(float)dx * 0.0025f * s_cfg.poserRotationSpeed;
-				rotPitchDelta = -(float)dy * 0.0025f * s_cfg.poserRotationSpeed;
-			}
+			const float angleZ = ((float)dx / 100.0f) * s_cfg.poserRotationSpeed * 0.5f;
+			const float angleX = ((float)dy / 100.0f) * s_cfg.poserRotationSpeed * 0.5f;
+			NiMatrix3 rotZ, rotX;
+			rotZ.MakeZRotation(angleZ);
+			rotX.MakeXRotation(angleX);
+			pCamNode->SetRotate(rotZ * worldRot * rotX);
 		}
 	}
 
-	bool hasInput = (moveFB != 0.0f || moveLR != 0.0f || rotYawDelta != 0.0f || rotPitchDelta != 0.0f);
-	if (!s_poserCustomActive && !hasInput)
-		return false;
-
-	if (!s_poserCustomActive)
-	{
-		s_poserCamPos = arDefaultCamPos;
-		NiPoint3 d = arDefaultTargetPos - arDefaultCamPos;
-		float horiz = sqrtf(d.x * d.x + d.y * d.y);
-		s_poserYaw = (horiz > 1e-5f || fabsf(d.z) > 1e-5f) ? atan2f(d.y, d.x) : 0.0f;
-		s_poserPitch = (horiz > 1e-5f || fabsf(d.z) > 1e-5f) ? atan2f(d.z, horiz) : 0.0f;
-		s_poserCustomActive = true;
-	}
-
-	if (hasInput)
-	{
-		s_poserYaw += rotYawDelta;
-		s_poserPitch += rotPitchDelta;
-		const float kMaxPitch = 1.5358897f; // ~88 degrees
-		if (s_poserPitch > kMaxPitch) s_poserPitch = kMaxPitch;
-		if (s_poserPitch < -kMaxPitch) s_poserPitch = -kMaxPitch;
-
-		float dt = (afDeltaSeconds > 0.0f && afDeltaSeconds < 0.25f) ? afDeltaSeconds : (1.0f / 60.0f);
-		float step = s_cfg.poserMovementSpeed * 60.0f * dt;
-
-		float cosPitch = cosf(s_poserPitch);
-		NiPoint3 forward(cosPitch * cosf(s_poserYaw), cosPitch * sinf(s_poserYaw), sinf(s_poserPitch));
-		NiPoint3 rightDir(sinf(s_poserYaw), -cosf(s_poserYaw), 0.0f);
-		s_poserCamPos = s_poserCamPos + forward * (moveFB * step) + rightDir * (moveLR * step);
-	}
-
-	ApplyPoserCameraToWorld(s_poserCamPos, s_poserYaw, s_poserPitch);
-	return true;
+	if (fwdCoeff != 0.0f || latCoeff != 0.0f || shiftHeld || tabHeld)
+		pCamNode->Update(0.0f, true);
 }
