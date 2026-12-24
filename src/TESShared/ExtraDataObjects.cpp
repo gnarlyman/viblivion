@@ -8,6 +8,9 @@
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "SDK/BSMemory/MemoryHeap.h"
 #include <string.h>
+#ifdef VIBLIVION
+#include <mutex>
+#endif
 #include "TESShared/Animation.h"
 #include "TESShared/InventoryChanges.h"
 #include "TESShared/ExtraDataList.h"
@@ -282,6 +285,9 @@ bool ExtraEnableStateParent::Compare(BSExtraData* apCompare)
 // FUNCTION PC1.2.1 0x00429BA0 XB1.2.1 ? PC1.2 0x004299B0 PC1.1 0x00428F70 PC1.0 0x00429070 XB1.0 ?.
 ExtraFollower::~ExtraFollower()
 {
+#ifdef VIBLIVION
+    UnlinkFollower();
+#endif
     pActorlist->RemoveAll();
     delete pActorlist;
 }
@@ -803,6 +809,11 @@ ExtraReferencePointer::ExtraReferencePointer(TESObjectREFR* apRef) : BSExtraData
 // Args src: OR PDB.
 // FUNCTION PC1.2.1 F0x0042AE30 XB1.2.1 ? PC1.2 F0x0042AC40 PC1.1 F0x0041C120 PC1.0 F0x0041C2B0 XB1.0 ?.
 // FUNCTION PC1.2.1 0x0042A1A0 XB1.2.1 ? PC1.2 0x00429FB0 PC1.1 0x004283A0 PC1.0 0x004284A0 XB1.0 ?.
+#ifdef VIBLIVION
+static ExtraPackage* s_pPackageHead = 0;
+static std::mutex s_kPackageMutex;
+#endif
+
 ExtraPackage::ExtraPackage(TESPackage* apPack, SInt32 aiIndex, TESObjectREFR* apTarg, bool abcomplete, bool abactivated) : BSExtraData(EXTRA_PACKAGE)
 {
     pPack = apPack;
@@ -810,7 +821,73 @@ ExtraPackage::ExtraPackage(TESPackage* apPack, SInt32 aiIndex, TESObjectREFR* ap
     pTarg = apTarg;
     bActionComplete = abcomplete;
     bActivated = abactivated;
+#ifdef VIBLIVION
+    pPrevPackage = 0;
+    pNextPackage = 0;
+    if (pTarg)
+        LinkPackage();
+#endif
 }
+
+#ifdef VIBLIVION
+ExtraPackage::~ExtraPackage()
+{
+    UnlinkPackage();
+}
+
+void ExtraPackage::LinkPackage()
+{
+    std::lock_guard<std::mutex> kLock(s_kPackageMutex);
+    if (pPrevPackage || s_pPackageHead == this)
+        return;
+    pNextPackage = s_pPackageHead;
+    if (s_pPackageHead)
+        s_pPackageHead->pPrevPackage = this;
+    s_pPackageHead = this;
+}
+
+void ExtraPackage::UnlinkPackage()
+{
+    std::lock_guard<std::mutex> kLock(s_kPackageMutex);
+    if (!pPrevPackage && s_pPackageHead != this)
+        return;
+    if (pPrevPackage)
+        pPrevPackage->pNextPackage = pNextPackage;
+    else
+        s_pPackageHead = pNextPackage;
+    if (pNextPackage)
+        pNextPackage->pPrevPackage = pPrevPackage;
+    pPrevPackage = 0;
+    pNextPackage = 0;
+}
+
+void ExtraPackage::ClearPackageTarget(TESObjectREFR* apTarget)
+{
+    if (!apTarget)
+        return;
+    std::lock_guard<std::mutex> kLock(s_kPackageMutex);
+    for (ExtraPackage* pCur = s_pPackageHead; pCur;)
+    {
+        ExtraPackage* pNext = pCur->pNextPackage;
+        if (pCur->pTarg == apTarget)
+        {
+            pCur->pTarg = 0;
+            if (pCur->pPrevPackage || s_pPackageHead == pCur)
+            {
+                if (pCur->pPrevPackage)
+                    pCur->pPrevPackage->pNextPackage = pNext;
+                else
+                    s_pPackageHead = pNext;
+                if (pNext)
+                    pNext->pPrevPackage = pCur->pPrevPackage;
+                pCur->pPrevPackage = 0;
+                pCur->pNextPackage = 0;
+            }
+        }
+        pCur = pNext;
+    }
+}
+#endif
 
 // Args src: OR PDB.
 // FUNCTION PC1.2.1 F0x0042AE30 XB1.2.1 ? PC1.2 F0x0042AC40 PC1.1 F0x0041C120 PC1.0 F0x0041C2B0 XB1.0 ?.
@@ -1110,10 +1187,60 @@ ExtraOblivionEntry::ExtraOblivionEntry() : BSExtraData(EXTRA_OBLIVIONENTRY)
 }
 
 // FUNCTION PC1.2.1 0x00429B20 XB1.2.1 ? PC1.2 0x00429930 PC1.1 0x00428EF0 PC1.0 0x00428FF0 XB1.0 ?.
+#ifdef VIBLIVION
+static ExtraFollower* s_pFollowerHead = 0;
+static std::mutex s_kFollowerMutex;
+#endif
+
 ExtraFollower::ExtraFollower() : BSExtraData(EXTRA_FOLLOWER)
 {
     pActorlist = new BSSimpleList<Actor*>;
+#ifdef VIBLIVION
+    pPrevFollower = 0;
+    pNextFollower = 0;
+    LinkFollower();
+#endif
 }
+
+#ifdef VIBLIVION
+void ExtraFollower::LinkFollower()
+{
+    std::lock_guard<std::mutex> kLock(s_kFollowerMutex);
+    if (pPrevFollower || s_pFollowerHead == this)
+        return;
+    pNextFollower = s_pFollowerHead;
+    if (s_pFollowerHead)
+        s_pFollowerHead->pPrevFollower = this;
+    s_pFollowerHead = this;
+}
+
+void ExtraFollower::UnlinkFollower()
+{
+    std::lock_guard<std::mutex> kLock(s_kFollowerMutex);
+    if (!pPrevFollower && s_pFollowerHead != this)
+        return;
+    if (pPrevFollower)
+        pPrevFollower->pNextFollower = pNextFollower;
+    else
+        s_pFollowerHead = pNextFollower;
+    if (pNextFollower)
+        pNextFollower->pPrevFollower = pPrevFollower;
+    pPrevFollower = 0;
+    pNextFollower = 0;
+}
+
+void ExtraFollower::ClearFollower(Actor* apTarget)
+{
+    if (!apTarget)
+        return;
+    std::lock_guard<std::mutex> kLock(s_kFollowerMutex);
+    for (ExtraFollower* pCur = s_pFollowerHead; pCur; pCur = pCur->pNextFollower)
+    {
+        if (pCur->pActorlist)
+            pCur->pActorlist->Remove(apTarget);
+    }
+}
+#endif
 
 // FUNCTION PC1.2.1 F0x0042AE30 XB1.2.1 ? PC1.2 F0x0042AC40 PC1.1 F0x0041C120 PC1.0 F0x0041C2B0 XB1.0 ?.
 // FUNCTION PC1.2.1 0x00429BF0 XB1.2.1 ? PC1.2 0x00429A00 PC1.1 0x004279F0 PC1.0 0x00427AE0 XB1.0 ?.

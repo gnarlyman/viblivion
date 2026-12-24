@@ -3195,6 +3195,11 @@ void ExtraDataList::SetPackageExtra(TESPackage* apPack, SInt32 aiIndex, TESObjec
     ExtraPackage* pExtra = (ExtraPackage*)GetExtraData(EXTRA_PACKAGE);
     if (apPack)
     {
+#ifdef VIBLIVION
+        if (apRef && !(pDataHandler && pDataHandler->GetSaveLoad())
+            && !(pSaveLoadGame && (pSaveLoadGame->GetLoading() || pSaveLoadGame->GetSaveGameLoading())))
+            apRef->SetTargeted(true);
+#endif
         if (!pExtra)
         {
             AddExtra(new ExtraPackage(apPack, aiIndex, apRef, abcomplete, abactivated));
@@ -3204,6 +3209,12 @@ void ExtraDataList::SetPackageExtra(TESPackage* apPack, SInt32 aiIndex, TESObjec
             pExtra->pPack = apPack;
             pExtra->iindex = aiIndex;
             pExtra->pTarg = apRef;
+#ifdef VIBLIVION
+            if (apRef)
+                pExtra->LinkPackage();
+            else
+                pExtra->UnlinkPackage();
+#endif
         }
     }
     else if (pExtra)
@@ -5995,6 +6006,10 @@ void ExtraDataList::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags, TESObjectREF
             pextraPackage->pPack->CalculateProcedureType();
             if (pextraPackage->pTarg)
                 pextraPackage->pTarg = dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID((UInt32)(uintptr_t)pextraPackage->pTarg));
+#ifdef VIBLIVION
+            if (pextraPackage->pTarg)
+                pextraPackage->pTarg->SetTargeted(true);
+#endif
         }
         if (aiFlags & CHANGE_ACTOR_EXTRA_TRESPASS_PACKAGE)
         {
