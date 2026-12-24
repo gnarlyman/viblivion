@@ -3268,6 +3268,7 @@ TESObjectREFR::~TESObjectREFR()
                 ArrowProjectile::DeleteAttachedArrows(this, 1);
             if (pPlayer)
                 pPlayer->ClearReferencePointers(this);
+            pDataHandler->ClearBarterReference(this);
 #endif
         }
         if (IsRecentPCDrop())
