@@ -1,4 +1,5 @@
 #include "OBSE/obse_prefix.h"
+#include <deque>
 #include <utility>
 #include "OBSE/Ext_MenuQue.h"
 
@@ -249,6 +250,7 @@ std::unordered_map<UInt32, Tile*> tiles;
 UInt32 nextHandle = 1100;
 Menu* generic;
 int closingID, lastClick = -1;
+std::deque<int> pendingClosingIDs;
 std::set<Script*> readers;
 std::map<int, std::string> fontNames;
 
@@ -1418,6 +1420,14 @@ void MenuQueOpen(Menu* menu)
 	if (!config.enabled || !menu || opened.contains(menu))
 		return;
 	auto type = menu->GetClass();
+	if (type == Tile::eGenericMenu && !pendingClosingIDs.empty())
+	{
+		generic = menu;
+		closingID = pendingClosingIDs.front();
+		pendingClosingIDs.pop_front();
+		lastClick = -1;
+		readers.clear();
+	}
 	opened[menu] = type;
 	Dispatch(Open, type);
 }
@@ -1673,14 +1683,13 @@ bool Execute(UInt32 op, UInt16 count, COMMAND_ARGS)
 		result = QuestArray(scriptObj->GetModIndex(), 0, true);
 		break;
 	case 0x26B2:
-		if (ExtractArgs(PASS_EXTRACT_ARGS, buffer, &first) && *buffer && strlen(buffer) < MAX_PATH - 20 &&
-			GenericMenu::Create(buffer, nullptr, false, nullptr, Interface::eDONE))
+		if (ExtractArgs(PASS_EXTRACT_ARGS, buffer, &first) && *buffer && strlen(buffer) < MAX_PATH - 20)
 		{
-			generic = GetMenuByType(Tile::eGenericMenu);
-			closingID = first;
-			lastClick = -1;
-			readers.clear();
-			result = generic != nullptr;
+			pendingClosingIDs.push_back(first);
+			if (GenericMenu::Create(buffer, nullptr, false, nullptr, Interface::eDONE))
+				result = 1;
+			else
+				pendingClosingIDs.pop_back();
 		}
 		break;
 	case 0x26B3:
@@ -1816,6 +1825,7 @@ void Reset(void*)
 	lastClick = -1;
 	generic = nullptr;
 	closingID = 0;
+	pendingClosingIDs.clear();
 	readers.clear();
 	FinishEdit();
 	recent.clear();
