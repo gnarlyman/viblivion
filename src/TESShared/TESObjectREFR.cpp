@@ -3266,6 +3266,8 @@ TESObjectREFR::~TESObjectREFR()
 #ifdef VIBLIVION
             if (ArrowProjectile::GetArrowCount() > 0)
                 ArrowProjectile::DeleteAttachedArrows(this, 1);
+            if (pPlayer)
+                pPlayer->ClearReferencePointers(this);
 #endif
         }
         if (IsRecentPCDrop())
@@ -6132,6 +6134,10 @@ void TESObjectREFR::Disable()
             m_Extra.SetHeadTrackTargetExtra(0);
 #endif
     }
+#ifdef VIBLIVION
+    if (pPlayer)
+        pPlayer->ClearReferencePointers(this);
+#endif
     Set3D(0);
     pPlayer->CheckForQuestTargetUpdate(this);
     BSSimpleList<TESObjectREFR*>* plist = GetEnableStateChildList();

@@ -1120,6 +1120,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0066A670 XB1.2.1 0x82423178 PC1.2 0x0066A120 PC1.1 0x00653810 PC1.0 0x00653AA0 XB1.0 ?.
     void DestroyMouseSpring();
+#ifdef VIBLIVION
+    void ClearReferencePointers(TESObjectREFR* apRef);
+#endif
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x006670C0 XB1.2.1 0x82424E48 PC1.2 0x00666B70 PC1.1 0x00650230 PC1.0 0x006504C0 XB1.0 ?.
     void ComputeSkillAdvancesInChargen();
