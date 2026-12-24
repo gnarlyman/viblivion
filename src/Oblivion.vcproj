@@ -3129,6 +3129,18 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\Ext_Builtin.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
 				RelativePath="OBSE\PluginAPI.h"
 				>
 			</File>

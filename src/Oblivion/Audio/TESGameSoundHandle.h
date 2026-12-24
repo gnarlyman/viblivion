@@ -62,6 +62,12 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     SInt32 GetID() { return m_iSoundID; }
 
+#ifdef VIBLIVION
+    static bool IsSilentVoiceEnabled();
+    static float ComputeSilentVoiceDuration(SInt32 aiTextLength);
+    static TESGameSoundHandle* CreateSilentVoice(float afDurationSeconds);
+#endif
+
 private:
     SInt32 m_iSoundID;                 // 00. Name src: OR PDB
 };
