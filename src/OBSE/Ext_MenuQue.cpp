@@ -379,7 +379,7 @@ int Insert(const Fields& fields, int menuType, bool instantiate, bool direct)
 		return 0;
 	if (instantiate)
 	{
-		if (fields.count < 2 || fields.values[1].empty())
+		if (fields.count < 2 || fields.values[1].empty() || !menu->FindTemplate(fields.values[1].c_str()))
 			return 0;
 		auto tile = menu->RenderTemplate(dest, fields.values[1].c_str(), nullptr);
 		if (!tile)
@@ -1313,11 +1313,11 @@ void MenuQueExtraRows(Menu* menu, Tile* page, Tile* pane, int start)
 		row->SetName(entry.name.c_str());
 		row->Set(Tile::eListIndex, (float)++start);
 		row->Set(Tile::eUser2, entry.Progress().value / entry.Required(base));
-		row->Set(Tile::eUser3, (float)base);
+		row->Set(Tile::eUser3, (float)entry.Level(false));
 		row->Set(Tile::eUser4, entry.name.c_str());
 		row->Set(Tile::eUser5, icon.c_str());
 		row->Set(Tile::eUser6, (float)code);
-		row->Set(Tile::eUser7, (float)entry.Level(false));
+		row->Set(Tile::eUser7, (float)base);
 	}
 }
 
