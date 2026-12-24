@@ -118,18 +118,25 @@ namespace EventManager
 		enum {
 			kFlag_Removed		= 1 << 0,		// set when RemoveEventHandler called while handler is in use
 			kFlag_InUse			= 1 << 1,		// is in use by HandleEvent (so removing it would invalidate an iterator)
+			kFlag_FormFilters	= 1 << 2,		// filters hold 32-bit FormIDs rather than input integer codes
 		};
 
 		Script			* script;
 		TESObjectREFR	* source;				// first arg to handler
 		TESForm			* object;				// second arg to handler
 		TESObjectREFR	* callingObj;			// invoking object for handler
+		UInt32			scriptFormID = 0;
+		UInt32			sourceFormID = 0;
+		UInt32			objectFormID = 0;
+		UInt32			callingObjFormID = 0;
 		UInt8			flags;
 		EventFunc       eventFunction;          // The function for handling the event, used in a plugin. If this is valid, then script is NULL the reverse is also valid
 		bool IsInUse() const { return flags & kFlag_InUse ? true : false; }
 		bool IsRemoved() const { return flags & kFlag_Removed ? true : false; }
+		bool HasFormFilters() const { return (flags & kFlag_FormFilters) != 0; }
 		void SetInUse(bool bSet) { flags = bSet ? flags | kFlag_InUse : flags & ~kFlag_InUse; }
 		void SetRemoved(bool bSet) { flags = bSet ? flags | kFlag_Removed : flags & ~kFlag_Removed; }
+		void BindFormFilters(bool isInputEvent);
 		bool Equals(const EventCallback& rhs) const;	// compare, return true if the two handlers are identical
 	};
 
