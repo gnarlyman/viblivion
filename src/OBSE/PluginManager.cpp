@@ -7,6 +7,9 @@
 #include "OBSE/StringVar.h"
 #include "OBSE/ArrayVar.h"
 #include "OBSE/FunctionScripts.h"
+#include "OBSE/Commands_Console.h"
+#include "OBSE/Hooks_Input.h"
+#include "OBSE/EventManager.h"
 #include "OBSE/Utilities.h"
 
 PluginManager g_pluginManager;
@@ -80,6 +83,56 @@ static OBSEScriptInterface g_OBSEScriptInterface =
 	PluginAPI::IsUserFunction
 };
 
+static OBSEConsoleInterface g_OBSEConsoleInterface =
+{
+	OBSEConsoleInterface::kVersion,
+	RunScriptLine,
+	RunScriptLineOnREFR
+};
+
+static const SCRIPT_FUNCTION* CommandTable_Start(void) { return g_scriptCommands.GetStart(); }
+static const SCRIPT_FUNCTION* CommandTable_End(void) { return g_scriptCommands.GetEnd(); }
+static const SCRIPT_FUNCTION* CommandTable_GetByOpcode(UInt32 opcode) { return g_scriptCommands.GetByOpcode(opcode); }
+static const SCRIPT_FUNCTION* CommandTable_GetByName(const char* name) { return g_scriptCommands.GetByName(name); }
+static UInt32 CommandTable_GetReturnType(const SCRIPT_FUNCTION* cmd) { return g_scriptCommands.GetReturnType(cmd); }
+static UInt32 CommandTable_GetRequiredOBSEVersion(const SCRIPT_FUNCTION* cmd) { return g_scriptCommands.GetRequiredOBSEVersion(cmd); }
+static const PluginInfo* CommandTable_GetParentPlugin(const SCRIPT_FUNCTION* cmd) { return g_scriptCommands.GetParentPlugin(cmd); }
+static bool CommandTable_Replace(UInt32 opCode, CommandInfo* replaceWith) { return g_scriptCommands.Replace(opCode, replaceWith); }
+
+static OBSECommandTableInterface g_OBSECommandTableInterface =
+{
+	CommandTable_Start,
+	CommandTable_End,
+	CommandTable_GetByOpcode,
+	CommandTable_GetByName,
+	CommandTable_GetReturnType,
+	CommandTable_GetRequiredOBSEVersion,
+	CommandTable_GetParentPlugin,
+	CommandTable_Replace
+};
+
+static OBSEInputInterface g_OBSEInputInterface =
+{
+	PluginAPI::DisableKey,
+	PluginAPI::EnableKey,
+	PluginAPI::DisableControl,
+	PluginAPI::EnableControl,
+	PluginAPI::IsKeyPressedReal,
+	PluginAPI::IsKeyPressedSimulated,
+	PluginAPI::IsControlPressedReal,
+	PluginAPI::IsControlPressedSimulated
+};
+
+static OBSEEventManagerInterface g_OBSEEventManagerInterface =
+{
+	PluginAPI::RegisterEventNative,
+	PluginAPI::RegisterEvent,
+	PluginAPI::UnRegisterEvent,
+	PluginAPI::IsEventRegistered,
+	PluginAPI::DispatchEvent,
+	PluginAPI::GetHandleGameEventFuncAddress
+};
+
 PluginManager::PluginManager()
 {
 }
@@ -91,6 +144,8 @@ PluginManager::~PluginManager()
 
 bool PluginManager::Init(void)
 {
+	// Pass 1: query every registered extension first so handles and GetPluginLoaded/RegisterListener
+	// are independent of C++ static constructor link order.
 	for (OBSEExtension* ext = OBSEExtension::s_head; ext; ext = ext->next)
 	{
 		LoadedPlugin plugin;
@@ -106,14 +161,21 @@ bool PluginManager::Init(void)
 			continue;
 		}
 
-		// the plugin may register commands from Load, so add it first
 		m_plugins.push_back(plugin);
-		s_currentLoadingPlugin = &m_plugins.back();
+	}
 
-		if (!ext->load || !ext->load(&g_OBSEInterface))
+	// Pass 2: load each queried extension with stable 1-based PluginHandles.
+	for (size_t i = 0; i < m_plugins.size(); ++i)
+	{
+		LoadedPlugin& plugin = m_plugins[i];
+		s_currentLoadingPlugin = &plugin;
+		s_currentPluginHandle = (PluginHandle)(i + 1);
+
+		if (!plugin.extension->load || !plugin.extension->load(&g_OBSEInterface))
 		{
 			_WARNING("extension %s failed to load", plugin.info.name);
-			m_plugins.pop_back();
+			plugin.info.name = NULL;
+			plugin.extension = NULL;
 			continue;
 		}
 
@@ -121,6 +183,7 @@ bool PluginManager::Init(void)
 	}
 
 	s_currentLoadingPlugin = NULL;
+	s_currentPluginHandle = 0;
 
 	// alert any listeners that plugin load has finished
 	Dispatch_Message(0, OBSEMessagingInterface::kMessage_PostLoad, NULL, 0, NULL);
@@ -238,11 +301,15 @@ void* PluginManager::QueryInterface(UInt32 id)
 {
 	switch (id)
 	{
+	case kInterface_Console:		return (void*)&g_OBSEConsoleInterface;
 	case kInterface_Serialization:	return (void*)&g_OBSESerializationInterface;
 	case kInterface_StringVar:		return (void*)&g_OBSEStringVarInterface;
 	case kInterface_Messaging:		return (void*)&g_OBSEMessagingInterface;
 	case kInterface_ArrayVar:		return (void*)&g_OBSEArrayVarInterface;
+	case kInterface_CommandTable:	return (void*)&g_OBSECommandTableInterface;
 	case kInterface_Script:			return (void*)&g_OBSEScriptInterface;
+	case kInterface_Input:			return (void*)&g_OBSEInputInterface;
+	case kInterface_EventManager:	return (void*)&g_OBSEEventManagerInterface;
 	default:
 		_WARNING("unknown QueryInterface %08X", id);
 		return NULL;
@@ -317,15 +384,14 @@ bool PluginManager::RegisterListener(PluginHandle listener, const char* sender, 
 	}
 	else
 	{
-		// register listener to every loaded plugin
-		UInt32 idx = 0;
-		for (PluginListeners::iterator iter = s_pluginListeners.begin(); iter != s_pluginListeners.end(); ++iter)
+		// register listener to OBSE (handle 0) and every loaded plugin except itself
+		for (UInt32 idx = 0; idx < numPlugins; ++idx)
 		{
-			// don't add the listener to its own list
-			if (idx && idx != listener)
+			if (idx != listener)
 			{
+				std::vector<PluginListener>& list = s_pluginListeners[idx];
 				bool skipCurrentList = false;
-				for (std::vector<PluginListener>::iterator iterEx = iter->begin(); iterEx != iter->end(); ++iterEx)
+				for (std::vector<PluginListener>::iterator iterEx = list.begin(); iterEx != list.end(); ++iterEx)
 				{
 					if (iterEx->listener == listener)
 					{
@@ -340,9 +406,8 @@ bool PluginManager::RegisterListener(PluginHandle listener, const char* sender, 
 				newListener.handleMessage = handler;
 				newListener.listener = listener;
 
-				iter->push_back(newListener);
+				list.push_back(newListener);
 			}
-			idx++;
 		}
 	}
 	return true;

@@ -3070,25 +3070,30 @@ bool Preprocessor::AdvanceLine()
 
 	m_curLineNo++;
 
-	UInt32 endPos = m_scriptText.find("\r\n", m_scriptTextOffset);
-	if (endPos == -1)		// last line, no CR/LF
+	size_t endPos = m_scriptText.find_first_of("\r\n", m_scriptTextOffset);
+	if (endPos == std::string::npos)		// last line, no CR/LF
 	{
-		m_curLineText = m_scriptText.substr(m_scriptTextOffset, m_scriptText.length() - m_scriptTextOffset);
+		m_curLineText = m_scriptText.substr(m_scriptTextOffset);
 		StripComments(m_curLineText);
-		m_scriptTextOffset = m_scriptText.length();
+		m_scriptTextOffset = (UInt32)m_scriptText.length();
 
 		return true;
 	}
-	else if (endPos != -1 && m_scriptTextOffset == endPos)		// empty line
+
+	size_t nextOffset = endPos + 1;
+	if (m_scriptText[endPos] == '\r' && nextOffset < m_scriptText.length() && m_scriptText[nextOffset] == '\n')
+		nextOffset++;
+
+	if (m_scriptTextOffset == endPos)		// empty line
 	{
-		m_scriptTextOffset += 2;
+		m_scriptTextOffset = (UInt32)nextOffset;
 		return AdvanceLine();
 	}
 	else									// line contains text
 	{
 		m_curLineText = m_scriptText.substr(m_scriptTextOffset, endPos - m_scriptTextOffset);
 		StripComments(m_curLineText);
-		m_scriptTextOffset = endPos + 2;
+		m_scriptTextOffset = (UInt32)nextOffset;
 		return true;
 	}
 }
