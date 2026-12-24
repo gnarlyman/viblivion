@@ -925,6 +925,22 @@ bool MenuConsole::Idle(SInt32 aiKey)
                 BSFile* pfile = new BSFile(pfilename, NiFile::READ_ONLY, 0x2800, false);
                 if (pfile && pfile->Open(false, false))
                 {
+#ifdef VIBLIVION
+                    UInt32 uiFileSize = pfile->GetFileSize();
+                    std::string kRaw(uiFileSize, '\0');
+                    if (uiFileSize)
+                        kRaw.resize(pfile->ReadF(&kRaw[0], uiFileSize));
+                    std::vector<std::string> kLines;
+                    ParseTextLines(kRaw.c_str(), kLines, false, false);
+                    for (size_t i = 0; i < kLines.size(); ++i)
+                    {
+                        Interface::PrintLine("> %s", kLines[i].c_str());
+                        Script pScript;
+                        pScript.SetTemporary();
+                        pScript.SetText(kLines[i].c_str());
+                        pScript.CompileAndRun(pConsoleCompiler, SYSTEM_WINDOW_COMPILER, 0);
+                    }
+#else
                     char pstring[0xA28];
                     while (pfile->GetLine(pstring, 0xA28, '\r'))
                     {
@@ -942,6 +958,7 @@ bool MenuConsole::Idle(SInt32 aiKey)
                             pScript.CompileAndRun(pConsoleCompiler, SYSTEM_WINDOW_COMPILER, 0);
                         }
                     }
+#endif
                 }
                 else
                     Interface::PrintLine("The file '%s' could not be opened.", pfilename);

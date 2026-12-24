@@ -38,10 +38,10 @@ void OBSEHooks::Init()
 	flow[FLOW_LONG - FLOW_BEGIN].pShortName = "string_var";
 	flow[FLOW_FLOAT - FLOW_BEGIN].pShortName = "array_var";
 
-	CommandTable::Init();
 	Init_CoreSerialization_Callbacks();
 	ThreadLocalData::Init();
 	EventManager::Init();
+	CommandTable::Init();
 
 	s_initialized = true;
 	_MESSAGE("OBSE: %d script commands", g_scriptCommands.GetMaxID() - 0x1000);
