@@ -3048,7 +3048,17 @@ void ExtraDataList::SetActionRef(TESObjectREFR* apRefIn)
         }
     }
     if (pExtra)
+    {
+#ifdef VIBLIVION
         pExtra->pActionRef = apRefIn;
+        if (apRefIn)
+            pExtra->LinkActionRef();
+        else
+            pExtra->UnlinkActionRef();
+#else
+        pExtra->pActionRef = apRefIn;
+#endif
+    }
 }
 
 // Name & args & locals src: OR PDB.
