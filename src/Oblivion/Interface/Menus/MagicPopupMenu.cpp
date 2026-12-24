@@ -61,6 +61,10 @@ Tile* MagicPopupMenu::Create()
     InterfaceManager* mgr = InterfaceManager::Instance(false, true);
     float depth = Tile::GetMaximumDepth();
     Tile* tile = mgr->GetMenusRoot()->ReadFile(XENON_DATA_ROOT "Data\\Menus\\Main\\magic_popup_menu.xml");
+#ifdef VIBLIVION_OBSE
+    if (!tile)
+        return 0;
+#endif
     Menu* base = tile->GetMenu();
     if (!base)
         return 0;

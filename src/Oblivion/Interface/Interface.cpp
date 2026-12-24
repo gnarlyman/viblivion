@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Interface.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSShader/GethitShader.h"
 #ifdef XENON
 #include "Oblivion/Misc/XNotifyListener.h"
@@ -2185,6 +2188,9 @@ bool Interface::ShowText(const char* apString, TESGameSoundHandle* apHandle, SIn
 #ifdef VIBLIVION_OBSE
     if (OBSEHooks::QUIMessagesSuppressed())  // OBSE's ToggleUIMessages
         return false;
+#endif
+#ifdef VIBLIVION_OBSE
+    afShowSeconds = OBSEHooks::MenuQueDuration(afShowSeconds);
 #endif
     float fDisplayTime = 0.0f;
     if (afShowSeconds > 0.0f)
