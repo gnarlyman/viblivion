@@ -1079,6 +1079,12 @@ bool RenderThreadBusyOnMain()
     return g_bRtBusy.load(std::memory_order_acquire) && std::this_thread::get_id() == g_kRtMainId.load(std::memory_order_relaxed);
 }
 // Main is about to touch state the render thread uses: wait for it (counted, a line every 256).
+bool RenderThreadIsMainThread()
+{
+    std::thread::id kMain = g_kRtMainId.load(std::memory_order_relaxed);
+    return kMain == std::thread::id() || std::this_thread::get_id() == kMain;
+}
+
 void RenderThreadTouch(RenderThreadTouchKind aeKind)
 {
     if (!g_bRtBusy.load(std::memory_order_acquire) || std::this_thread::get_id() != g_kRtMainId.load(std::memory_order_relaxed))
