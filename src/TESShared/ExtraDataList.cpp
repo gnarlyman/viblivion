@@ -5194,7 +5194,11 @@ void ExtraDataList::SetHeadTrackTargetExtra(TESObjectREFR* apRef)
         RemoveExtra(pheading, true);
     else if (apRef && pheading)
         pheading->pheadingtarget = apRef;
+#ifdef VIBLIVION
+    else if (apRef)
+#else
     else
+#endif
         AddExtra(new ExtraHeadingTarget(apRef));
 }
 
