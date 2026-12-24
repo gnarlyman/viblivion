@@ -3612,6 +3612,9 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
             ExtraHeadingTarget* pheading = (ExtraHeadingTarget*)pactor->GetExtra()->GetExtraData(EXTRA_HEAD_TRACK_TARGET);
             if (pheading && pheading->pheadingtarget == apActor)
                 pactor->GetExtra()->SetHeadTrackTargetExtra(0);
+            ExtraTravelHorse* xHorse = (ExtraTravelHorse*)pactor->GetExtra()->GetExtraData(EXTRA_TRAVELHORSE);
+            if (xHorse && xHorse->pHorse == apActor)
+                pactor->GetExtra()->SetTravelHorse(0);
 #endif
             if (apActor->IsActor())
             {
@@ -3759,6 +3762,9 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
         ExtraHeadingTarget* pheading = (ExtraHeadingTarget*)pPlayer->GetExtra()->GetExtraData(EXTRA_HEAD_TRACK_TARGET);
         if (pheading && pheading->pheadingtarget == apActor)
             pPlayer->GetExtra()->SetHeadTrackTargetExtra(0);
+        ExtraTravelHorse* xHorse = (ExtraTravelHorse*)pPlayer->GetExtra()->GetExtraData(EXTRA_TRAVELHORSE);
+        if (xHorse && xHorse->pHorse == apActor)
+            pPlayer->GetExtra()->SetTravelHorse(0);
     }
 #endif
     RemoveActorCloseToPlayer((Actor*)apActor);
