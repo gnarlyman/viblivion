@@ -9153,14 +9153,7 @@ NiNode* PlayerCharacter::CloneInventory3D(bool abFlag)
             *pslash = 0;
             for (SInt32 n = 1; n < 6; n++)
             {
-                const char* pIdleOverride = 0;
-#ifdef VIBLIVION_OBSE
-                pIdleOverride = OBSEHooks::BlockheadGetInventoryIdleFile(defaultAnim, n, false);
-#endif
-                if (pIdleOverride)
-                    sprintf(searchName, XENON_DATA_ROOT "Data\\%s\\%s\\%s", "Meshes", defaultAnim, pIdleOverride);
-                else
-                    sprintf(searchName, XENON_DATA_ROOT "Data\\%s\\%s\\%sIdle.KF", "Meshes", defaultAnim, animWeaponInfo[n]);
+                sprintf(searchName, XENON_DATA_ROOT "Data\\%s\\%s\\%sIdle.KF", "Meshes", defaultAnim, animWeaponInfo[n]);
                 if (FileFinder::pFinder->Exist(searchName, 0, 0, 0xFFFFFFFF))
                 {
                     char* pPath = (char*)FormHeap_Allocate(MAX_PATH);
@@ -9168,21 +9161,11 @@ NiNode* PlayerCharacter::CloneInventory3D(bool abFlag)
                     char* pfound = strrchr(pPath, '\\');
                     if (pfound)
                     {
-                        if (pIdleOverride)
-                            sprintf(pfound + 1, "%s", pIdleOverride);
-                        else
-                            sprintf(pfound + 1, "%sIdle.KF", animWeaponInfo[n]);
+                        sprintf(pfound + 1, "%sIdle.KF", animWeaponInfo[n]);
                         pkfFiles->Append(pPath);
                     }
                 }
-                const char* pTorchOverride = 0;
-#ifdef VIBLIVION_OBSE
-                pTorchOverride = OBSEHooks::BlockheadGetInventoryIdleFile(defaultAnim, n, true);
-#endif
-                if (pTorchOverride)
-                    sprintf(searchName, XENON_DATA_ROOT "Data\\%s\\%s\\%s", "Meshes", defaultAnim, pTorchOverride);
-                else
-                    sprintf(searchName, XENON_DATA_ROOT "Data\\%s\\%s\\%sTorchIdle.KF", "Meshes", defaultAnim, animWeaponInfo[n]);
+                sprintf(searchName, XENON_DATA_ROOT "Data\\%s\\%s\\%sTorchIdle.KF", "Meshes", defaultAnim, animWeaponInfo[n]);
                 if (FileFinder::pFinder->Exist(searchName, 0, 0, 0xFFFFFFFF))
                 {
                     char* pPath = (char*)FormHeap_Allocate(MAX_PATH);
@@ -9190,14 +9173,14 @@ NiNode* PlayerCharacter::CloneInventory3D(bool abFlag)
                     char* pfound = strrchr(pPath, '\\');
                     if (pfound)
                     {
-                        if (pTorchOverride)
-                            sprintf(pfound + 1, "%s", pTorchOverride);
-                        else
-                            sprintf(pfound + 1, "%sTorchIdle.KF", animWeaponInfo[n]);
+                        sprintf(pfound + 1, "%sTorchIdle.KF", animWeaponInfo[n]);
                         pkfFiles->Append(pPath);
                     }
                 }
             }
+#ifdef VIBLIVION_OBSE
+            OBSEHooks::BlockheadApplyInventoryIdleOverrides(pkfFiles);
+#endif
             pInventoryAnimation->Init(pkfFiles, spInventoryPC, this);
             if (BSSimpleList<NiLight*>* lightPtr = (BSSimpleList<NiLight*>*)m_Extra.GetLight())
             {

@@ -1384,12 +1384,12 @@ bool TESRace::GetBodyTexture(NiPointer<NiTexture>& aspOutBaseTexture, NiPointer<
                 pModel = TESRace::GetMaleUpperBodyTextureModel();
             }
             sprintf(acName, pFormat, apNPC->GetFormID());
+            if (!pModel)
+                return false;
             const char* pOverrideEGT = 0;
 #ifdef VIBLIVION_OBSE
-            pOverrideEGT = OBSEHooks::BlockheadGetBodyEGTPath(this, apNPC, iSex, aePart, acName, sizeof(acName));
+            pOverrideEGT = OBSEHooks::BlockheadGetBodyEGTPath(this, apNPC, iSex, aePart);
 #endif
-            if (!pOverrideEGT && !pModel)
-                return false;
             aspOutModTexture = spTexturePalette->GetTexture(acName, 0);
             if (!aspOutModTexture)
             {
@@ -1488,10 +1488,13 @@ void TESRace::GetFaceGenData(TESNPC* apNPC, FaceGenNpcData& arNpcData)
     for (UInt32 i = 0; i < 9; i++)
     {
         TESModel* pPartModel = GetHeadPartModel((RACE_HEAD_PART)i);
-        TESTexture* pPartTex = GetHeadPartTexture((RACE_HEAD_PART)i);
+        TESTexture* pOrigPartTex = GetHeadPartTexture((RACE_HEAD_PART)i);
+        TESTexture* pPartTex = pOrigPartTex;
 #ifdef VIBLIVION_OBSE
         pPartModel = OBSEHooks::BlockheadGetHeadModel(this, apNPC, i, pPartModel);
         pPartTex = OBSEHooks::BlockheadGetHeadTexture(this, apNPC, i, pPartTex);
+        if (i == 0 && pPartTex != pOrigPartTex && pOrigPartTex && pOrigPartTex->GetTextureName() && pOrigPartTex->GetTextureName()[0])
+            arNpcData.pOrigHeadTex = pOrigPartTex->GetTextureName();
 #endif
         arNpcData.pModel.Add(pPartModel);
         arNpcData.pTexture.Add(pPartTex);

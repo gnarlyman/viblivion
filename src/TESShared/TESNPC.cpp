@@ -2367,10 +2367,13 @@ void TESNPC::FixNPCNormals(TESObjectREFR* apRef)
     do
     {
         TESModel* pPartModel = GetFormRace()->GetHeadPartModel((RACE_HEAD_PART)i);
-        TESTexture* pPartTex = GetFormRace()->GetHeadPartTexture((RACE_HEAD_PART)i);
+        TESTexture* pOrigPartTex = GetFormRace()->GetHeadPartTexture((RACE_HEAD_PART)i);
+        TESTexture* pPartTex = pOrigPartTex;
 #ifdef VIBLIVION_OBSE
         pPartModel = OBSEHooks::BlockheadGetHeadModel(GetFormRace(), this, i, pPartModel);
         pPartTex = OBSEHooks::BlockheadGetHeadTexture(GetFormRace(), this, i, pPartTex);
+        if (i == 0 && pPartTex != pOrigPartTex && pOrigPartTex && pOrigPartTex->GetTextureName() && pOrigPartTex->GetTextureName()[0])
+            npcdata.pOrigHeadTex = pOrigPartTex->GetTextureName();
 #endif
         npcdata.pModel.Add(pPartModel);
         npcdata.pTexture.Add(pPartTex);
@@ -2379,6 +2382,10 @@ void TESNPC::FixNPCNormals(TESObjectREFR* apRef)
             npcdata.spTexBaseMod.Add(GetHeadPartModTexture((RACE_HEAD_PART)i));
         i++;
     } while (i < 9);
+#ifdef VIBLIVION_OBSE
+    npcdata.pLeftEye = npcdata.pModel.m_pBase[7];
+    npcdata.pRightEye = npcdata.pModel.m_pBase[8];
+#endif
     npcdata.bFaceGenTexturing = TESRace::bFaceGenTexturing.uValue.b;
     BSFaceGenManager::PrepareHeadForShaders((BSFaceGenNiNode*)(BSFaceGenNiNode*)spHeadBiped, npcdata);
     BSFaceGenManager::PrepareHeadForShaders((BSFaceGenNiNode*)(BSFaceGenNiNode*)spHeadSkinned, npcdata);
