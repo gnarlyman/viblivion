@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/MenuConsole.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "Gamebryo2.0/CORELIBS/NiMain/NiMaterialProperty.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiNode.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiTArray.h"
@@ -774,6 +777,9 @@ bool MenuConsole::Idle(SInt32 aiKey)
             Menu::RemoveFromXMLArchive("Data\\Menus\\strings.xml", 0);
             Tile* pStrings = pim->GetMenusRoot()->ReadFile("Data\\Menus\\strings.xml");
             pStrings->SetParent(0, 0);
+#ifdef VIBLIVION_OBSE
+            OBSEHooks::MenuQueLoadStrings(pStrings);
+#endif
             pim->pStringRoot = pStrings;
         }
         else if (!_mbsnbicmp((unsigned char*)pubuf, (unsigned char*)"reload HUDReticle", 0x11))

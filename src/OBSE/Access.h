@@ -8,6 +8,8 @@
 struct OBSEAccess
 {
 	// interface
+	OBSE_FIELD(Reticle, InterfaceManager, pTargetReticle)
+	OBSE_FIELD(CursorPosition, InterfaceManager, sCursorPos)
 	OBSE_FIELD(Tile_xTraits, Tile, xTraits)
 	OBSE_FIELD(TileValue_bIsNumber, Tile::Value, bIsNumber)
 	OBSE_FIELD(MessageMenu_pText, MessageMenu, pText)

@@ -25,6 +25,13 @@ class SigilStoneMenu : public Menu
     // FUNCTION PC1.2.1 0x005D48A0 XB1.2.1 ? PC1.2 0x005D4670 PC1.1 F0x00595420 PC1.0 F0x00595620 XB1.0 ?.
     void ErrorMessage(BSStringT<char> sMessage);
 public:
+#ifdef VIBLIVION_OBSE
+    EditableTextField* MenuQueEditor(Tile*& tile) override
+    {
+        tile = pSigilStoneName;
+        return pNameTextField;
+    }
+#endif
     // Enum src: OR PDB.
     // Type location src: OR PDB.
     enum enumIDs

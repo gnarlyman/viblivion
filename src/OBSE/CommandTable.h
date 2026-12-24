@@ -162,6 +162,7 @@ public:
 
 	SCRIPT_FUNCTION* GetByName(const char* name);
 	SCRIPT_FUNCTION* GetByOpcode(UInt32 opcode);
+	UInt32 GetPluginBase(const SCRIPT_FUNCTION* cmd) const;
 
 	UInt32	GetMaxID(void) { return m_baseID + (UInt32)m_commands.size(); }
 	void	SetCurID(UInt32 id) { m_curID = id; }

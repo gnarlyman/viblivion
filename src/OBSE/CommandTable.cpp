@@ -2176,6 +2176,14 @@ SCRIPT_FUNCTION* CommandTable::GetByOpcode(UInt32 opcode)
 	return (UInt32)cmd->eOutput == opcode ? cmd : NULL;
 }
 
+UInt32 CommandTable::GetPluginBase(const SCRIPT_FUNCTION* cmd) const
+{
+	if (!cmd)
+		return 0;
+	auto it = m_parentPlugins.find(cmd->eOutput);
+	return it == m_parentPlugins.end() ? 0 : it->second;
+}
+
 CommandReturnType CommandTable::GetReturnType(const SCRIPT_FUNCTION* cmd)
 {
 	OpcodeReturnTypeMap::iterator iter = m_returnTypes.find(cmd->eOutput);

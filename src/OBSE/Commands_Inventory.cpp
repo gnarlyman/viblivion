@@ -1,4 +1,5 @@
 #include "OBSE/obse_prefix.h"
+#include "OBSE/PluginManager.h"
 #include "OBSE/Hooks.h"
 #include "OBSE/Commands_Inventory.h"
 #include "OBSE/ParamInfos.h"
@@ -3684,43 +3685,24 @@ static bool Cmd_IsBipedIconPathValid_Execute(COMMAND_ARGS)
 	return IsBipedPathValid_Execute(PASS_COMMAND_ARGS, true);
 }
 
-static bool IsBuiltinExtensionDllPath(const char* rawPath)
+static bool IsBuiltinExtensionDllPath(std::string path)
 {
-	if (!rawPath || !rawPath[0])
+	for (char& c : path)
+		c = c == '/' ? '\\' : (char)tolower((unsigned char)c);
+	while (path.starts_with(".\\"))
+		path.erase(0, 2);
+	while (!path.empty() && path.front() == '\\')
+		path.erase(0, 1);
+	if (path.starts_with("data\\"))
+		path.erase(0, 5);
+	constexpr std::string_view prefix = "obse\\plugins\\";
+	if (!path.starts_with(prefix) || !path.ends_with(".dll") || path.size() <= prefix.size() + 4)
 		return false;
-
-	const char* p = rawPath;
-	if (p[0] == '.' && (p[1] == '\\' || p[1] == '/'))
-		p += 2;
-	while (*p == '\\' || *p == '/')
-		++p;
-
-	std::string norm;
-	norm.reserve(strlen(p));
-	for (; *p; ++p)
-	{
-		char c = (*p == '/') ? '\\' : *p;
-		norm.push_back((char)tolower((unsigned char)c));
-	}
-
-	if (norm.compare(0, 5, "data\\") == 0)
-		norm.erase(0, 5);
-
-	const char kPrefix[] = "obse\\plugins\\";
-	const size_t kPrefixLen = sizeof(kPrefix) - 1;
-	const size_t kSuffixLen = 4; // ".dll"
-	if (norm.size() <= kPrefixLen + kSuffixLen)
-		return false;
-	if (norm.compare(0, kPrefixLen, kPrefix) != 0)
-		return false;
-	if (norm.compare(norm.size() - kSuffixLen, kSuffixLen, ".dll") != 0)
-		return false;
-
-	std::string stem = norm.substr(kPrefixLen, norm.size() - kPrefixLen - kSuffixLen);
-	if (stem.empty() || stem.find('\\') != std::string::npos)
-		return false;
-
-	return g_pluginManager.GetInfoByName(stem.c_str()) != NULL;
+	auto stem = path.substr(prefix.size(), path.size() - prefix.size() - 4);
+	if (stem.find('\\') == std::string::npos && g_pluginManager.GetInfoByName(stem.c_str()))
+		return true;
+	return (stem == "obse_kyoma_menuque" || stem == "menuque" || stem == "menuque\\submodule.game") &&
+		g_pluginManager.GetInfoByName("OBSE_Kyoma_MenuQue");
 }
 
 static bool Cmd_FileExists_Execute(COMMAND_ARGS)

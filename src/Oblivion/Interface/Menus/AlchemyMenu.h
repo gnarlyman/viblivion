@@ -23,6 +23,13 @@ class AlchemyMenu : public Menu
 #endif
     friend class RepairMenu;
 public:
+#ifdef VIBLIVION_OBSE
+    EditableTextField* MenuQueEditor(Tile*& tile) override
+    {
+        tile = pNameText;
+        return pNameTextField;
+    }
+#endif
     // GLOBAL PC1.2.1 0x00B3B270 XB1.2.1 ? PC1.2 0x00B3B270 PC1.1 0x00AFBAE8 PC1.0 0x00AE2540 XB1.0 ?. Name src: OR PDB
     static SInt32 iSlot;
     // Enum src: OR PDB.

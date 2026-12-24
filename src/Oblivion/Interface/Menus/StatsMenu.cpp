@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/StatsMenu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include <intrin.h>
 #include <mbstring.h>
 #include "Oblivion/AI/Actor.h"
@@ -410,8 +413,12 @@ void StatsMenu::DoEnter(SInt32 aiID, Tile* apTarget)
         if (aiID != 0x22)
             return;
         ActorValue::Index eactval = (ActorValue::Index)(SInt32)apTarget->GetFloat(Tile::eUser6);
+#ifdef VIBLIVION_OBSE
+        auto pskill = OBSEHooks::MenuQueSkill(eactval);
+#else
         char iindex = ActorValue::ToArrayIndex(ActorValue::SKILL, eactval);
         TESSkill* pskill = pDataHandler->GetSkill(iindex);
+#endif
         if (pskill)
         {
             Tile* pPop = pPopup;
@@ -420,7 +427,11 @@ void StatsMenu::DoEnter(SInt32 aiID, Tile* apTarget)
             BSStringT<char> temp;
             temp.SPrintF("%s\n\n%s%s\n\n%s%s", pskill->GetDescription(0, DESC_ID), sGoverningAttribute.String(),
                          ActorValue::GetActorValueName((ActorValue::Index)pskill->GetAttribute()), sSkillLevel.String(),
+#ifdef VIBLIVION_OBSE
+                         SkillLevel::GetSkillLevelName(SkillLevel::GetSkillLevel(OBSEHooks::MenuQueSkillLevel(pskill, true))));
+#else
                          SkillLevel::GetSkillLevelName(pPlayer->GetSkillLevel(eactval)));
+#endif
             pPopup->Set(Tile::eUser3, temp.m_data);
             SInt32 damage = eactval == ActorValue::HANDTOHAND ? pPlayer->GetAttackDamage() : -1;
             Tile* pDamagePop = pPopup;
@@ -456,6 +467,16 @@ void StatsMenu::UpdatePlayerName()
 // Fills the skill list, major skills first.
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x005DC630 XB1.2.1 0x82361CA0 PC1.2 0x005DC420 PC1.1 0x005CCB50 PC1.0 0x005CCCD0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+static void SetSkillValues(Tile* row, ActorValue::Index skill)
+{
+    float base = (float)pPlayer->GetBaseActorValue(skill);
+    float current = (float)pPlayer->GetActorValue(skill);
+    bool menuQue = OBSEHooks::MenuQueEnabled();
+    row->Set(Tile::eUser3, menuQue ? base : current);
+    row->Set(Tile::eUser7, menuQue ? current : base);
+}
+#endif
 void StatsMenu::AddSkills()
 {
     char picon[0x104];
@@ -509,13 +530,36 @@ void StatsMenu::AddSkills()
         const char* pActorValueName = ActorValue::GetActorValueName((ActorValue::Index)eactorvalue);
         pnew->SetName(pActorValueName);
         pnew->Set(Tile::eListIndex, (float)ipos);
+#ifndef VIBLIVION_OBSE
         pnew->Set(Tile::eUser3, (float)pPlayer->GetActorValue((ActorValue::Index)eactorvalue));
+#endif
         pnew->Set(Tile::eUser4, ActorValue::GetActorValueName((ActorValue::Index)eactorvalue));
         pnew->Set(Tile::eUser5, picon);
         pnew->Set(Tile::eUser6, (float)(SInt32)eactorvalue);
+#ifndef VIBLIVION_OBSE
         pnew->Set(Tile::eUser7, (float)pPlayer->GetBaseActorValue((ActorValue::Index)eactorvalue));
+#endif
         UpdateActorValue((ActorValue::Index)eactorvalue);
     }
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueExtraRows(this, pPage, pPage3Pane, iminors);
+    if (OBSEHooks::MenuQuePatchStats() && pPage3ScrollBar && pPage3Pane->xChildren.GetSize() > 21)
+    {
+        auto y = pPage3Pane->GetOrCreateValue(Tile::eY);
+        if (!y->pActions->pNextAction)
+        {
+            float height = pAllSkills[0] ? pAllSkills[0]->GetFloat(Tile::eHeight) : 0;
+            y->AddAction(pPage3ScrollBar, Tile::eUser7, Tile::eCopy);
+            y->Set(height > 0 ? -height : -32.0f, Tile::eMult);
+        }
+        auto range = pPage3ScrollBar->GetOrCreateValue(Tile::eUser2);
+        if (!range->pActions->pNextAction)
+        {
+            float rows = (float)pPage3Pane->xChildren.GetSize() + (imajors ? 1 : 0);
+            range->Set(fmaxf(0.0f, rows - pPage3ScrollBar->GetFloat(Tile::eUser8)));
+        }
+    }
+#endif
 }
 
 // Name src: OR PDB.
@@ -541,7 +585,11 @@ void StatsMenu::UpdateFactions()
             if (pitem->pFaction->GetHidden())
                 continue;
             const char* pTitle = pitem->pFaction->GetRankName(pitem->cRank, pPlayer->GetSex());
+#ifdef VIBLIVION_OBSE
+            if (!OBSEHooks::MenuQueRankText() && pTitle && !strcmp(pTitle, "DUMMY"))
+#else
             if (!_mbscmp((const unsigned char*)pTitle, (const unsigned char*)"DUMMY"))
+#endif
                 continue;
             Tile* pnew = RenderTemplate(pPage4Pane, "stat_faction_template", 0);
             if (!pnew)
@@ -561,8 +609,15 @@ void StatsMenu::UpdateFactions()
             ptext[0xFF] = 0;
             pnew->SetName(ptext);
             pnew->Set(Tile::eUser1, pname);
+#ifdef VIBLIVION_OBSE
+            const char* fallback = OBSEHooks::MenuQueRankText();
+            const char* next = pitem->pFaction->GetRankName(pitem->cRank + 1, pPlayer->GetSex());
+            pnew->Set(Tile::eUser2, fallback && (!pTitle || !*pTitle || !strcmp(pTitle, "DUMMY")) ? fallback : pTitle);
+            pnew->Set(Tile::eUser3, fallback && (!next || !*next || !strcmp(next, "DUMMY")) ? fallback : next);
+#else
             pnew->Set(Tile::eUser2, pitem->pFaction->GetRankName(pitem->cRank, pPlayer->GetSex()));
             pnew->Set(Tile::eUser3, pitem->pFaction->GetRankName(pitem->cRank + 1, pPlayer->GetSex()));
+#endif
             pnew->Set(Tile::eUser4, pitem->pFaction->GetRankInsignia(pitem->cRank));
             pnew->Set(Tile::eUser5, 2.0f);
         } while (xelem);
@@ -728,8 +783,12 @@ void StatsMenu::UpdateActorValue(ActorValue::Index aiWhich)
     {
         pAllSkills[uiIndex]->Set(Tile::eUser1, 1.0f);
         pAllSkills[uiIndex]->Set(Tile::eUser2, pPlayer->GetSkillProgression((ActorValue::Index)aiWhich));
+#ifdef VIBLIVION_OBSE
+        SetSkillValues(pAllSkills[uiIndex], (ActorValue::Index)aiWhich);
+#else
         pAllSkills[uiIndex]->Set(Tile::eUser3, (float)pPlayer->GetActorValue((ActorValue::Index)aiWhich));
         pAllSkills[uiIndex]->Set(Tile::eUser7, (float)pPlayer->GetBaseActorValue((ActorValue::Index)aiWhich));
+#endif
     }
     if (aiWhich == ActorValue::VALUE_NONE)
     {
@@ -740,8 +799,12 @@ void StatsMenu::UpdateActorValue(ActorValue::Index aiWhich)
                 continue;
             (*ppTile)->Set(Tile::eUser1, 1.0f);
             (*ppTile)->Set(Tile::eUser2, pPlayer->GetSkillProgression((ActorValue::Index)eactorvalue));
+#ifdef VIBLIVION_OBSE
+            SetSkillValues((*ppTile), (ActorValue::Index)eactorvalue);
+#else
             (*ppTile)->Set(Tile::eUser3, (float)pPlayer->GetActorValue((ActorValue::Index)eactorvalue));
             (*ppTile)->Set(Tile::eUser7, (float)pPlayer->GetBaseActorValue((ActorValue::Index)eactorvalue));
+#endif
             SInt32 ipos;
             if (pPlayer->GetClass() && pPlayer->GetClass()->IsMajorSkill((ActorValue::Index)eactorvalue))
                 ipos = imajors++;

@@ -68,7 +68,7 @@ static UInt32 ModSkillAdvanceCount(PlayerCharacter* pc, UInt32 valSkill, SInt32 
 }
 
 // OBSE's PlayerCharacter::ChangeExperience(skill, amount)
-static void ChangeExperience(PlayerCharacter* pc, UInt32 valSkill, float expChange)
+void ChangeExperience(PlayerCharacter* pc, UInt32 valSkill, float expChange)
 {
 	float& curExperience = pc->fSkillUsage[valSkill - kActorVal_Armorer];
 	float curSkillLevel = pc->GetBaseActorValue((ActorValue::Index)valSkill);

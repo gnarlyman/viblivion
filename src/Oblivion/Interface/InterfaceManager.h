@@ -227,6 +227,9 @@ public:
     // Removes the fade timer of a menu.
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00583CF0 XB1.2.1 0x822E00D0 PC1.2 0x00583C40 PC1.1 0x00576F30 PC1.0 0x005770F0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    static void SetFadeMode(void* index, UInt8 mode);
+#endif
     static void ClearTimer(void* apIndex);
     // Starts a timer for a menu, replacing its old one.
     // Name & args & locals src: OR PDB.
@@ -715,6 +718,9 @@ public:
     }
 
     void* pIndex;                    // 00. Name src: OR PDB
+#ifdef VIBLIVION_OBSE
+    UInt8 fadeMode = 0;
+#endif
     float fElapsed;                   // 04. Name src: OR PDB
     float fEnd;                   // 08. Name src: OR PDB
     Timer* pPrev;  // 0C head: tail node. Name src: OR PDB
