@@ -772,9 +772,6 @@ Tile* Menu::RenderTemplate(Tile* apParent, const char* axName, Tile* apLast)
     Tile* preturn_val = 0;
     if (apLast)
         pLastTile = apLast;
-#ifdef VIBLIVION_OBSE
-    Tile::TileTemplate* ptemplate = FindTemplate(axName);
-#else
     Tile::TileTemplate* ptemplate = 0;
     for (BSSimpleList<Tile::TileTemplate*>* plist = &xTemplates; plist; plist = plist->m_pkNext)
     {
@@ -782,7 +779,6 @@ Tile* Menu::RenderTemplate(Tile* apParent, const char* axName, Tile* apLast)
         if (ptemplate && !ptemplate->xName.CompareI(axName))
             break;
     }
-#endif
     if (ptemplate)
     {
 #ifdef VIBLIVION
