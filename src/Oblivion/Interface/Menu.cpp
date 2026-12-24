@@ -274,6 +274,7 @@ Menu::~Menu()
 {
 #ifdef VIBLIVION_OBSE
     OBSEHooks::MenuQueClose(this);
+    InterfaceManager::ClearTimer(this);
 #endif
     if (iIsModal)
         InterfaceManager::Instance(false, true)->PopFromEnterStack(this->iIsModal, 1);
