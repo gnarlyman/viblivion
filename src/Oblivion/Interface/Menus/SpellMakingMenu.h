@@ -24,6 +24,13 @@ class SpellMakingMenu : public Menu
     void ApplyName();
 #endif
 public:
+#ifdef VIBLIVION_OBSE
+    EditableTextField* MenuQueEditor(Tile*& tile) override
+    {
+        tile = pSpellNameText;
+        return pNameTextField;
+    }
+#endif
     // Enum src: OR PDB.
     // Type location src: OR PDB.
     enum enumIDs

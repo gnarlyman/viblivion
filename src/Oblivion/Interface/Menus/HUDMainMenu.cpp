@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/HUDMainMenu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSHavok/bhkBlendController.h"
 #ifdef VIBLIVION
 #include "RenderThread.h"
@@ -999,7 +1002,11 @@ struct HUDIconPending
     float fRemaining;   // -1: disease, no time bar
     float fPct;
 };
+#ifdef VIBLIVION_OBSE
+static HUDIconPending s_akIconPending[255];
+#else
 static HUDIconPending s_akIconPending[8];   // activeFX holds 8 icons at most
+#endif
 static UInt32 s_uiIconPending;
 
 static void HUDApplyIconTime(Tile* apTile, float afRemaining, float afPct)
@@ -1047,7 +1054,11 @@ static void HUDHoldIconTime(Tile* apTile, float afRemaining, float afPct)
         i++;
     if (i == s_uiIconPending)
     {
+#ifdef VIBLIVION_OBSE
+        if (i >= 255)
+#else
         if (i == 8)
+#endif
             return;
         s_uiIconPending++;
     }
@@ -1096,7 +1107,11 @@ void HUDMainMenu::UpdateActiveEffectIconList(ActiveEffect* apEffect, bool abDele
     }
     if (uiIndex == activeFX.m_uiSize)
     {
+#ifdef VIBLIVION_OBSE
+        if (uiIndex >= (UInt32)OBSEHooks::MenuQueGetActiveEffectLimit(8))
+#else
         if (uiIndex >= 8)
+#endif
             return;
 #ifdef VIBLIVION
         RenderThreadTouch(RT_TOUCH_GENERAL);

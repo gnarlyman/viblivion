@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/AI/PlayerCharacter.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSHavok/bhkBlendController.h"
 #ifdef VIBLIVION
 #include "RenderThread.h"
@@ -8281,6 +8284,8 @@ void PlayerCharacter::AdvanceSkill(TESSkill* apSkill, bool abUsedBook, bool abSh
 {
     IncMiscStat(MSL_SKILL_INCREASES, 1);
 #ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueAdvanceSkill(apSkill))
+        return;
     OBSEHooks::SkillUp(apSkill->GetIndex());  // OBSE's OnSkillUp event
 #endif
     if (!abUsedBook)

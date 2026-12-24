@@ -139,6 +139,9 @@ private:
     UInt8 ucIndex;                  // 60 index of the entry in its stage. Name src: OR PDB
     bool m_bHasLogEntry;                    // 61 set by CNAM. Name src: OR PDB
 public:
+#ifdef VIBLIVION_OBSE
+    bool HasLogEntry() const { return m_bHasLogEntry; }
+#endif
     UInt8 pad62[2];                 // 62. Name src: inferred
 private:
     Date* m_pLogDate;       // 64. Name src: OR PDB

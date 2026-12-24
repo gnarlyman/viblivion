@@ -1,4 +1,10 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Tile.cpp).
+#ifdef VIBLIVION_OBSE
+#include <string>
+#include <vector>
+#include <algorithm>
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSShared/BSAssert.h"
 #ifdef VIBLIVION
 #include "Port/PortLog.h"
@@ -414,6 +420,10 @@ float Tile::GetRealDepth()
 // FUNCTION PC1.2.1 0x00589110 XB1.2.1 0x822EAAE0 PC1.2 0x005890A0 PC1.1 0x0057BD10 PC1.0 0x0057BEF0 XB1.0 ?.
 XMLStorage* Tile::AddIncludeDirectives(XMLStorage* apdata, bool abdelete)
 {
+#ifdef VIBLIVION_OBSE
+    if (!apdata)
+        return 0;
+#endif
     SInt32 datalen = apdata->iFileSize;
     char* oldbuffer = 0;
     char* data = apdata->pXMLData;
@@ -445,7 +455,11 @@ XMLStorage* Tile::AddIncludeDirectives(XMLStorage* apdata, bool abdelete)
                 break;
             for (; i < datalen; n++, i++)
             {
+#ifdef VIBLIVION_OBSE
+                if (n >= 0x103 || data[i] < ' ' || data[i] == '"')
+#else
                 if (n >= 0x103 || data[i] <= ' ' || data[i] == '"')
+#endif
                     break;
                 fname[n] = data[i];
             }
@@ -594,9 +608,27 @@ Tile* Tile::GetTileByName(Tile* apTarget, const char* apName)
     case 0x6B:
         return (Tile*)apTarget->GetMenu()->GetLastTile();
     case 0x1389:
+#ifdef VIBLIVION_OBSE
+        if (*pparam)
+        {
+            char* end;
+            long count = strtol(pparam, &end, 10);
+            while (apTarget && !*end && count > 0)
+            {
+                apTarget = apTarget->GetParent();
+                --count;
+            }
+            if (!apTarget)
+                return 0;
+        }
+#endif
         return apTarget->pParent;
     case 0x138A:
         return apTarget;
+#ifdef VIBLIVION_OBSE
+    case 0x138B:
+        return OBSEHooks::MenuQueActive(apTarget, pparam);
+#endif
     case 0x138C:
         if (!pparam[0])
         {
@@ -645,6 +677,20 @@ Tile* Tile::GetTileByName(Tile* apTarget, const char* apName)
     case 0x138E:
         return InterfaceManager::Instance(false, true)->GetMenusRoot();
     case 0x138F:
+#ifdef VIBLIVION_OBSE
+        if (*pparam)
+        {
+            auto root = InterfaceManager::Instance(false, true)->GetStringRoot();
+            if (root)
+                for (auto pos = root->xChildren.GetHeadPos(); pos;)
+                {
+                    Tile* child = root->xChildren.GetNext(pos);
+                    if (child->GetName() && !_stricmp(child->GetName(), pparam))
+                        return child;
+                }
+            return 0;
+        }
+#endif
         return InterfaceManager::Instance(false, true)->GetStringRoot();
     }
     if (apTarget)
@@ -901,9 +947,59 @@ void Tile::SetMenuDeleting()
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0058CF40 XB1.2.1 0x822EAEA8 PC1.2 0x0058CEA0 PC1.1 0x0057FF80 PC1.0 0x00580130 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+static thread_local Menu* insertionMenu;
+static std::vector<Tile::Action*> activeLinks;
+
+void Tile::Action::Bind(Value* source)
+{
+    if (pPrevReaction)
+        pPrevReaction->pNextReaction = pNextReaction;
+    if (pNextReaction)
+        pNextReaction->pPrevReaction = pPrevReaction;
+    pPrevReaction = source ? source->pReactions : 0;
+    pNextReaction = pPrevReaction ? pPrevReaction->pNextReaction : 0;
+    if (pNextReaction)
+        pNextReaction->pPrevReaction = this;
+    if (pPrevReaction)
+        pPrevReaction->pNextReaction = this;
+    uValue.fValue = source ? source->fValue : 0.0f;
+}
+
+void Tile::RebindActive()
+{
+    for (Action* op : activeLinks)
+    {
+        Action* root = op;
+        while (root->pPrevAction)
+            root = root->pPrevAction;
+        auto owner = root->uValue.pValue;
+        auto target = GetTileByName(owner->pParent, op->literal.String());
+        auto source = target ? target->GetOrCreateValue(op->activeTrait) : 0;
+        Action* reaction = op->pPrevReaction;
+        while (reaction && reaction->pPrevReaction)
+            reaction = reaction->pPrevReaction;
+        if ((reaction ? reaction->uValue.pValue : 0) != source)
+        {
+            op->Bind(source);
+            owner->DoAll(true);
+        }
+    }
+}
+#endif
 void Tile::ConnectTraitsToTree(TileTemplate* apTemplate)
 {
+#ifdef VIBLIVION_OBSE
+    ConnectTraitsToTree(apTemplate, 0);
+}
+
+void Tile::ConnectTraitsToTree(TileTemplate* apTemplate, Tile* initial)
+{
+    std::vector<Value*> modified;
+    Tile* ptile = initial;
+#else
     Tile* ptile = 0;
+#endif
     Tile* first = 0;
     SInt32 itrait = 0;
     NiTListIterator pos = apTemplate->xList.GetHeadPos();
@@ -911,6 +1007,20 @@ void Tile::ConnectTraitsToTree(TileTemplate* apTemplate)
     {
         TileTemplateItem* pitem = (TileTemplateItem*)apTemplate->xList.GetNext(pos);
         UInt32 type = pitem->iCmd;
+#ifdef VIBLIVION_OBSE
+        if (initial && ptile == initial && (type == eTraitStart || type == eSimpleTrait))
+        {
+            int id = type == eTraitStart ? (int)pitem->fVal : pitem->u.iTA;
+            auto value = GetOrCreateValue(id);
+            value->ClearActions();
+            modified.push_back(value);
+            bIsMenuLoading = true;
+        }
+#endif
+#ifdef VIBLIVION_OBSE
+        if (!ptile && type != eTileStart)
+            continue;
+#endif
         if (type == 0x28)
         {
             ptile = pitem->u.pTile;
@@ -921,6 +1031,10 @@ void Tile::ConnectTraitsToTree(TileTemplate* apTemplate)
         else if (type == 0x2D)
         {
             Tile::bIsMenuLoading = false;
+#ifdef VIBLIVION_OBSE
+            if (!ptile || ptile == initial)
+                break;
+#endif
             void* xelem = ptile->xTraits.GetHeadPos();
             while (xelem)
             {
@@ -976,7 +1090,13 @@ void Tile::ConnectTraitsToTree(TileTemplate* apTemplate)
             {
                 UInt32 action = pitem->u.iTA;
                 float fValue = pitem->fVal;
+#ifdef VIBLIVION_OBSE
+                auto op = ptile->GetOrCreateValue(itrait)->Set(fValue, (enumAction)action);
+                if (op && !pitem->namedValue && pitem->xStr.Length() && (action == eCopy || action >= 2028))
+                    op->literal = pitem->xStr;
+#else
                 ptile->GetOrCreateValue(itrait)->Set(fValue, (enumAction)action);
+#endif
             }
             else
                 Warning("Action defined outside of any trait.");
@@ -986,6 +1106,17 @@ void Tile::ConnectTraitsToTree(TileTemplate* apTemplate)
             if (itrait)
             {
                 Tile* target = Tile::GetTileByName(ptile, pitem->xStr.String());
+#ifdef VIBLIVION_OBSE
+                if (pitem->xStr.Length() >= 7 && !_strnicmp(pitem->xStr.String(), "active(", 7) && OBSEHooks::MenuQueEnabled())
+                {
+                    auto op = ptile->GetOrCreateValue(itrait)->Set(0.0f, (enumAction)pitem->u.iTA);
+                    op->literal = pitem->xStr;
+                    op->activeTrait = (int)pitem->fVal;
+                    activeLinks.push_back(op);
+                    op->Bind(target ? target->GetOrCreateValue(op->activeTrait) : 0);
+                    continue;
+                }
+#endif
                 if (target)
                     ptile->Set(itrait, target, (SInt32)pitem->fVal, pitem->u.iTA);
             }
@@ -1007,6 +1138,14 @@ void Tile::ConnectTraitsToTree(TileTemplate* apTemplate)
                 Warning("Action ended outside of any trait.");
         }
     }
+#ifdef VIBLIVION_OBSE
+    if (initial)
+    {
+        bIsMenuLoading = false;
+        for (auto value : modified)
+            value->DoAll(true);
+    }
+#endif
 }
 
 // Name src: OR PDB.
@@ -1015,6 +1154,9 @@ void Tile::Release()
 {
 #ifdef VIBLIVION
     RenderThreadTouch(RT_TOUCH_GENERAL);   // the render thread updates the menu tree this frees (breath menu)
+#endif
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueOnTileDestroyed(this);
 #endif
     SetMenuDeleting();
     InterfaceManager* pim = InterfaceManager::Instance(false, true);
@@ -1076,8 +1218,15 @@ Tile* Tile::GetChildByName(const char* apName)
 // FUNCTION PC1.2.1 0x0058CA00 XB1.2.1 0x822EFAD0 PC1.2 0x0058C960 PC1.1 0x0057FAB0 PC1.0 0x0057FC60 XB1.0 ?.
 void Tile::Value::Set(float afValue)
 {
+#ifdef VIBLIVION_OBSE
+    bool changedType = !bIsNumber;
+    bIsNumber = true;
+    emptyString = false;
+    if (changedType || fValue != afValue || iIndex == 0xFDE)
+#else
     bIsNumber = true;
     if (fValue != afValue || iIndex == 0xFDE)
+#endif
     {
 #ifdef VIBLIVION
         if (xString.String() || pActions->pNextAction)
@@ -1096,6 +1245,11 @@ void Tile::Value::Set(const char* apString)
 {
     bool bwasNumber = bIsNumber;
     bIsNumber = false;
+#ifdef VIBLIVION_OBSE
+    bool empty = !apString || !*apString;
+    bwasNumber |= empty != emptyString;
+    emptyString = empty;
+#endif
     BSStringT<char> xtemp(apString);
     if (!xtemp.m_data || !xtemp.Length())
         xtemp = " ";
@@ -1367,6 +1521,13 @@ void Tile::Value::OnChange()
     Action* pOp;
     for (pOp = pReactions->pNextReaction; pOp; pOp = pOp->pNextReaction)
     {
+#ifdef VIBLIVION_OBSE
+        if (OBSEHooks::MenuQueEnabled())
+        {
+            pOp->uValue.fValue = fValue;
+            continue;
+        }
+#endif
         if (IsString())
         {
             Action* pRoot = pOp;
@@ -1617,6 +1778,10 @@ Tile* Tile::SearchForTileByID(Tile* apTarget, SInt32 aiID)
 // FUNCTION PC1.2.1 0x005888E0 XB1.2.1 INLINEE PC1.2 0x005888B0 PC1.1 0x0057C080 PC1.0 0x0057C260 XB1.0 ?.
 Tile::Action::~Action()
 {
+#ifdef VIBLIVION_OBSE
+    if (activeTrait)
+        activeLinks.erase(std::remove(activeLinks.begin(), activeLinks.end(), this), activeLinks.end());
+#endif
     Action* pRoot = this;
     while (pRoot->pPrevAction)
         pRoot = pRoot->pPrevAction;
@@ -1658,6 +1823,13 @@ Tile::Value::~Value()
     while (pReactions->pNextReaction)
     {
         Action* pNode = pReactions->pNextReaction;
+#ifdef VIBLIVION_OBSE
+        if (pNode->activeTrait)
+        {
+            pNode->Bind(0);
+            continue;
+        }
+#endif
         delete pNode;
     }
     delete pReactions;
@@ -1727,6 +1899,16 @@ Tile::Value* Tile::GetOrCreateValue(SInt32 aiTrait)
     if (pNew)
     {
         pNew->pParent = this;
+#ifdef VIBLIVION_OBSE
+        if (aiTrait >= 4105 && aiTrait <= 4108)
+        {
+            int source = aiTrait == 4108 ? 4101 : eX - (aiTrait - 4105);
+            pNew->fValue = GetFloat(source);
+            for (auto parent = pParent; parent; parent = parent->pParent)
+                if (parent->GetFloat(eLocus) == eTrue)
+                    pNew->fValue += parent->GetFloat(source);
+        }
+#endif
         if (insert_before && xelemLast)
             xTraits.InsertBefore(xelemLast, pNew);
         else
@@ -1894,6 +2076,10 @@ SInt32 Tile::iTextTableNextNew = 10000;
 // FUNCTION PC1.2.1 0x0058CC60 XB1.2.1 0x822EFC90 PC1.2 0x0058CBC0 PC1.1 0x0057FCD0 PC1.0 0x0057FE80 XB1.0 ?.
 Tile::Action* Tile::Value::AddAction(Tile* apSourceTile, SInt32 aeSourceTrait, UInt32 aiActionType)
 {
+#ifdef VIBLIVION_OBSE
+    if (!apSourceTile || aiActionType > 2033)
+        return 0;
+#endif
     if (aeSourceTrait >= 0xFA1 && (aeSourceTrait < Tile::iTextTableNextNew || aeSourceTrait >= 0x2710))
     {
         Action* pLast = pActions;
@@ -1984,6 +2170,36 @@ Tile::FadeControl::FadeControl(Tile* apParent, SInt32 aiTrait, float afStart, fl
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00589980 XB1.2.1 0x822EE250 PC1.2 0x00589900 PC1.1 0x0057CAD0 PC1.0 0x0057CCB0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+int Tile::MenuQueFade(int trait, float start, float end, float speed, UInt8 flags)
+{
+    RenderThreadTouch(RT_TOUCH_GENERAL);
+    if (speed < 0)
+        Set(trait, end - 1);
+    bool removed = false;
+    if (speed <= 0)
+    {
+        for (auto fade = pFadeControls; fade; fade = fade->pNext)
+            if (fade->iTrait == trait)
+            {
+                InterfaceManager::ClearTimer(fade);
+                fade->Terminate();
+                removed = true;
+                break;
+            }
+        if (!speed)
+            return removed ? 1 : -1;
+    }
+    AddFadeControl(trait, start, end, fabsf(speed));
+    for (auto fade = pFadeControls; fade; fade = fade->pNext)
+        if (fade->iTrait == trait)
+        {
+            InterfaceManager::SetFadeMode(fade, flags);
+            return 1;
+        }
+    return -1;
+}
+#endif
 void Tile::AddFadeControl(SInt32 aiTrait, float afStart, float afEnd, float afLength)
 {
 #ifdef VIBLIVION
@@ -2071,6 +2287,13 @@ Tile* Tile::ReadFile(const char* apName)
     Tile* ptile = BuildAndNameTree(pParsedBuild->GetCurrentTemplate());
     if (gb_Parse_Error)
         return 0;
+#ifdef VIBLIVION_OBSE
+    if (!ptile)
+    {
+        MessageHandler::SetDisableWarningMessageBox(bSaved);
+        return 0;
+    }
+#endif
     ptile->ConnectTraitsToTree(pParsedBuild->GetCurrentTemplate());
     if (gb_Parse_Error)
         return 0;
@@ -2111,12 +2334,27 @@ Tile* Tile::ReadFile(const char* apName)
     SInt32 iwarncount = MessageHandler::QWarningCount();
     MessageHandler::SetDisableWarningMessageBox(true);
     Tile::BuildStorage* pParsedBuild = (Tile::BuildStorage*)Tile::ParseFile(apName, 0, 0);
+#ifdef VIBLIVION_OBSE
+    if (!pParsedBuild || gb_Parse_Error)
+    {
+        delete pParsedBuild;
+        MessageHandler::SetDisableWarningMessageBox(bSaved);
+        return 0;
+    }
+#endif
     BS_ASSERT_LINE(pParsedBuild, "C:\\Projects\\tes4\\Oblivion\\Interface\\Tile.cpp", 1449);
     if (gb_Parse_Error)
         return 0;
     Tile* ptile = BuildAndNameTree(pParsedBuild->GetCurrentTemplate());
     if (gb_Parse_Error)
         return 0;
+#ifdef VIBLIVION_OBSE
+    if (!ptile)
+    {
+        MessageHandler::SetDisableWarningMessageBox(bSaved);
+        return 0;
+    }
+#endif
     ptile->ConnectTraitsToTree(pParsedBuild->GetCurrentTemplate());
     if (gb_Parse_Error)
         return 0;
@@ -2154,8 +2392,32 @@ Tile* Tile::ReadFile(const char* apName)
 #endif
 
 #ifdef VIBLIVION
+#ifdef VIBLIVION_OBSE
+void Tile::ReadStringSection(const char* file)
+{
+    gb_Parse_Error = false;
+    auto build = ParseFile(file, 0, 0);
+    if (build && !gb_Parse_Error)
+    {
+        auto body = build->GetCurrentTemplate();
+        auto& items = body->xList;
+        if (items.GetSize() >= 2 && items.GetHead()->iCmd == eTileStart && !items.GetHead()->xStr.CompareI("Strings"))
+        {
+            delete items.RemoveHead();
+            delete items.RemoveTail();
+        }
+        BuildAndNameTree(body);
+        ConnectTraitsToTree(body, this);
+    }
+    delete build;
+    gb_Parse_Error = false;
+}
+#endif
 Tile* Tile::ReadXMLText(const char* apName, const char* apText)
 {
+#ifdef VIBLIVION_OBSE
+    RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
     gb_Parse_Error = false;
     bool bSaved = MessageHandler::QDisableWarningMessageBox();
     MessageHandler::SetDisableWarningMessageBox(true);
@@ -2164,15 +2426,29 @@ Tile* Tile::ReadXMLText(const char* apName, const char* apText)
     memcpy(pCopy, apText, uiSize + 1);
     XMLStorage* pText = new XMLStorage(uiSize, pCopy);
     XMLStorage* pFull = AddIncludeDirectives(pText, true);
+#ifdef VIBLIVION_OBSE
+    insertionMenu = GetMenu();
+#endif
     Tile::BuildStorage* pParsedBuild = Tile::ParseFile(apName, pFull->pXMLData, pFull->iFileSize);
+#ifdef VIBLIVION_OBSE
+    insertionMenu = 0;
+#endif
     if (pFull != pText)
         delete pFull;
     delete pText;
     Tile* ptile = (!gb_Parse_Error && pParsedBuild) ? BuildAndNameTree(pParsedBuild->GetCurrentTemplate()) : 0;
     if (ptile && !gb_Parse_Error)
+#ifdef VIBLIVION_OBSE
+        ConnectTraitsToTree(pParsedBuild->GetCurrentTemplate(), this);
+    if (!ptile || gb_Parse_Error)
+#else
         ptile->ConnectTraitsToTree(pParsedBuild->GetCurrentTemplate());
     if (!ptile || gb_Parse_Error)
+#endif
     {
+#ifdef VIBLIVION_OBSE
+        delete pParsedBuild;
+#endif
         MessageHandler::SetDisableWarningMessageBox(bSaved);
         return 0;
     }
@@ -2200,8 +2476,46 @@ bool Tile::bLoadHiddensAnyway;
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0058B2F0 XB1.2.1 0x822EB240 PC1.2 0x0058B250 PC1.1 0x0057CF20 PC1.0 0x0057D0C0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+void Tile::UpdateLocus(int trait)
+{
+    const int source[] = {eX, eY, eDepth, 4101};
+    if (GetValue(trait))
+    {
+        int id = source[trait - 4105];
+        float value = GetFloat(id);
+        for (Tile* parent = pParent; parent; parent = parent->pParent)
+            if (parent->GetFloat(eLocus) == eTrue)
+                value += parent->GetFloat(id);
+        Set(trait, value);
+    }
+    for (auto pos = xChildren.GetHeadPos(); pos;)
+        xChildren.GetNext(pos)->UpdateLocus(trait);
+}
+#endif
 Tile* Tile::FinalPostParse(SInt32 aiTrait, float afValue, const char* axString)
 {
+#ifdef VIBLIVION_OBSE
+    if (aiTrait >= 4101 && aiTrait <= 4104 && (GetType() == eImage || GetType() == eRect))
+        bfNeedsUpdate |= ebfGeometry;
+    if (aiTrait == 4110 && GetType() == e3D)
+        static_cast<Tile3D*>(this)->SetTime(afValue);
+    if (aiTrait == eX || aiTrait == eY || aiTrait == eDepth || aiTrait == 4101)
+    {
+        int trait = aiTrait == 4101 ? 4108 : 4105 + eX - aiTrait;
+        if (GetValue(trait) || GetFloat(eLocus) == eTrue)
+            UpdateLocus(trait);
+    }
+    if (aiTrait == eLocus)
+        for (int trait = 4105; trait <= 4108; ++trait)
+            UpdateLocus(trait);
+    if (aiTrait == eID && afValue >= 249 && afValue <= 254 && OBSEHooks::MenuQueEnabled())
+    {
+        OBSEHooks::MenuQueWidget(this, (int)afValue);
+        GetValue(eID)->fValue = -1;
+        return this;
+    }
+#endif
     if (aiTrait == 0xFAD || aiTrait == 0xFAC || aiTrait == 0xFAB)
     {
         if (aiTrait == 0xFAB)
@@ -2503,7 +2817,11 @@ void Tile::UpdateChildren(bool abParentWillUpdate)
         if (pChild->GetType() == 0x388)
             ((Tile3D*)pChild)->UpdateSequence(((Tile3D*)pChild)->GetTime());
     }
+#ifdef VIBLIVION_OBSE
+    if (!abParentWillUpdate && bneeds_niupdate && pThis->pModel)
+#else
     if (!abParentWillUpdate && bneeds_niupdate)
+#endif
         pThis->pModel->Update(0.0f, true);
 }
 
@@ -2529,6 +2847,9 @@ static inline Tile::TileTemplateItem* TemplateValueAt(NiTListItem<Tile::TileTemp
 Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apSize)
 {
     Tile::BuildStorage* pNewBuild = new Tile::BuildStorage;
+#ifdef VIBLIVION_OBSE
+    pNewBuild->sourceMenu = insertionMenu;
+#endif
     XMLStorage* pxmlstorage = 0;
     char* data;
     UInt32 datalen;
@@ -2540,7 +2861,14 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
     else
     {
         pxmlstorage = Menu::GetXML(apName, false);
-#ifdef VIBLIVION
+#ifdef VIBLIVION_OBSE
+        if (!pxmlstorage)
+        {
+            delete pNewBuild;
+            gb_Parse_Error = true;
+            return 0;
+        }
+#elif defined(VIBLIVION)
         // GetXML returns nothing for a file it cannot open, which retail then dereferences. Name the file and
         // likely causes (missing Data/mod asset, wrong working dir) instead of claiming Data is always missing.
         if (!pxmlstorage)
@@ -2583,8 +2911,30 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
             pnewxmlstorage = 0;
     }
 
+#ifdef VIBLIVION_OBSE
+    // The tokenizer has several early exits. Only a successful parse transfers ownership.
+    struct ParseCleanup
+    {
+        BuildStorage* build;
+        XMLStorage* file;
+        XMLStorage* expanded;
+        ~ParseCleanup()
+        {
+            delete build;
+            delete file;
+            delete expanded;
+        }
+    } cleanup = {pNewBuild, pxmlstorage, pnewxmlstorage};
+#endif
     for (UInt32 a = 0; a < datalen; a++)
     {
+#ifdef VIBLIVION_OBSE
+        if (b >= sizeof(collect) - 1 || (mode == 1 && !flag && b >= sizeof(tag) - 1))
+        {
+            gb_Parse_Error = true;
+            return 0;
+        }
+#endif
         if (data[a] == '\n')
             ilinenum++;
         if (mode == 0)
@@ -2838,17 +3188,96 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
         }
     }
 
+#ifdef VIBLIVION_OBSE
+    cleanup.build = 0;
+#else
     if (pnewxmlstorage)
         delete pnewxmlstorage;
     if (pxmlstorage)
         delete pxmlstorage;
+#endif
     return pNewBuild;
 }
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0058D2F0 XB1.2.1 0x822EFDC0 PC1.2 0x0058D250 PC1.1 0x00581BB0 PC1.0 0x00581D60 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+static bool DecimalLiteral(const char* p)
+{
+    if (*p == '-')
+        ++p;
+    if (*p < '0' || *p > '9')
+        return false;
+    p += strspn(p, "0123456789");
+    if (*p == '.' && p[1])
+        p += 1 + strspn(p + 1, "0123456789");
+    return !*p;
+}
+
+static std::string DecodeEntities(const char* p)
+{
+    static const struct { const char* key; char value; } entities[] = {
+        {"&newline;", '\n'}, {"&nbsp;", ' '}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}
+    };
+    std::string out;
+    while (*p)
+    {
+        const char* start = p;
+        if (*p == '&')
+            for (const auto& entry : entities)
+                if (!_strnicmp(p, entry.key, strlen(entry.key)))
+                {
+                    out += entry.value;
+                    p += strlen(entry.key);
+                    break;
+                }
+        if (start == p)
+            out += *p++;
+    }
+    return out;
+}
+#endif
 void Tile::TileTemplate::AddPair(SInt32 aiCmd, const char* apStr, SInt32 aiLine, bool aiPreserveStrings)
 {
+#ifdef VIBLIVION_OBSE
+    if (pendingTile)
+    {
+        if (aiCmd != eGroupStart && aiCmd != eGroupEnd && aiCmd != eValue)
+        {
+            if (aiCmd == eName && !hasName)
+            {
+                pendingTile->xStr = apStr;
+                hasName = true;
+            }
+            if (aiCmd == eSrc && !inherited.Length())
+                inherited = apStr;
+            return;
+        }
+        pendingTile = 0;
+        if (inherited.Length())
+        {
+            auto base = pParent->GetSubTemplateByName(inherited.String());
+            if (!base && pParent->sourceMenu)
+                base = pParent->sourceMenu->FindTemplate(inherited.String());
+            if (base && base != this && base->xList.GetSize() >= 2)
+            {
+                auto pos = base->xList.GetHeadPos();
+                base->xList.GetNext(pos);
+                while (pos)
+                {
+                    auto item = base->xList.GetNext(pos);
+                    if (!pos)
+                        break;
+                    auto copy = new TileTemplateItem(item->iCmd, item->fVal, item->xStr.String(),
+                                                     item->iCmd == eTileStart ? 0 : item->u.iTA, item->iLine);
+                    copy->namedValue = item->namedValue;
+                    xList.AddTail(copy);
+                }
+            }
+            inherited.Free();
+        }
+    }
+#endif
     float fvalue = 0.0f;
     if (!aiPreserveStrings)
         fvalue = (float)TextToTrait(apStr);
@@ -2856,6 +3285,28 @@ void Tile::TileTemplate::AddPair(SInt32 aiCmd, const char* apStr, SInt32 aiLine,
         fvalue = (float)(SInt32)AddNewTrait(apStr, (UInt32)-1);
     TileTemplateItem* pitem = new TileTemplateItem(aiCmd, fvalue, apStr, (SInt32)fvalue, aiLine);
 
+#ifdef VIBLIVION_OBSE
+    pitem->namedValue = fvalue != 0;
+    if (aiCmd == eGroupStart && fvalue >= eFirstType && fvalue <= eLastType && OBSEHooks::MenuQueEnabled())
+    {
+        pendingTile = pitem;
+        hasName = false;
+        pitem->iCmd = eTileStart;
+        pitem->xStr.Set("", 0);
+        xList.AddTail(pitem);
+        return;
+    }
+    if (DecimalLiteral(apStr))
+    {
+        if (!fvalue || fvalue == -1.0f)
+            fvalue = (float)atof(apStr);
+        pitem->xStr.Set("", 0);
+        pitem->fVal = fvalue;
+        pitem->u.iTA = (SInt32)fvalue;
+    }
+    else if (aiCmd == eValue && !fvalue && strchr(apStr, '&'))
+        pitem->xStr = DecodeEntities(apStr).c_str();
+#else
     for (UInt32 i = 0;; i++)
     {
         if (i >= strlen(apStr))
@@ -2873,6 +3324,7 @@ void Tile::TileTemplate::AddPair(SInt32 aiCmd, const char* apStr, SInt32 aiLine,
         if ((c < '0' || c > '9') && c != '-' && c != '.')
             break;
     }
+#endif
 
     TileTemplateItem* plast1 = 0;
     TileTemplateItem* plast2 = 0;
@@ -2938,9 +3390,17 @@ void Tile::TileTemplate::AddPair(SInt32 aiCmd, const char* apStr, SInt32 aiLine,
             if (plast1->iCmd == 0xBB9 && plast2 && (plast2->iCmd == 0x1E || plast2->iCmd == 0x14)
                 && plast2->fVal == fvalue)
             {
+#ifdef VIBLIVION_OBSE
+                if ((pitem->fVal >= 4001.0f && pitem->fVal <= 4110.0f) || pitem->u.iTA >= 10000)
+#else
                 if ((pitem->fVal >= 4001.0f && pitem->fVal <= 4097.0f) || pitem->u.iTA >= 10000)
+#endif
                     plast2->iCmd = 0x32;
+#ifdef VIBLIVION_OBSE
+                else if (pitem->fVal >= 2001.0f && pitem->fVal <= 2033.0f)
+#else
                 else if (pitem->fVal >= 2001.0f && pitem->fVal <= 2027.0f)
+#endif
                     plast2->iCmd = 0x37;
                 else
                 {
@@ -2949,6 +3409,9 @@ void Tile::TileTemplate::AddPair(SInt32 aiCmd, const char* apStr, SInt32 aiLine,
                 }
                 plast2->u.iTA = (SInt32)plast2->fVal;
                 plast2->fVal = plast1->fVal;
+#ifdef VIBLIVION_OBSE
+                plast2->namedValue = plast1->namedValue;
+#endif
                 plast2->xStr = plast1->xStr;
                 delete (TileTemplateItem*)xList.RemoveTail();
                 delete pitem;
@@ -2972,7 +3435,11 @@ void Tile::TileTemplate::AddPair(SInt32 aiCmd, const char* apStr, SInt32 aiLine,
     else
     {
         SInt32 a = (SInt32)pitem->u.iTA;
+#ifdef VIBLIVION_OBSE
+        if ((a >= 0xFA1 && a <= 0x100E) || a >= 0x2710)
+#else
         if ((a >= 0xFA1 && a <= 0x1001) || a >= 0x2710)
+#endif
         {
             if (pitem->iCmd == 0xA)
                 pitem->iCmd = 0x1E;
@@ -2981,9 +3448,13 @@ void Tile::TileTemplate::AddPair(SInt32 aiCmd, const char* apStr, SInt32 aiLine,
         }
         else
         {
+#ifdef VIBLIVION_OBSE
+            if (a >= 0x7D1 && a <= 0x7F1)
+#else
             if (a < 0x7D1)
                 a = 0x7EC;
             if (a <= 0x7EB)
+#endif
             {
                 if (pitem->iCmd == 0xA)
                     pitem->iCmd = 0x14;
@@ -3251,6 +3722,41 @@ void Tile::LoadTextTable()
     AddToTable("screen", 0x138E);
     AddToTable("sibling", 0x138C);
     AddToTable("strings", 0x138F);
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueEnabled())
+    {
+        AddToTable("&Scroll;", 249);
+        AddToTable("&FocusBox;", 250);
+        AddToTable("&TextEdit;", 251);
+        AddToTable("&DragRect;", 252);
+        AddToTable("&DragHorizontal;", 253);
+        AddToTable("&DragVertical;", 254);
+        AddToTable("active", 5003);
+        AddToTable("focus", 4098);
+        AddToTable("focussize", 4099);
+        AddToTable("rotation", 4101);
+        AddToTable("rotationx", 4102);
+        AddToTable("rotationy", 4103);
+        AddToTable("rotationp", 4104);
+        AddToTable("locusx", 4105);
+        AddToTable("locusy", 4106);
+        AddToTable("locusdepth", 4107);
+        AddToTable("locusrotation", 4108);
+        AddToTable("ratio", 4109);
+        AddToTable("animtime", 4110);
+        AddToTable("append", 2028);
+        AddToTable("prepend", 2029);
+        AddToTable("cmp", 2030);
+        AddToTable("incl", 2031);
+        AddToTable("tostring", 2032);
+        AddToTable("length", 2033);
+        AddToTable("rot", 4101);
+        AddToTable("rotx", 4102);
+        AddToTable("roty", 4103);
+        AddToTable("rotp", 4104);
+        OBSEHooks::MenuQueRegisterFontEntities();
+    }
+#endif
 }
 
 // Applies the pending changes of a tile to its 3D, one update bit at a time, and returns whether anything
@@ -3413,6 +3919,24 @@ bool Tile::UpdateTile()
                 pvertices[1] = NiPoint3(0.0f, 0.0f, -fwidth);
                 pvertices[2] = NiPoint3(fheight, 0.0f, 0.0f);
                 pvertices[3] = NiPoint3(fheight, 0.0f, -fwidth);
+#ifdef VIBLIVION_OBSE
+                float degrees = GetFloat(4101);
+                if (degrees != 0)
+                {
+                    int pivot = (int)GetFloat(4104);
+                    pivot = pivot < 1 || pivot > 9 ? 4 : pivot - 1;
+                    float x = (pivot % 3) * 0.5f * fheight + GetFloat(4102);
+                    float z = (pivot / 3 - 2) * 0.5f * fwidth + GetFloat(4103);
+                    float angle = -fmodf(degrees, 360.0f) * 0.01745329252f;
+                    float c = cosf(angle), s = sinf(angle);
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        float dx = pvertices[i].x - x, dz = pvertices[i].z - z;
+                        pvertices[i].x = x + c * dx - s * dz;
+                        pvertices[i].z = z + s * dx + c * dz;
+                    }
+                }
+#endif
                 float ftex_width = fheight;
                 float ftex_height = fwidth;
                 NiTexturingProperty* ptex = (NiTexturingProperty*)ptri->GetProperty(NiProperty::TEXTURING);
@@ -3661,6 +4185,46 @@ float CeilF(float afValue);
 // trait of another tile, then refreshes the tile and the values that react to it when the value changed.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x0058BEE0 XB1.2.1 0x822EEF18 PC1.2 0x0058BE40 PC1.1 0x0057EFF0 PC1.0 0x0057F1A0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+// Accept one conversion, with bounded width and precision. XML must never supply
+// extra conversions, length modifiers or arguments to the printf family.
+static std::string FormatTileNumber(float value, std::string format)
+{
+    if (format.size() < 2 || format.front() != '%' || !strchr("dDxXfF", format.back()))
+        return {};
+    size_t n = 1 + strspn(format.c_str() + 1, "-+ #0");
+    if (strspn(format.c_str() + n, "0123456789") > 4)
+        return {};
+    n += strspn(format.c_str() + n, "0123456789");
+    if (format[n] == '.')
+    {
+        size_t digits = strspn(format.c_str() + n + 1, "0123456789");
+        if (digits > 4)
+            return {};
+        n += 1 + digits;
+    }
+    if (n != format.size() - 1 || n > 10)
+        return {};
+    char buffer[1024] = {};
+    char type = format.back();
+    if (type == 'f' || type == 'F')
+        snprintf(buffer, sizeof(buffer), format.c_str(), (double)value);
+    else if (type == 'x' || type == 'X')
+        snprintf(buffer, sizeof(buffer), format.c_str(), (unsigned)(int)value);
+    else
+    {
+        format.back() = 'd';
+        snprintf(buffer, sizeof(buffer), format.c_str(), (int)value);
+    }
+    return buffer;
+}
+
+struct TileString
+{
+    std::string text;
+    bool present = false;
+};
+#endif
 void Tile::Value::DoAll(bool abForceChange)
 {
     if (Tile::bIsMenuLoading && iIndex != 0xFA2)
@@ -3671,6 +4235,18 @@ void Tile::Value::DoAll(bool abForceChange)
     if (IncLoop(this))
         return;
     float fwas = fValue;
+#ifdef VIBLIVION_OBSE
+    const bool extended = OBSEHooks::MenuQueEnabled() && pActions->pNextAction;
+    TileString entry;
+    if (extended && !bIsNumber)
+    {
+        entry.present = true;
+        if (!emptyString && xString.String())
+            entry.text = xString.String();
+    }
+    TileString accumulated;
+    std::vector<TileString> strings;
+#endif
     NiTList<float> xstack;
     for (Action* pact = ((Action*)pActions)->pNextAction; pact; pact = pact->pNextAction)
     {
@@ -3684,11 +4260,24 @@ void Tile::Value::DoAll(bool abForceChange)
             ptemp_act = ptemp_act->pPrevAction;
         Value* psource_value = ptemp_act->uValue.pValue;
         Tile* psource_tile = psource_value->pParent;
+#ifdef VIBLIVION_OBSE
+        TileString rhs;
+        if (extended && itype == eGroupEnd && !strings.empty())
+        {
+            rhs = std::move(accumulated);
+            accumulated = std::move(strings.back());
+            strings.pop_back();
+        }
+#endif
         if (itype == 0xF)
         {
             if (xstack.GetSize())
             {
+#ifdef VIBLIVION_OBSE
+                itype = pact->uValue.iValue;
+#else
                 itype = (UInt32)(uintptr_t)pact->uValue.pValue;
+#endif
                 fval = fValue;
                 fValue = xstack.GetHead();
                 xstack.RemoveHead();
@@ -3696,17 +4285,32 @@ void Tile::Value::DoAll(bool abForceChange)
         }
         if (itype == 0xA)
         {
+#ifdef VIBLIVION_OBSE
+            if (extended)
+            {
+                strings.push_back(std::move(accumulated));
+                accumulated = {};
+            }
+#endif
             xstack.AddHead(fValue);
             continue;
         }
         SInt32 iSuffix = 0;
+#ifdef VIBLIVION_OBSE
+        if (psource_value->iIndex >= 10000 && (!extended || pact->pPrevReaction))
+#else
         if (psource_value->iIndex >= 10000)
+#endif
         {
             xtrait.Set(TraitToText(psource_value->iIndex), 0);
             char ptemp[256];
             memset(ptemp, ' ', sizeof(ptemp) - 1);
             ptemp[sizeof(ptemp) - 1] = 0;
+#ifdef VIBLIVION_OBSE
+            UInt32 i = xtrait.Length() && xtrait.Length() <= sizeof(ptemp) ? xtrait.Length() - 1 : 0;
+#else
             UInt32 i = xtrait.Length() - 1;
+#endif
             while (i)
             {
                 char c = xtrait[i];
@@ -3771,6 +4375,65 @@ void Tile::Value::DoAll(bool abForceChange)
                 fval = pnew_source_value->fValue;
             }
         }
+#ifdef VIBLIVION_OBSE
+        if (extended)
+        {
+            if (pact->pPrevReaction && !psource_value->bIsNumber)
+            {
+                rhs.present = true;
+                if (!psource_value->emptyString && psource_value->xString.String())
+                    rhs.text = psource_value->xString.String();
+            }
+            else if (!pact->activeTrait && pact->literal.Length())
+                rhs = {pact->literal.String(), true};
+            switch (itype)
+            {
+            case eCopy:
+                accumulated = std::move(rhs);
+                fValue = fval;
+                continue;
+            case 2028:
+            case 2029:
+                if (itype == 2028)
+                    accumulated.text += rhs.text;
+                else
+                    accumulated.text.insert(0, rhs.text);
+                accumulated.present = true;
+                fValue = 0;
+                continue;
+            case 2030:
+                fValue = !_stricmp(accumulated.text.c_str(), rhs.text.c_str()) ? 2.0f : 1.0f;
+                accumulated = {};
+                continue;
+            case 2031:
+                fValue = !rhs.text.empty() && std::search(accumulated.text.begin(), accumulated.text.end(),
+                    rhs.text.begin(), rhs.text.end(), [](unsigned char a, unsigned char b) {
+                        return tolower(a) == tolower(b);
+                    }) != accumulated.text.end() ? 2.0f : 1.0f;
+                accumulated = {};
+                continue;
+            case 2032:
+                if (!pact->activeTrait && pact->literal.Length())
+                {
+                    accumulated = {FormatTileNumber(fValue, rhs.text), true};
+                    fValue = 0;
+                }
+                continue;
+            case 2033:
+                fValue = rhs.text.empty() ? -1.0f : (float)rhs.text.size();
+                accumulated = {};
+                continue;
+            case eOnlyIf:
+            case eOnlyIfNot:
+                if (fval != (itype == eOnlyIf ? 2.0f : 1.0f))
+                {
+                    accumulated = strings.empty() ? entry : TileString{};
+                    fValue = 0;
+                }
+                continue;
+            }
+        }
+#endif
         switch (itype)
         {
         case 0:
@@ -3886,7 +4549,27 @@ void Tile::Value::DoAll(bool abForceChange)
         fValue = xstack.GetHead();
         xstack.RemoveHead();
     }
+#ifdef VIBLIVION_OBSE
+    if (extended)
+    {
+        bool changed = accumulated.present != entry.present || accumulated.text != entry.text;
+        bIsNumber = !accumulated.present;
+        emptyString = accumulated.present && accumulated.text.empty();
+        if (changed)
+        {
+            RenderThreadTouch(RT_TOUCH_GENERAL);
+            xString = emptyString ? " " : accumulated.text.c_str();
+            abForceChange = true;
+            if (iIndex == eString && pParent->GetType() == eText)
+                pParent->bfNeedsUpdate |= ebfCreate;
+            if (iIndex == eFilename && pParent->GetType() == eImage)
+                pParent->bfNeedsUpdate |= ebfTexture;
+        }
+    }
+    if (pActions->pNextAction && iIndex == eString && fValue != fwas && (!extended || bIsNumber))
+#else
     if (((Action*)pActions)->pNextAction && iIndex == 0xFDE && fValue != fwas)
+#endif
     {
 #ifdef VIBLIVION
         if (xString.m_data)
@@ -4011,6 +4694,10 @@ Tile* Tile::BuildAndNameTree(TileTemplate* apTemplate)
         }
         else if (pitem->iCmd == 0x2D)
         {
+#ifdef VIBLIVION_OBSE
+            if (pparent == this)
+                break;
+#endif
             pparent = pparent->pParent;
         }
     }

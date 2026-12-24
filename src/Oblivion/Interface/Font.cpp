@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Font.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiEndian.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkSimpleShapePhantom.h"
@@ -371,7 +374,11 @@ SettingT<INISettingCollection> FontManager::sFont_4_Filename("sFontFile_4:Fonts"
 SettingT<INISettingCollection> FontManager::sFont_5_Filename("sFontFile_5:Fonts", XENON_DATA_ROOT "Data\\Fonts\\Handwritten.fnt");
 
 // GLOBAL PC1.2.1 0x00B12E08 XB1.2.1 ? PC1.2 0x00B12E08 PC1.1 0x00AD3A28 PC1.0 0x00ABE438 XB1.0 ?. Name src: OR PDB
+#ifdef VIBLIVION_OBSE
+SInt32 pLineWrapDistance[FontManager::FontCount] = { 35, 35, 30, 60, 60 };
+#else
 SInt32 pLineWrapDistance[5] = { 35, 35, 30, 60, 60 };
+#endif
 
 // GLOBAL PC1.2.1 0x00B3A6BC XB1.2.1 0x82AF153C PC1.2 0x00B3A6BC PC1.1 0x00AFA904 PC1.0 0x00AE13B4 XB1.0 ?. Name src: OR PDB
 FontManager* FontManager::pInstance;
@@ -473,10 +480,17 @@ NiAVObject* Font::MakeString(float afStartX, float afStartY, float afZ, BSString
 // FUNCTION PC1.2.1 0x00576570 XB1.2.1 ? PC1.2 0x00576470 PC1.1 0x005692D0 PC1.0 0x005694D0 XB1.0 ?.
 FontManager::~FontManager()
 {
+#ifdef VIBLIVION_OBSE
+    for (int i = FontCount - 1; i >= 0; --i)
+    {
+        Font* pFont = this->pFont[i];
+        if (pFont && (i < 5 || pFont != this->pFont[0]))
+#else
     for (SInt32 i = 0; i < 5; i++)
     {
         Font* pFont = this->pFont[i];
         if (pFont)
+#endif
             delete pFont;
         this->pFont[i] = 0;
     }
@@ -929,6 +943,13 @@ FontManager::FontManager()
     pFont[2] = new Font(3, (char*)FontManager::sFont_3_Filename.String(), true);
     pFont[3] = new Font(4, (char*)FontManager::sFont_4_Filename.String(), true);
     pFont[4] = new Font(5, (char*)FontManager::sFont_5_Filename.String(), true);
+#ifdef VIBLIVION_OBSE
+    for (int i = 5; i < FontCount; ++i)
+        pFont[i] = pFont[0];
+    OBSEHooks::MenuQueLoadFonts(pFont);
+    for (int i = 5; i < FontCount; ++i)
+        pLineWrapDistance[i] = pFont[i] && pFont[i]->GetBaseLine() > 0 ? (int)pFont[i]->GetBaseLine() : 35;
+#endif
     bUseNewFonts = 0;
 }
 
@@ -944,9 +965,21 @@ void FontManager::TextDoc::Render(NiNode* apParent, TextData* apData)
     if (!pos)
         return;
     ppage = pos->m_element;
+#ifdef VIBLIVION_OBSE
+    SInt32 ptri_index[FontManager::FontCount];
+#else
     SInt32 ptri_index[5];
+#endif
+#ifdef VIBLIVION_OBSE
+    NiTriShape* pflats[FontManager::FontCount];
+#else
     NiTriShape* pflats[5];
+#endif
+#ifdef VIBLIVION_OBSE
+    for (SInt32 i = 0; i < FontCount; i++)
+#else
     for (SInt32 i = 0; i < 5; i++)
+#endif
     {
         ptri_index[i] = 0;
         pflats[i] = 0;
@@ -998,7 +1031,11 @@ void FontManager::TextDoc::Render(NiNode* apParent, TextData* apData)
                 }
             }
         }
+#ifdef VIBLIVION_OBSE
+        for (UInt32 a = 0; a < FontCount; a++)
+#else
         for (UInt32 a = 0; a < 5; a++)
+#endif
         {
             NiTriShape* ptri = pflats[a];
             if (ptri)
@@ -1365,7 +1402,11 @@ FontManager::TextDoc* FontManager::PrepHypertext(BSStringT<char>& axTextString, 
                     {
                         if (xsubtag == "FACE")
                         {
+#ifdef VIBLIVION_OBSE
+                            for (SInt32 i = 0; i < FontCount; i++)
+#else
                             for (SInt32 i = 0; i < 5; i++)
+#endif
                             {
                                 if (!_stricmp(xsubval.m_data, GetFont(i)->GetFilename()) || i + 1 == atol(xsubval.m_data))
                                 {
@@ -1463,7 +1504,11 @@ FontManager::TextDoc* FontManager::PrepText(BSStringT<char>& axTextString, TextD
     pDoc = new TextDoc(axData.iWidth, axData.iHeight, axData.iPageNum);
     CharData xchar(0, ' ', NiColorA(0.4588f, 0.2314f, 0.1294f, 1.0f), 1);
     xchar.RevertToDefault();
+#ifdef VIBLIVION_OBSE
+    xchar.iFontIndex = ValidFont(axData.iDefaultFont);
+#else
     xchar.iFontIndex = axData.iDefaultFont;
+#endif
     xchar.xColor = axData.xColor;
     xchar.iJustification = axData.iJustification;
     if (axTextString.Length() <= 0)
@@ -1518,7 +1563,11 @@ FontManager::TextPage::TextPage(TextDoc* apDoc, CharData* apChar, SInt32 aiPageW
     iPageHeight = aiPageHeight;
     pDoc = apDoc;
     iHeight = 0;
+#ifdef VIBLIVION_OBSE
+    for (SInt32 i = 0; i < FontCount; i++)
+#else
     for (SInt32 i = 0; i < 5; i++)
+#endif
         pCharsPerFont[i] = 0;
     iLastFontHeight = 0x23;
     AddChar(apChar, 0);
@@ -1849,6 +1898,13 @@ void Font::Load()
                     delete pfontFile;
                 return;
             }
+#ifdef VIBLIVION_OBSE
+            if (pfontFile->GetSize() > sizeof(FontData) || (iFontNum > 5 && pfontFile->GetSize() < sizeof(FontData)))
+            {
+                delete pfontFile;
+                return;
+            }
+#endif
             pFontData = (FontData*)FormHeap_Allocate(sizeof(FontData));
             pfontFile->ReadBytes(pFontData, pfontFile->GetSize());
             delete pfontFile;
@@ -1909,18 +1965,46 @@ void Font::Load()
             for (SInt32 k = 0; k < pFontData->iTextureCount; k++)
             {
                 char message[1024];
-                sprintf(message, "%s\\%s.tex", XENON_DATA_ROOT "Data\\Fonts", pFontData->pTextureFiles[k].pFilename);
-                BSFile* ptexFile = FileFinder::GetBSFile(message, NiFile::READ_ONLY, 0x2800, 0x80);
+                BSFile* ptexFile = 0;
+#ifdef VIBLIVION_OBSE
+                const char* pSlash = pFontFile ? strrchr(pFontFile, '\\') : 0;
+                const char* pFwd = pFontFile ? strrchr(pFontFile, '/') : 0;
+                if (pFwd && (!pSlash || pFwd > pSlash))
+                    pSlash = pFwd;
+                if (pSlash)
+                {
+                    int dirLen = (int)(pSlash - pFontFile);
+                    snprintf(message, sizeof(message), "%.*s\\%s.tex", dirLen, pFontFile, pFontData->pTextureFiles[k].pFilename);
+                    ptexFile = FileFinder::GetBSFile(message, NiFile::READ_ONLY, 0x2800, 0x80);
+                    if (ptexFile && !ptexFile->m_bGood)
+                    {
+                        delete ptexFile;
+                        ptexFile = 0;
+                    }
+                }
+                if (!ptexFile)
+#endif
+                {
+                    sprintf(message, "%s\\%s.tex", XENON_DATA_ROOT "Data\\Fonts", pFontData->pTextureFiles[k].pFilename);
+                    ptexFile = FileFinder::GetBSFile(message, NiFile::READ_ONLY, 0x2800, 0x80);
+                }
                 if (!ptexFile || !ptexFile->m_bGood)
                 {
 #if OBLIVION_VERSION >= OBLIVION_1_1_425
                     Warning("Font file not found: %S. \n", message);
 #else
                     // 1.1 change: font load errors go to the warning log instead of the debug printf.
-                    HavokPrintf(1, "Font file not found: %S. \n", message);
+                    HavokPrintf(1, "Too many font textures for %S. \n", message);
 #endif
                     if (ptexFile)
                         delete ptexFile;
+#ifdef VIBLIVION_OBSE
+                    if (iFontNum > 5 && pFontData)
+                    {
+                        FormHeap_Free(pFontData);
+                        pFontData = 0;
+                    }
+#endif
                     return;
                 }
                 UInt32 auiSize[2];

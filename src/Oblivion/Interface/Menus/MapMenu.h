@@ -137,6 +137,12 @@ public:
     // Refreshes a journal page.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x005BA4D0 XB1.2.1 0x8232F838 PC1.2 0x005BA2E0 PC1.1 0x005AB960 PC1.0 0x005ABC70 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    TESWorldSpace* DisplayedWorld() const { return pWorldSpace; }
+    void RefreshWorld() { pWorldSpace = 0; UpdateWorldMap(); }
+    bool renderingWidget = false;
+    bool RenderLocalMap(Tile* target, int fog);
+#endif
     static void UpdateLocalMap(bool abRecenter);
 private:
     // Answers the map marker question.

@@ -218,7 +218,12 @@ public:
 class FontManager
 {
 public:
+#ifdef VIBLIVION_OBSE
+    enum { FontCount = 31 };
     class TextData;
+#else
+    class TextData;
+#endif
 
     // GLOBAL PC1.2.1 0x00B12E3C XB1.2.1 ? PC1.2 0x00B12E3C PC1.1 0x00AFA950 PC1.0 0x00AE1400 XB1.0 ?. Name src: OR PDB
     static SettingT<INISettingCollection> sFont_5_Filename;
@@ -336,7 +341,11 @@ public:
         SInt32 iPageWidth;           // 18. Name src: OR PDB
         SInt32 iPageHeight;               // 1C. Name src: OR PDB
         SInt32 iLastFontHeight;         // 20. Name src: OR PDB
+#ifdef VIBLIVION_OBSE
+        SInt32 pCharsPerFont[FontCount];
+#else
         SInt32 pCharsPerFont[5];    // 24. Name src: OR PDB
+#endif
         TextDoc* pDoc;             // 38. Name src: OR PDB
     };
 
@@ -399,9 +408,21 @@ public:
 
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    int ValidFont(int id) const
+    {
+        return id >= 0 && id < FontCount && pFont[id] && pFont[id]->pFontData ? id : 0;
+    }
+    Font* GetFont(SInt32 aiFont) { return pFont[ValidFont(aiFont)]; }
+#else
     Font* GetFont(SInt32 aiFont) { return pFont[aiFont]; }
+#endif
 
+#ifdef VIBLIVION_OBSE
+    Font* pFont[FontCount];
+#else
     Font* pFont[5];            // 00. Name src: OR PDB
+#endif
     bool bUseNewFonts;                  // 14. Name src: OR PDB
     UInt8 pad15[3];                 // 15. Name src: inferred
     // GLOBAL PC1.2.1 0x00B3A6BC XB1.2.1 0x82AF153C PC1.2 0x00B3A6BC PC1.1 0x00AFA904 PC1.0 0x00AE13B4 XB1.0 ?. Name src: OR PDB
@@ -474,7 +495,11 @@ inline FontManager::TextPage* FontManager::TextDoc::CurrentPage()
 // FUNCTION PC1.2.1 0x00576F30 XB1.2.1 0x822D2320 PC1.2 0x00576E30 PC1.1 0x00569A80 PC1.0 0x00569C80 XB1.0 ?.
 inline FontManager::CharData::CharData(SInt32 aiFontIndex, char acChar, NiColorA axColor, SInt32 aiJustification)
 {
+#ifdef VIBLIVION_OBSE
+    iFontIndex = FontManager::Instance()->ValidFont(aiFontIndex);
+#else
     iFontIndex = aiFontIndex < 5 ? (aiFontIndex < 0 ? 0 : aiFontIndex) : 5;
+#endif
     cChar = acChar;
     xColor = axColor;
     iJustification = aiJustification;

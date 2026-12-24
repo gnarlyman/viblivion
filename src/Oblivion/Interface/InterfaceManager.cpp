@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/InterfaceManager.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSShared/BSAssert.h"
 #ifdef VIBLIVION
 #include "RenderThread.h"
@@ -1386,6 +1389,10 @@ void InterfaceManager::UpdateScreenShape(SInt32 isizex, SInt32 isizey)
         if (isizey <= 0)
             iSafeZoneY.uValue.i = isizex;
     }
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueEnabled())
+        pMenusRoot->Set(4109, GetScreenWidth() / GetScreenHeight());
+#endif
     pMenusRoot->Set(Tile::eCropx, GetScreenSafeX());
     pMenusRoot->Set(Tile::eCropy, GetScreenSafeY());
 #ifdef VIBLIVION
@@ -2111,7 +2118,14 @@ void InterfaceManager::SetCurrentFocusTarget(Tile* apTarget, SInt32 aiType, SInt
             this->pMouseOverTarget->Set(0xFF0, this->iLastXDefault);
         }
         apTarget->Set(Tile::eMouseOver, 1.0f);
+#ifdef VIBLIVION_OBSE
+        {
+            if (!OBSEHooks::MenuQueMouseover(this->pMouseOverTarget->GetMenu(), this->pMouseOverTarget, (SInt32)this->pMouseOverTarget->GetFloat(Tile::eID)))
+                this->pMouseOverTarget->GetMenu()->DoEnter((SInt32)this->pMouseOverTarget->GetFloat(Tile::eID), this->pMouseOverTarget);
+        }
+#else
         this->pMouseOverTarget->GetMenu()->DoEnter((SInt32)this->pMouseOverTarget->GetFloat(Tile::eID), this->pMouseOverTarget);
+#endif
     }
     else if (aiType == 0xFE1)
     {
@@ -2121,7 +2135,15 @@ void InterfaceManager::SetCurrentFocusTarget(Tile* apTarget, SInt32 aiType, SInt
         apTarget->Set(Tile::eClickCountAfter, apTarget->GetFloat(Tile::eClickCountBefore) + 1.0f);
         apTarget->Set(Tile::eClicked, 1.0f);
         apTarget->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+        {
+            if (OBSEHooks::MenuQueClick(apTarget->GetMenu(), apTarget, (SInt32)apTarget->GetFloat(Tile::eID)))
+                return;
+            apTarget->GetMenu()->DoClick((SInt32)apTarget->GetFloat(Tile::eID), apTarget);
+        }
+#else
         apTarget->GetMenu()->DoClick((SInt32)apTarget->GetFloat(Tile::eID), apTarget);
+#endif
         apTarget->UpdateChildren(0);
         if (this->pMouseOverTarget && (!this->pMouseOverTarget->IsVisible() || this->pMouseOverTarget->GetFloat(Tile::eTarget) != 2.0f))
         {
@@ -2304,7 +2326,14 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
 #endif
             ptarget->Set(Tile::eClicked, 1.0f);
             ptarget->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+            {
+                if (!OBSEHooks::MenuQueClick(pFrontMenu, ptarget, (SInt32)ptarget->GetFloat(Tile::eID)))
+                    pFrontMenu->DoClick((SInt32)ptarget->GetFloat(Tile::eID), ptarget);
+            }
+#else
             pFrontMenu->DoClick((SInt32)ptarget->GetFloat(Tile::eID), ptarget);
+#endif
             return;
         }
         Tile* pnext = pTargetTile->GetFirstRefCopy(uiId, itype);
@@ -2459,7 +2488,14 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
 #endif
         ptarget->Set(Tile::eClicked, 1.0f);
         ptarget->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+        {
+            if (!OBSEHooks::MenuQueClick(ptarget->GetMenu(), pFocus, (SInt32)ptarget->GetFloat(Tile::eID)))
+                ptarget->GetMenu()->DoClick((SInt32)ptarget->GetFloat(Tile::eID), pFocus);
+        }
+#else
         ptarget->GetMenu()->DoClick((SInt32)ptarget->GetFloat(Tile::eID), pFocus);
+#endif
         if (itype == 0xFDF)
             this->iModifierKeys &= 0xFFFB;
         pcontrols->ClearMenuButton(aiButton);
@@ -2478,7 +2514,14 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
 #endif
         pFocus->Set(Tile::eClicked, 1.0f);
         pFocus->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+        {
+            if (!OBSEHooks::MenuQueClick(pFocus->GetMenu(), pFocus, (SInt32)pFocus->GetFloat(Tile::eID)))
+                pFocus->GetMenu()->DoClick((SInt32)pFocus->GetFloat(Tile::eID), pFocus);
+        }
+#else
         pFocus->GetMenu()->DoClick((SInt32)pFocus->GetFloat(Tile::eID), pFocus);
+#endif
         pcontrols->ClearMenuButton(Interface::eButtonA);
     }
 }
@@ -2524,6 +2567,17 @@ bool EditableTextField::EditingText()
 // FUNCTION PC1.2.1 0x0057FF20 XB1.2.1 0x822E0400 PC1.2 0x0057FE70 PC1.1 0x00574EF0 PC1.0 0x005750B0 XB1.0 ?.
 void EditableTextField::SetText(const char* sDefaultText)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueEnabled())
+    {
+        char text[1022];
+        snprintf(text, sizeof(text), "%s", sDefaultText ? sDefaultText : "");
+        sText.Set(text, 0);
+        sDisplayText = sText;
+        iCurPos = sText.Length();
+        return;
+    }
+#endif
     sText.Set(sDefaultText, 0);
     sDisplayText.Set(sDefaultText, 0);
 }
@@ -2548,6 +2602,13 @@ void EditableTextField::SetEditing(bool bEditingText)
 // FUNCTION PC1.2.1 0x0057D2D0 XB1.2.1 ? PC1.2 0x0057D1C0 PC1.1 0x00570D60 PC1.0 0x00570F70 XB1.0 ?.
 void EditableTextField::SetFont(SInt32 iFont)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueEnabled())
+    {
+        iFontIdx = FontManager::Instance()->ValidFont(iFont - 1);
+        return;
+    }
+#endif
     if (iFont >= 1 && iFont <= 3)
         iFontIdx = iFont - 1;
     else
@@ -2567,6 +2628,10 @@ void EditableTextField::HandleKey(SInt32 iKey)
     else
         strcpy(sTemp, pText->m_data);
     SInt32 iLength = sText.Length();
+#ifdef VIBLIVION_OBSE
+    if (iLength >= 1021 && (UInt32)iKey < 0x80000000u)
+        return;
+#endif
     switch (iKey)
     {
     case 0x80000000:
@@ -2650,6 +2715,9 @@ void EditableTextField::BlinkCursor()
 const char* EditableTextField::GetDisplayText()
 {
     char sTemp[0x400];
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueEditDisplay(this, GetEnteredText());
+#endif
     char sNewText[0x400];
     SInt32 iLength = sText.Length();
     if (!sText.Length())
@@ -2890,6 +2958,10 @@ void InterfaceManager::Init(bool abInitialLoad)
         fValue2 = 960.0f;
     pMenusRoot->Set(Tile::eHeight, fValue2);
 #endif
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueEnabled())
+        pMenusRoot->Set(4109, GetScreenWidth() / GetScreenHeight());
+#endif
     pMenusRoot->Set(Tile::eCropx, GetScreenSafeX());
     pMenusRoot->Set(Tile::eCropy, GetScreenSafeY());
 #ifdef VIBLIVION_SDL
@@ -2901,6 +2973,9 @@ void InterfaceManager::Init(bool abInitialLoad)
 #endif
     pStringRoot = pMenusRoot->ReadFile("Data\\Menus\\strings.xml");
     Menu::RemoveFromXMLArchive("Data\\Menus\\strings.xml", 0);
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueLoadStrings(pStringRoot);
+#endif
     this->pStringRoot->SetParent(0, 0);
     NiNode* pDebugRoot = new NiNode;
     pDebugTextRoot = (NiNode*)pDebugRoot;
@@ -3003,6 +3078,9 @@ static inline void ClearInvalidPickedTile(Tile*& arpPicked, Menu*& arpMenu)
 // FUNCTION PC1.2.1 0x005821F0 XB1.2.1 0x822DA388 PC1.2 0x00582140 PC1.1 0x005754F0 PC1.0 0x005756B0 XB1.0 ?.
 void InterfaceManager::Idle()
 {
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueFrame();
+#endif
     // GLOBAL PC1.2.1 0x00B3A6F8 XB1.2.1 ? PC1.2 0x00B3A6F8 PC1.1 0x00AFAB50 PC1.0 0x00AE1600 XB1.0 ?. Name src: inferred
     static SInt32 g_iDebugTextBottom;
     Controls* pcontrols = appMain->GetControls();
@@ -3196,7 +3274,14 @@ void InterfaceManager::Idle()
 #endif
                     rOverTile->Set(Tile::eClicked, 1.0f);
                     rOverTile->Set(Tile::eClicked, 0.0f);
+#ifdef VIBLIVION_OBSE
+                    {
+                        if (!OBSEHooks::MenuQueClick(rOverMenu, rOverTile, (SInt32)rOverTile->GetFloat(Tile::eID)))
+                            rOverMenu->DoClick((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
+                    }
+#else
                     rOverMenu->DoClick((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
+#endif
 #ifdef VIBLIVION
                     if (!rOverTile || !spPickedTile)
 #else
@@ -3234,7 +3319,14 @@ void InterfaceManager::Idle()
                 {
                     this->pMouseOverTarget = rOverTile;
                     rOverTile->Set(Tile::eMouseOver, 1.0f);
+#ifdef VIBLIVION_OBSE
+                    {
+                        if (!OBSEHooks::MenuQueMouseover(rOverMenu, rOverTile, (SInt32)rOverTile->GetFloat(Tile::eID)))
+                            rOverMenu->DoEnter((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
+                    }
+#else
                     rOverMenu->DoEnter((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
+#endif
                 }
                 if (this->bMouseInMotion)
                     this->pMouseOverTarget = 0;
@@ -3452,12 +3544,19 @@ void InterfaceManager::Idle()
         }
         if (imouse_held)
         {
+#ifdef VIBLIVION_OBSE
+            if (rDownTile)
+                OBSEHooks::MenuQueDrag(rDownTile);
+#endif
             if (rOverMenu)
                 rOverMenu->DoStillDown((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
             if (rDownMenu && rOverTile)
                 rDownMenu->DoStillDragOver((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
         }
         else if (0.0f != fMouseWheel && rOverMenu)
+#ifdef VIBLIVION_OBSE
+            if (!OBSEHooks::MenuQueScroll(rOverMenu, (int)fMouseWheel))
+#endif
             rOverMenu->DoWheelMove((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
 #ifdef XENON  // keys are read only for the console
         DoGamepadEvent((Interface::enumGamepadButtons)0);
@@ -3512,7 +3611,7 @@ void InterfaceManager::Idle()
                 Menu* pover_menu = ((Tile*)Tile::GetMenuByClass(GetEnterStackTop()))->GetMenu();
 #ifdef VIBLIVION_OBSE
                 // OBSE text input: the menu under the input box takes no shortcut keys
-                if (!pover_menu || !(OBSEHooks::MenuKeysDisabled(pover_menu) || pover_menu->DoKey(uiCode)))
+                if (!OBSEHooks::MenuQueInput(uiCode) && (!pover_menu || !(OBSEHooks::MenuKeysDisabled(pover_menu) || pover_menu->DoKey(uiCode))))
 #else
                 if (!pover_menu || !pover_menu->DoKey(uiCode))
 #endif
@@ -3867,6 +3966,13 @@ void InterfaceManager::UpdateAllTimers()
     Timer* ptimer = pTimers->pNext;
     while (ptimer)
     {
+#ifdef VIBLIVION_OBSE
+        if (ptimer->fadeMode && OBSEHooks::MenuQuePauseFade(ptimer->fadeMode))
+        {
+            ptimer = ptimer->pNext;
+            continue;
+        }
+#endif
         ptimer->fElapsed = ptimer->fElapsed + appTimer.GetSeconds();
         if (BSMAX(0.0f, BSMIN(1.0f, ptimer->fElapsed / ptimer->fEnd)) == 1.0f)
         {
@@ -3925,6 +4031,17 @@ UInt32 ViewCaster::GetShapeGroup()
 
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00583CF0 XB1.2.1 0x822E00D0 PC1.2 0x00583C40 PC1.1 0x00576F30 PC1.0 0x005770F0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+void InterfaceManager::SetFadeMode(void* index, UInt8 mode)
+{
+    for (auto timer = pInstance->pTimers->pNext; timer; timer = timer->pNext)
+        if (timer->pIndex == index)
+        {
+            timer->fadeMode = mode;
+            break;
+        }
+}
+#endif
 void InterfaceManager::ClearTimer(void* apIndex)
 {
 #ifdef VIBLIVION
@@ -3970,6 +4087,13 @@ float InterfaceManager::GetTimerPercent(void* apIndex)
 // FUNCTION PC1.2.1 0x00583DD0 XB1.2.1 ? PC1.2 0x00583D20 PC1.1 0x00577040 PC1.0 0x00577200 XB1.0 ?.
 void EditableTextField::SetMaxSize(SInt32 iSize)
 {
+#ifdef VIBLIVION_OBSE
+    if (iSize == -1 && OBSEHooks::MenuQueEnabled())
+    {
+        iMaxPixelSize = -1;
+        return;
+    }
+#endif
     iMaxPixelSize = iSize - 5;
     if (iMaxPixelSize < 0)
         iMaxPixelSize = (SInt32)InterfaceManager::Instance(false, true)->GetScreenWidth();
