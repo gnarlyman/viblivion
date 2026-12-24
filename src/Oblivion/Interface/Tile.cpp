@@ -4555,7 +4555,7 @@ void Tile::Value::DoAll(bool abForceChange)
         bool changed = accumulated.present != entry.present || accumulated.text != entry.text;
         bIsNumber = !accumulated.present;
         emptyString = accumulated.present && accumulated.text.empty();
-        if (changed)
+        if (accumulated.present && changed)
         {
             RenderThreadTouch(RT_TOUCH_GENERAL);
             xString = emptyString ? " " : accumulated.text.c_str();
@@ -4565,8 +4565,10 @@ void Tile::Value::DoAll(bool abForceChange)
             if (iIndex == eFilename && pParent->GetType() == eImage)
                 pParent->bfNeedsUpdate |= ebfTexture;
         }
+        else if (!accumulated.present && entry.present)
+            abForceChange = true;
     }
-    if (pActions->pNextAction && iIndex == eString && fValue != fwas && (!extended || bIsNumber))
+    if (pActions->pNextAction && iIndex == eString && (!extended || bIsNumber) && (fValue != fwas || (extended && entry.present)))
 #else
     if (((Action*)pActions)->pNextAction && iIndex == 0xFDE && fValue != fwas)
 #endif

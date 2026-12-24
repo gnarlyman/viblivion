@@ -467,16 +467,6 @@ void StatsMenu::UpdatePlayerName()
 // Fills the skill list, major skills first.
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x005DC630 XB1.2.1 0x82361CA0 PC1.2 0x005DC420 PC1.1 0x005CCB50 PC1.0 0x005CCCD0 XB1.0 ?.
-#ifdef VIBLIVION_OBSE
-static void SetSkillValues(Tile* row, ActorValue::Index skill)
-{
-    float base = (float)pPlayer->GetBaseActorValue(skill);
-    float current = (float)pPlayer->GetActorValue(skill);
-    bool menuQue = OBSEHooks::MenuQueEnabled();
-    row->Set(Tile::eUser3, menuQue ? base : current);
-    row->Set(Tile::eUser7, menuQue ? current : base);
-}
-#endif
 void StatsMenu::AddSkills()
 {
     char picon[0x104];
@@ -530,15 +520,11 @@ void StatsMenu::AddSkills()
         const char* pActorValueName = ActorValue::GetActorValueName((ActorValue::Index)eactorvalue);
         pnew->SetName(pActorValueName);
         pnew->Set(Tile::eListIndex, (float)ipos);
-#ifndef VIBLIVION_OBSE
         pnew->Set(Tile::eUser3, (float)pPlayer->GetActorValue((ActorValue::Index)eactorvalue));
-#endif
         pnew->Set(Tile::eUser4, ActorValue::GetActorValueName((ActorValue::Index)eactorvalue));
         pnew->Set(Tile::eUser5, picon);
         pnew->Set(Tile::eUser6, (float)(SInt32)eactorvalue);
-#ifndef VIBLIVION_OBSE
         pnew->Set(Tile::eUser7, (float)pPlayer->GetBaseActorValue((ActorValue::Index)eactorvalue));
-#endif
         UpdateActorValue((ActorValue::Index)eactorvalue);
     }
 #ifdef VIBLIVION_OBSE
@@ -783,12 +769,8 @@ void StatsMenu::UpdateActorValue(ActorValue::Index aiWhich)
     {
         pAllSkills[uiIndex]->Set(Tile::eUser1, 1.0f);
         pAllSkills[uiIndex]->Set(Tile::eUser2, pPlayer->GetSkillProgression((ActorValue::Index)aiWhich));
-#ifdef VIBLIVION_OBSE
-        SetSkillValues(pAllSkills[uiIndex], (ActorValue::Index)aiWhich);
-#else
         pAllSkills[uiIndex]->Set(Tile::eUser3, (float)pPlayer->GetActorValue((ActorValue::Index)aiWhich));
         pAllSkills[uiIndex]->Set(Tile::eUser7, (float)pPlayer->GetBaseActorValue((ActorValue::Index)aiWhich));
-#endif
     }
     if (aiWhich == ActorValue::VALUE_NONE)
     {
@@ -799,12 +781,8 @@ void StatsMenu::UpdateActorValue(ActorValue::Index aiWhich)
                 continue;
             (*ppTile)->Set(Tile::eUser1, 1.0f);
             (*ppTile)->Set(Tile::eUser2, pPlayer->GetSkillProgression((ActorValue::Index)eactorvalue));
-#ifdef VIBLIVION_OBSE
-            SetSkillValues((*ppTile), (ActorValue::Index)eactorvalue);
-#else
             (*ppTile)->Set(Tile::eUser3, (float)pPlayer->GetActorValue((ActorValue::Index)eactorvalue));
             (*ppTile)->Set(Tile::eUser7, (float)pPlayer->GetBaseActorValue((ActorValue::Index)eactorvalue));
-#endif
             SInt32 ipos;
             if (pPlayer->GetClass() && pPlayer->GetClass()->IsMajorSkill((ActorValue::Index)eactorvalue))
                 ipos = imajors++;
