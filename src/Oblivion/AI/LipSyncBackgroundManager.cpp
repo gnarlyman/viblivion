@@ -292,6 +292,9 @@ void LipTask::Run()
 // FUNCTION PC1.2.1 0x006429E0 XB1.2.1 0x823E4CE0 PC1.2 0x006428A0 PC1.1 0x0062F9A0 PC1.0 0x0062FBD0 XB1.0 ?.
 void LipTask::Finish()
 {
+#ifdef VIBLIVION
+    AddToPostProcessQueue();
+#else
     if (pActor->GetCurrentAIProcess())
     {
         pActor->GetCurrentAIProcess()->SetLipAnim((LipSynchAnim*)pLipSynicAnim);
@@ -305,7 +308,33 @@ void LipTask::Finish()
     if (pCallback)
         pCallback(pLipSynicAnim);
 #endif
+#endif
 }
+
+#ifdef VIBLIVION
+LipTask::~LipTask()
+{
+    if (pLipSynicAnim)
+    {
+        delete pLipSynicAnim;
+        pLipSynicAnim = 0;
+    }
+}
+
+void LipTask::PostProcess()
+{
+    if (!GetTaskCanceled() && pActor && pActor->GetCurrentAIProcess())
+    {
+        pActor->GetCurrentAIProcess()->SetLipAnim((LipSynchAnim*)pLipSynicAnim);
+        pActor->GetCurrentAIProcess()->SetWaitingforLipFile(0);
+        if (!pLipSynicAnim)
+            pActor->GetCurrentAIProcess()->SetLipFileFailed(1);
+        pLipSynicAnim = 0;
+    }
+    if (pOwner && pActor)
+        pOwner->LipMap.RemoveAt(pActor);
+}
+#endif
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
 // Name & args src: OR PDB.
@@ -339,10 +368,20 @@ UInt8 LipTask::GetFileIndex()
 // FUNCTION PC1.2.1 0x00642A70 XB1.2.1 0x823E4EE8 PC1.2 0x00642930 PC1.1 - PC1.0 - XB1.0 -.
 void LipSyncBackgroundManager::BuildLipSynicFile(Actor* apActor, const char* apFilename)
 {
+#ifdef VIBLIVION
+    NiPointer<LipTask> spNewTask(new LipTask(this, apActor, apFilename));
+    if (LipMap.SetAt(apActor, spNewTask, false))
+    {
+        if (apActor->GetCurrentAIProcess())
+            apActor->GetCurrentAIProcess()->SetLipFileFailed(0);
+        ((IOManager*)pIOManager)->AddTask((BSTask<__int64>*)spNewTask);
+    }
+#else
     LipTask* pnewtask = new LipTask(this, apActor, apFilename);
     LipMap.SetAt(apActor, pnewtask, false);
     apActor->GetCurrentAIProcess()->SetLipFileFailed(0);
     ((IOManager*)pIOManager)->AddTask((BSTask<__int64>*)pnewtask);
+#endif
 }
 #endif
 
