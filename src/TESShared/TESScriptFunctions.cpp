@@ -5611,6 +5611,9 @@ bool Script::ClearOwnershipFunction(SCRIPT_FUNCTION_ARGS)
 bool Script::QuitGame(SCRIPT_FUNCTION_ARGS)
 {
     Interface::PrintLine("Bye.");
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::ExitGameConsole();
+#endif
     appMain->bQuitGame = 1;
     return true;
 }

@@ -789,8 +789,8 @@ static bool Cmd_GetLastEnchantedItem_Execute(COMMAND_ARGS)
 	UInt32* refResult = (UInt32*)&result;
 	*refResult = 0;
 
-	if (g_LastEnchantedItem)
-		*refResult = g_LastEnchantedItem->GetFormID();
+	if (TESForm* form = GetLastEnchantedItem())
+		*refResult = form->GetFormID();
 
 	return true;
 }
@@ -800,8 +800,8 @@ static bool Cmd_GetLastCreatedSpell_Execute(COMMAND_ARGS)
 	UInt32* refResult = (UInt32*)&result;
 	*refResult = 0;
 
-	if (g_LastCreatedSpell)
-		*refResult = g_LastCreatedSpell->GetFormID();
+	if (TESForm* form = GetLastCreatedSpell())
+		*refResult = form->GetFormID();
 
 	return true;
 }
@@ -811,8 +811,8 @@ static bool Cmd_GetLastCreatedPotion_Execute(COMMAND_ARGS)
 	UInt32* refResult = (UInt32*)&result;
 	*refResult = 0;
 
-	if (g_LastCreatedPotion)
-		*refResult = g_LastCreatedPotion->GetFormID();
+	if (TESForm* form = GetLastCreatedPotion())
+		*refResult = form->GetFormID();
 
 	return true;
 }
@@ -822,8 +822,8 @@ static bool Cmd_GetLastUniqueCreatedPotion_Execute(COMMAND_ARGS)
 	UInt32* refResult = (UInt32*)&result;
 	*refResult = 0;
 
-	if (g_LastUniqueCreatedPotion)
-		*refResult = g_LastUniqueCreatedPotion->GetFormID();
+	if (TESForm* form = GetLastUniqueCreatedPotion())
+		*refResult = form->GetFormID();
 
 	return true;
 }

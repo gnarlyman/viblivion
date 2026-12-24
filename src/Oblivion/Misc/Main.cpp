@@ -6032,6 +6032,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
         MainMenu::PlayMainMenuMusic();
         MainMenu::Create();
         appMain->SetGame();
+#ifdef VIBLIVION_OBSE
+        OBSEHooks::ExitToMainMenu();
+#endif
     }
 
     // Shutdown.
@@ -6040,6 +6043,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
 #endif
     Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
     appMain->bOnIdle = 0;
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::ExitGame();
+#endif
     if (NiParallelUpdateTaskManager::ms_pkManager)
         NiParallelUpdateTaskManager::Shutdown();
     pModelLoader->CancelAllFiles();
@@ -6864,6 +6870,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
 #endif
     Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
     appMain->bOnIdle = 0;
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::ExitGame();
+#endif
     if (NiParallelUpdateTaskManager::ms_pkManager)
         NiParallelUpdateTaskManager::Shutdown();
     pModelLoader->CancelAllFiles();
