@@ -6560,6 +6560,10 @@ void TESObjectREFR::InitAnimation()
     pbipedAnim = GetBiped();
     Animation* panim = 0;
     SetAnimation(panim);
+#ifdef VIBLIVION_OBSE
+    if (data.pObjectReference && data.pObjectReference->GetFormType() == NPC__ID)
+        OBSEHooks::BlockheadRefreshSpecialAnims(this, (TESNPC*)data.pObjectReference);
+#endif
     if (!obj3D || GetDelete())
         return;
     TESForm* pBase = data.pObjectReference;
@@ -6654,9 +6658,6 @@ void TESObjectREFR::InitAnimation()
         pBase->GetFormID());
         if (GetHealth() > 0.0f)
         {
-#ifdef VIBLIVION_OBSE
-            OBSEHooks::BlockheadRefreshSpecialAnims(this, (TESNPC*)pBase);
-#endif
             if (((TESNPC*)pBase)->HasKFFiles())
             {
                 strcpy(path, ((TESActorBase*)pBase)->GetModel());

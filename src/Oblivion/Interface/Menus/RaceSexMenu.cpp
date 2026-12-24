@@ -179,7 +179,10 @@ void RaceSexMenu::DoIdle()
     }
     SliderRelease();
     pPlayer->Actor::Update(0.0f);
-    UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
+#ifdef VIBLIVION_OBSE
+    if (!OBSEHooks::BlockheadRaceMenuPoserEnabled())
+#endif
+        UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
 #ifdef XENON
     if (!kKeyboard.IsActive())
     {
@@ -227,9 +230,6 @@ void RaceSexMenu::DoStillDown(SInt32 aiID, Tile* apTarget)
     }
     else if (aiID == 2 && !bDragingFace && !(((pim->iModifierKeys & (1 << 2)) != 0) ? true : false))
     {
-#ifdef VIBLIVION_OBSE
-        OBSEHooks::BlockheadRaceMenuPoserReset();
-#endif
         UpdateCamera(1.0f, (float)((pim->GetCursorX() - fMouseDownX) / 5.0f));
         fHeadRotStart = pim->GetCursorX() - fMouseDownX;
     }
@@ -247,9 +247,6 @@ bool RaceSexMenu::DoGamepad(Interface::enumGamepadButtons aeButton, float afValu
     appMain->GetControls()->GetStickAxes(2, &iX, &iY);
     if (abs(iX) <= 7849)
         return false;
-#ifdef VIBLIVION_OBSE
-    OBSEHooks::BlockheadRaceMenuPoserReset();
-#endif
 #ifdef XENON
     UpdateCamera(1.0f, iX * 0.2f);
     fHeadRotStart += iX * 0.001f;
@@ -282,12 +279,6 @@ void RaceSexMenu::UpdateCamera(float afPercentage, float afAngleMod)
     targetPos = adjustRot * targetPos + headPos;
     pPlayer->Setup3rdPersonCameraCaster();
     pPlayer->UpdateChaseCamera(&this->xCameraPos, &targetPos, true);
-#ifdef VIBLIVION_OBSE
-    if (OBSEHooks::BlockheadRaceMenuPoserTick(
-            pNameTextField && pNameTextField->EditingText(),
-            appTimer.GetSeconds(), this->xCameraPos, targetPos))
-        return;
-#endif
     // GLOBAL PC1.2.1 0x00B3B704 XB1.2.1 ? PC1.2 0x00B3B704 PC1.1 0x00AFCD80 PC1.0 0x00AE3780 XB1.0 ? `RaceSexMenu::UpdateCamera'::`6'::$S1. Name src: EXE
     // GLOBAL PC1.2.1 0x00B3B5E0 XB1.2.1 ? PC1.2 0x00B3B5E0 PC1.1 0x00AFCB00 PC1.0 0x00AE3500 XB1.0 ? `RaceSexMenu::UpdateCamera'::`6'::chaseCamera. Name src: inferred
     // Name src: EXE.
@@ -361,9 +352,6 @@ RaceSexMenu::RaceSexMenu()
     bResetClicked = false;
     bRandomClicked = false;
     bMenuFadingOut = false;
-#ifdef VIBLIVION_OBSE
-    OBSEHooks::BlockheadRaceMenuPoserReset();
-#endif
     pModelLoader->LoadFile("Characters\\_Male\\Skeleton.nif", false, NiBSLODNode::LOD_MULT_NONE, 1);
     pModelLoader->LoadFile("Characters\\_Male\\SkeletonBeast.nif", false, NiBSLODNode::LOD_MULT_NONE, 1);
 }
@@ -1493,7 +1481,6 @@ void RaceSexMenu::Close()
     pPlayer->SetSelectedSpell(0);
     pPlayer->ComputeSkillAdvancesInChargen();
 #ifdef VIBLIVION_OBSE
-    OBSEHooks::BlockheadRaceMenuPoserReset();
     OBSEHooks::RaceSelectionComplete();
 #endif
     pPlayer->SetFirstPerson(!pMenu->bIsIn3rdPerson);
@@ -2312,6 +2299,13 @@ bool RaceSexMenu::UpdateLimits(bool abOnCreate)
     pTile = GetMenuPaneItem(BSStringT<char>(sHair.uValue.str), BSStringT<char>(sLength.uValue.str));
     SetSliderValue(pTile, fHairLength);
 
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::BlockheadRaceMenuPoserEnabled())
+    {
+        OBSEHooks::BlockheadRaceMenuRefreshPlayer3D();
+        UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
+    }
+#endif
     bGender = pnpc->GetSex() == SEX_FEMALE;
     GetMenuPaneItem(BSStringT<char>(sRace.uValue.str), BSStringT<char>(sGender.uValue.str))
         ->Set(Tile::eUser6, pnpc->GetSex() == SEX_MALE ? sMale.uValue.str : sFemale.uValue.str);
@@ -2752,10 +2746,6 @@ Tile* RaceSexMenu::Create(bool abFirstTime)
             }
         }
         RaceSexMenu::UpdatePlayerHead(false);
-#ifdef VIBLIVION_OBSE
-        if (OBSEHooks::BlockheadRaceMenuPoserEnabled())
-            RaceSexMenu::UpdatePlayerBody();
-#endif
         if (Interface::IsMenuIDVisible(Interface::eMessageMenu, 0))
             ptile->Set(Tile::eVisible, 1.0f);
         else

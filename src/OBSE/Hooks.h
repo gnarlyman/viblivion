@@ -186,21 +186,18 @@ namespace OBSEHooks
     TESTexture* BlockheadGetHeadTexture(TESRace* apRace, TESNPC* apNPC, UInt32 auiPart, TESTexture* apDefault);
     const char* BlockheadGetHairModelPath(TESHair* apHair, SInt32 aeSex);
     const char* BlockheadGetHairTexturePath(TESHair* apHair, SInt32 aeSex);
-    bool BlockheadGetAgeDetailTexture(TESNPC* apNPC, SInt32 aeSex, SInt8 acAge, const char* apFallbackHeadTex,
-                                      char* apOutPath, UInt32 auiOutSize);
+    bool BlockheadGetAgeDetailTexture(TESNPC* apNPC, SInt32 aeSex, SInt32 aiAge, const char* apOrigHeadTex,
+                                      const char* apCurrentHeadTex, char* apOutPath, UInt32 auiOutSize);
     TESModel* BlockheadGetBodyModel(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot, TESModel* apDefault);
     const char* BlockheadGetBodyTexturePath(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot, const char* apDefault);
-    const char* BlockheadGetBodyEGTPath(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot,
-                                        char* apPaletteNameInOut, UInt32 auiPaletteNameSize);
-    void BlockheadCollectBodyPaletteKeys(UInt32 auiNPCFormID, void (*apRemoveFn)(const char*));
-    bool BlockheadGetBodyNormalFilename(char* apOut, UInt32 auiOutSize, const char* apDiffusePath);
+    const char* BlockheadGetBodyEGTPath(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot);
+    bool BlockheadGetBodyAuxFilename(char* apOut, UInt32 auiOutSize, const char* apDiffusePath, const char* apSuffix);
     void BlockheadRefreshSpecialAnims(TESObjectREFR* apRef, TESNPC* apNPC);
-    const char* BlockheadGetInventoryIdleFile(const char* apSkelDirRelToMeshes, SInt32 aiWeaponIndex, bool abTorch);
-    TESModel* BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TESForm* apItem, SInt32 aeSex);
+    void BlockheadApplyInventoryIdleOverrides(void* apKfFileList);
+    TESModel* BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TESForm* apItem, SInt32 aeSex, SInt32 aeBipedObject);
     bool BlockheadRaceMenuPoserEnabled();
-    void BlockheadRaceMenuPoserReset();
-    bool BlockheadRaceMenuPoserTick(bool abEditingText, float afDeltaSeconds,
-                                    const NiPoint3& arDefaultCamPos, const NiPoint3& arDefaultTargetPos);
+    void BlockheadRaceMenuRefreshPlayer3D();
+    void BlockheadRaceMenuPoserInputTick();
 }
 
 #endif
