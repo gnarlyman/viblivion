@@ -3,6 +3,7 @@
 #ifdef VIBLIVION_OBSE
 class TESDescription;
 const char* OBSE_GetDescriptionOverride(TESDescription* desc);   // Commands_MiscForms.cpp
+void OBSE_ClearDescriptionOverride(TESDescription* desc);
 #endif
 #include "TESShared/TESDataHandler.h"
 #include "TESShared/TESDescription.h"
@@ -15,6 +16,9 @@ TESDescription* TESDescription::pCurrentDescription;
 // FUNCTION PC1.2.1 0x0046A400 XB1.2.1 0x821918D8 PC1.2 0x0046A2C0 PC1.1 0x00464210 PC1.0 0x00464260 XB1.0 ?.
 TESDescription::TESDescription()
 {
+#ifdef VIBLIVION_OBSE
+    OBSE_ClearDescriptionOverride(this);
+#endif
     TESDescription::cDescription.Free();
     TESDescription::pCurrentDescription = 0;
     lFileOffset = 0;
@@ -24,6 +28,9 @@ TESDescription::TESDescription()
 // FUNCTION PC1.2.1 0x0046A360 XB1.2.1 0x82191938 PC1.2 0x0046A220 PC1.1 0x00464080 PC1.0 0x004640D0 XB1.0 ?.
 void TESDescription::InitializeDataComponent()
 {
+#ifdef VIBLIVION_OBSE
+    OBSE_ClearDescriptionOverride(this);
+#endif
     TESDescription::cDescription.Free();
     TESDescription::pCurrentDescription = 0;
     lFileOffset = 0;

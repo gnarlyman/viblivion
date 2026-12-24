@@ -547,55 +547,73 @@ typedef BSSimpleList<TESObjectREFR*> RefNode;
 
 struct CellScanInfo
 {
-	RefNode			* prev = NULL;		//last ref returned to script
-	TESObjectCELL	* curCell = NULL;	//cell currently being scanned
-	TESObjectCELL	* cell = NULL;		//player's current cell
-	TESWorldSpace	* world = NULL;
-	SInt32	curX;				//offsets of curCell from player's cell
-	SInt32	curY;
-	UInt8	formType;			//form type to scan for
-	UInt8	cellDepth;			//depth of adjacent cells to scan
-	bool	includeTakenRefs;
-	bool	includeDeletedRefs;
+	UInt32	prevRefID = 0;		// FormID of last ref returned to script
+	UInt32	curCellID = 0;		// FormID of cell currently being scanned
+	UInt32	cellID = 0;			// FormID of origin cell
+	UInt32	worldID = 0;		// FormID of worldspace
+	SInt32	curX = 0;			// coordinates of curCell
+	SInt32	curY = 0;
+	SInt32	origX = 0;
+	SInt32	origY = 0;
+	UInt8	formType = 0;		// form type to scan for
+	UInt8	cellDepth = 0;		// depth of adjacent cells to scan
+	bool	includeTakenRefs = false;
+	bool	includeDeletedRefs = false;
 
 	CellScanInfo()
 	{	}
 
 	CellScanInfo(UInt8 _cellDepth, UInt8 _formType, bool _includeTaken, bool _includeDeleted, TESObjectCELL* _cell)
-		: prev(NULL), cell(_cell), formType(_formType), cellDepth(_cellDepth), includeTakenRefs(_includeTaken), includeDeletedRefs(_includeDeleted)
+		: prevRefID(0), curCellID(0), cellID(_cell ? _cell->GetFormID() : 0), worldID(0),
+		  formType(_formType), cellDepth(_cellDepth), includeTakenRefs(_includeTaken), includeDeletedRefs(_includeDeleted)
 	{
-		world = cell->GetWorldSpace();
+		if (!_cell)
+			return;
+		TESWorldSpace* world = _cell->GetWorldSpace();
+		worldID = world ? world->GetFormID() : 0;
+		origX = _cell->GetDataX();
+		origY = _cell->GetDataY();
 
 		if (world && cellDepth)		//exterior, cell depth > 0
 		{
-			curX = cell->GetDataX() - cellDepth;
-			curY = cell->GetDataY() - cellDepth;
-			curCell = world->GetCellFromCellCoord(curX, curY);
+			curX = origX - cellDepth;
+			curY = origY - cellDepth;
+			TESObjectCELL* curCell = world->GetCellFromCellCoord(curX, curY);
+			curCellID = curCell ? curCell->GetFormID() : 0;
 		}
 		else
 		{
 			cellDepth = 0;
-			curCell = cell;
-			curX = cell->GetDataX();
-			curY = cell->GetDataY();
+			curCellID = cellID;
+			curX = origX;
+			curY = origY;
 		}
+	}
+
+	TESObjectCELL* GetCurCell() const
+	{
+		return curCellID ? OBLIVION_CAST(LookupFormByID(curCellID), TESForm, TESObjectCELL) : NULL;
 	}
 
 	bool NextCell()		//advance to next cell in area
 	{
+		TESWorldSpace* world = worldID ? OBLIVION_CAST(LookupFormByID(worldID), TESForm, TESWorldSpace) : NULL;
 		if (!world || !cellDepth)
 		{
-			curCell = NULL;
+			curCellID = 0;
+			prevRefID = 0;
 			return false;
 		}
 
+		prevRefID = 0;
+		TESObjectCELL* curCell = NULL;
 		do
 		{
-			if (curX - cell->GetDataX() == cellDepth)
+			if (curX - origX == cellDepth)
 			{
-				if (curY - cell->GetDataY() == cellDepth)
+				if (curY - origY == cellDepth)
 				{
-					curCell = NULL;
+					curCellID = 0;
 					return false;
 				}
 				else
@@ -612,12 +630,13 @@ struct CellScanInfo
 			}
 		} while (!curCell);
 
+		curCellID = curCell->GetFormID();
 		return true;
 	}
 
 	void FirstCell()	//init curCell to point to first valid cell
 	{
-		if (!curCell)
+		if (!GetCurCell())
 			NextCell();
 	}
 };
@@ -895,21 +914,40 @@ static TESObjectREFR* CellScan(Script* scriptObj, TESObjectCELL* cellToScan = NU
 
 	CellScanInfo* info = &(s_scanScripts[idx]);
 
+	RefNode* foundNode = NULL;
 	bool bContinue = true;
 	while (bContinue)
 	{
-		info->prev = info->curCell ? GetCellRefEntry(info->curCell->GetRefList(), info->formType, info->prev, info->includeTakenRefs, info->includeDeletedRefs, projFinder) : NULL;
-		if (!info->prev || !info->prev->m_item)				//no ref found
+		TESObjectCELL* curCell = info->GetCurCell();
+		RefNode* head = curCell ? curCell->GetRefList() : NULL;
+		RefNode* prevNode = NULL;
+		if (head && info->prevRefID)
+		{
+			for (RefNode* cur = head; cur; cur = cur->m_pkNext)
+			{
+				if (cur->m_item && cur->m_item->GetFormID() == info->prevRefID)
+				{
+					prevNode = cur;
+					break;
+				}
+			}
+		}
+		foundNode = head ? GetCellRefEntry(head, info->formType, prevNode, info->includeTakenRefs, info->includeDeletedRefs, projFinder) : NULL;
+		if (!foundNode || !foundNode->m_item)				//no ref found
 		{
 			if (!info->NextCell())			//check next cell if possible
 				bContinue = false;
 		}
-		else if (!pModelLoader->IsReferenceQueued(info->prev->m_item))	// don't include newly-queued refs
-			bContinue = false;			//found a ref
+		else
+		{
+			info->prevRefID = foundNode->m_item->GetFormID();
+			if (!pModelLoader->IsReferenceQueued(foundNode->m_item))	// don't include newly-queued refs
+				bContinue = false;			//found a ref
+		}
 	}
 
-	if (info->prev)
-		return info->prev->m_item;
+	if (foundNode && foundNode->m_item)
+		return foundNode->m_item;
 	else
 	{
 		s_scanScripts.erase(idx);
@@ -1020,9 +1058,9 @@ static bool GetNumRefs_Execute(COMMAND_ARGS, bool bUsePlayerCell = true)
 	CellScanInfo info(cellDepth, formType, bIncludeTakenRefs, bIncludeDeltedRefs, cell);
 	info.FirstCell();
 
-	while (info.curCell)
+	while (TESObjectCELL* curCell = info.GetCurCell())
 	{
-		RefNode* head = info.curCell->GetRefList();
+		RefNode* head = curCell->GetRefList();
 		switch (formType)
 		{
 		case 0:
