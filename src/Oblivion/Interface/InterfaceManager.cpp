@@ -2120,7 +2120,8 @@ void InterfaceManager::SetCurrentFocusTarget(Tile* apTarget, SInt32 aiType, SInt
         apTarget->Set(Tile::eMouseOver, 1.0f);
 #ifdef VIBLIVION_OBSE
         {
-            if (!OBSEHooks::MenuQueMouseover(this->pMouseOverTarget->GetMenu(), this->pMouseOverTarget, (SInt32)this->pMouseOverTarget->GetFloat(Tile::eID)))
+            if (!OBSEHooks::MenuQueMouseover(this->pMouseOverTarget->GetMenu(), this->pMouseOverTarget, (SInt32)this->pMouseOverTarget->GetFloat(Tile::eID))
+                && this->pMouseOverTarget && this->pMouseOverTarget->GetMenu())
                 this->pMouseOverTarget->GetMenu()->DoEnter((SInt32)this->pMouseOverTarget->GetFloat(Tile::eID), this->pMouseOverTarget);
         }
 #else
@@ -2137,9 +2138,13 @@ void InterfaceManager::SetCurrentFocusTarget(Tile* apTarget, SInt32 aiType, SInt
         apTarget->Set(Tile::eClicked, 0.0f);
 #ifdef VIBLIVION_OBSE
         {
-            if (OBSEHooks::MenuQueClick(apTarget->GetMenu(), apTarget, (SInt32)apTarget->GetFloat(Tile::eID)))
+            Menu* pTargetMenu = apTarget->GetMenu();
+            SInt32 iClickId = (SInt32)apTarget->GetFloat(Tile::eID);
+            if (OBSEHooks::MenuQueClick(pTargetMenu, apTarget, iClickId))
                 return;
-            apTarget->GetMenu()->DoClick((SInt32)apTarget->GetFloat(Tile::eID), apTarget);
+            if (!pTargetMenu || pTargetMenu->xFadeState != Menu::FADE_SHOWN)
+                return;
+            pTargetMenu->DoClick(iClickId, apTarget);
         }
 #else
         apTarget->GetMenu()->DoClick((SInt32)apTarget->GetFloat(Tile::eID), apTarget);
@@ -2328,8 +2333,10 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
             ptarget->Set(Tile::eClicked, 0.0f);
 #ifdef VIBLIVION_OBSE
             {
-                if (!OBSEHooks::MenuQueClick(pFrontMenu, ptarget, (SInt32)ptarget->GetFloat(Tile::eID)))
-                    pFrontMenu->DoClick((SInt32)ptarget->GetFloat(Tile::eID), ptarget);
+                SInt32 iClickId = (SInt32)ptarget->GetFloat(Tile::eID);
+                if (!OBSEHooks::MenuQueClick(pFrontMenu, ptarget, iClickId)
+                    && pFrontMenu->xFadeState == Menu::FADE_SHOWN)
+                    pFrontMenu->DoClick(iClickId, ptarget);
             }
 #else
             pFrontMenu->DoClick((SInt32)ptarget->GetFloat(Tile::eID), ptarget);
@@ -2490,8 +2497,11 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
         ptarget->Set(Tile::eClicked, 0.0f);
 #ifdef VIBLIVION_OBSE
         {
-            if (!OBSEHooks::MenuQueClick(ptarget->GetMenu(), pFocus, (SInt32)ptarget->GetFloat(Tile::eID)))
-                ptarget->GetMenu()->DoClick((SInt32)ptarget->GetFloat(Tile::eID), pFocus);
+            Menu* pTargetMenu = ptarget->GetMenu();
+            SInt32 iClickId = (SInt32)ptarget->GetFloat(Tile::eID);
+            if (!OBSEHooks::MenuQueClick(pTargetMenu, pFocus, iClickId)
+                && pTargetMenu && pTargetMenu->xFadeState == Menu::FADE_SHOWN)
+                pTargetMenu->DoClick(iClickId, pFocus);
         }
 #else
         ptarget->GetMenu()->DoClick((SInt32)ptarget->GetFloat(Tile::eID), pFocus);
@@ -2516,8 +2526,11 @@ void InterfaceManager::DoGamepadEvent(Interface::enumGamepadButtons aiButton)
         pFocus->Set(Tile::eClicked, 0.0f);
 #ifdef VIBLIVION_OBSE
         {
-            if (!OBSEHooks::MenuQueClick(pFocus->GetMenu(), pFocus, (SInt32)pFocus->GetFloat(Tile::eID)))
-                pFocus->GetMenu()->DoClick((SInt32)pFocus->GetFloat(Tile::eID), pFocus);
+            Menu* pFocusMenu = pFocus->GetMenu();
+            SInt32 iClickId = (SInt32)pFocus->GetFloat(Tile::eID);
+            if (!OBSEHooks::MenuQueClick(pFocusMenu, pFocus, iClickId)
+                && pFocusMenu && pFocusMenu->xFadeState == Menu::FADE_SHOWN)
+                pFocusMenu->DoClick(iClickId, pFocus);
         }
 #else
         pFocus->GetMenu()->DoClick((SInt32)pFocus->GetFloat(Tile::eID), pFocus);
@@ -3261,8 +3274,14 @@ void InterfaceManager::Idle()
             }
             if (imouse_up)
             {
+#ifdef VIBLIVION_OBSE
+                const bool bHasClickId = rOverTile && rOverTile->GetValue(Tile::eID) != 0;
+                if (rOverMenu && rOverTile && (!rDownTile || rDownTile == rOverTile)
+                    && (bHasClickId || OBSEHooks::MenuQueEnabled()) && rOverMenu->xFadeState == Menu::FADE_SHOWN)
+#else
                 if (rOverMenu && (!rDownTile || rDownTile == rOverTile) && rOverTile->GetValue(Tile::eID)
                     && rOverMenu->xFadeState == Menu::FADE_SHOWN)
+#endif
                 {
                     float fSound = rOverTile->GetFloat(Tile::eClickSound);
                     if (fSound != 0.0f)
@@ -3276,7 +3295,9 @@ void InterfaceManager::Idle()
                     rOverTile->Set(Tile::eClicked, 0.0f);
 #ifdef VIBLIVION_OBSE
                     {
-                        if (!OBSEHooks::MenuQueClick(rOverMenu, rOverTile, (SInt32)rOverTile->GetFloat(Tile::eID)))
+                        SInt32 iClickId = bHasClickId ? (SInt32)rOverTile->GetFloat(Tile::eID) : 0;
+                        if (!OBSEHooks::MenuQueClick(rOverMenu, rOverTile, iClickId)
+                            && bHasClickId && rOverMenu && rOverTile && rOverMenu->xFadeState == Menu::FADE_SHOWN)
                             rOverMenu->DoClick((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
                     }
 #else
@@ -3321,7 +3342,8 @@ void InterfaceManager::Idle()
                     rOverTile->Set(Tile::eMouseOver, 1.0f);
 #ifdef VIBLIVION_OBSE
                     {
-                        if (!OBSEHooks::MenuQueMouseover(rOverMenu, rOverTile, (SInt32)rOverTile->GetFloat(Tile::eID)))
+                        if (!OBSEHooks::MenuQueMouseover(rOverMenu, rOverTile, (SInt32)rOverTile->GetFloat(Tile::eID))
+                            && rOverMenu && rOverTile && rOverMenu->xFadeState == Menu::FADE_SHOWN)
                             rOverMenu->DoEnter((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
                     }
 #else
@@ -3548,14 +3570,14 @@ void InterfaceManager::Idle()
             if (rDownTile)
                 OBSEHooks::MenuQueDrag(rDownTile);
 #endif
-            if (rOverMenu)
+            if (rOverMenu && rOverTile)
                 rOverMenu->DoStillDown((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
             if (rDownMenu && rOverTile)
                 rDownMenu->DoStillDragOver((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
         }
-        else if (0.0f != fMouseWheel && rOverMenu)
+        else if (0.0f != fMouseWheel && rOverMenu && rOverTile)
 #ifdef VIBLIVION_OBSE
-            if (!OBSEHooks::MenuQueScroll(rOverMenu, (int)fMouseWheel))
+            if (!OBSEHooks::MenuQueScroll(rOverMenu, (int)fMouseWheel) && rOverMenu && rOverTile)
 #endif
             rOverMenu->DoWheelMove((SInt32)rOverTile->GetFloat(Tile::eID), rOverTile);
 #ifdef XENON  // keys are read only for the console
