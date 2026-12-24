@@ -9,24 +9,25 @@
 #include <stack>
 #include <vector>
 
-static bool s_bParsingExpression = false;
+static UInt32 s_parsingExpressionDepth = 0;
 
 bool ParsingExpression()
 {
-	return s_bParsingExpression;
+	return s_parsingExpressionDepth > 0;
 }
 
 bool OBSEHooks::ParsingNestedFunction()
 {
-	return s_bParsingExpression;
+	return s_parsingExpressionDepth > 0;
 }
 
 // StandardCompile skips its end-of-line check while this runs (OBSE patched the check out)
 bool ParseNestedFunction(SCRIPT_FUNCTION* cmd, ScriptLineBuffer* lineBuf, ScriptBuffer* scriptBuf)
 {
-	s_bParsingExpression = true;
+	s_parsingExpressionDepth++;
 	bool bParsed = cmd->pCompileFunction(cmd->sParamCount, cmd->pParameters, lineBuf, scriptBuf);
-	s_bParsingExpression = false;
+	if (s_parsingExpressionDepth > 0)
+		s_parsingExpressionDepth--;
 	return bParsed;
 }
 
@@ -65,6 +66,7 @@ namespace CompilerOverride { static void Reset(); }
 // ScriptCompiler::Compile: OBSE's HandleBeginCompile
 bool OBSEHooks::BeginCompile(ScriptCompileData* buf)
 {
+	s_parsingExpressionDepth = 0;
 	CompilerOverride::Reset();
 	// empty out the loop stack
 	while (s_loopStartOffsets.size())
