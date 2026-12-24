@@ -92,6 +92,9 @@ private:
 public:
     // GLOBAL PC1.2.1 0x00B04460 XB1.2.1 ? PC1.2 0x00B04460 PC1.1 0x00AEBBC8 PC1.0 0x00AD5D30 XB1.0 ?. Name src: OR PDB
     static SettingT<INISettingCollection> bInvalidateOlderFiles;
+#ifdef VIBLIVION
+    static SettingT<INISettingCollection> bLooseFilesOverrideArchives;
+#endif
     // GLOBAL PC1.2.1 0x00B04430 XB1.2.1 ? PC1.2 0x00B04430 PC1.1 0x00AEBBA8 PC1.0 0x00AD5D18 XB1.0 ?. Name src: OR PDB
     static SettingT<INISettingCollection> bCheckRuntimeCollisions;
     // Name src: OR PDB.

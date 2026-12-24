@@ -52,6 +52,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #include <io.h>
 // Caches _access for relative asset paths (dir\file, not Saves): archive misses probed the disk on every lookup.
 // File scope, not function-local: the build has /Zc:threadSafeInit-, and loader threads call this at startup.
@@ -62,6 +63,7 @@ static SRWLOCK g_kAccessLock = SRWLOCK_INIT;
 static INIT_ONCE s_kLooseOnce = INIT_ONCE_STATIC_INIT;
 static std::unordered_set<std::string>* s_pLoose;      // "data/..." files and folders, lower case
 static std::unordered_set<std::string>* s_pLooseRoot;  // folders in the working folder
+static std::vector<std::string>* s_pLooseFiles;        // relative paths under "data\", files in subfolders only
 
 static void LooseList(std::string& arPath)
 {
@@ -81,6 +83,8 @@ static void LooseList(std::string& arPath)
         s_pLoose->insert(arPath);
         if (kFind.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
             LooseList(arPath);
+        else if (arPath.size() > 5 && strchr(arPath.c_str() + 5, '\\') != 0)
+            s_pLooseFiles->push_back(arPath.substr(5));
         arPath.resize(uiLen);
     } while (FindNextFileA(h, &kFind));
     FindClose(h);
@@ -90,6 +94,7 @@ static BOOL CALLBACK LooseBuild(PINIT_ONCE, PVOID, PVOID*)
 {
     s_pLoose = new std::unordered_set<std::string>();
     s_pLooseRoot = new std::unordered_set<std::string>();
+    s_pLooseFiles = new std::vector<std::string>();
     WIN32_FIND_DATAA kFind;
     HANDLE h = FindFirstFileExA("*", FindExInfoBasic, &kFind, FindExSearchNameMatch, 0, 0);
     if (h != INVALID_HANDLE_VALUE)
@@ -136,6 +141,25 @@ int LooseFileExists(const char* apPath)
     if (uiSlash == n - 1)
         ac[uiSlash] = 0;  // "data/" is the folder
     return s_pLoose->count(ac) ? 1 : 0;
+}
+
+UInt32 InvalidateLooseFilesInArchive(Archive* apArchive)
+{
+    if (!apArchive)
+        return 0;
+    InitOnceExecuteOnce(&s_kLooseOnce, LooseBuild, 0, 0);
+    if (!s_pLooseFiles || s_pLooseFiles->empty())
+        return 0;
+    UInt32 uiInvalidated = 0;
+    for (size_t i = 0; i < s_pLooseFiles->size(); ++i)
+    {
+        BSHash dirHash;
+        BSHash fileHash;
+        BSHash::MakeDirAndFile((*s_pLooseFiles)[i].c_str(), dirHash, fileHash);
+        if (apArchive->InvalidateFile(dirHash, fileHash, 0))
+            ++uiInvalidated;
+    }
+    return uiInvalidated;
 }
 
 static int CachedAccess(const char* apPath)
