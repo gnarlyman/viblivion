@@ -142,7 +142,7 @@ public:
 				break;
 			case Script::eVarType_Ref:
 				if (arg->CanConvertTo(kTokenType_Form))
-					*((UInt32*)&var->fValue) = arg->GetFormID();
+					*((UInt64*)&var->fValue) = arg->GetFormID();
 				break;
 			case Script::eVarType_Integer:
 			case Script::eVarType_Float:
@@ -546,7 +546,7 @@ bool InternalFunctionCaller::PopulateArgs(ScriptEventList* eventList, FunctionIn
 			case Script::eVarType_Ref:
 				{
 					TESForm* form = (TESForm*)m_args[i];
-					*((UInt32*)&var->fValue) = form ? form->GetFormID() : 0;
+					*((UInt64*)&var->fValue) = form ? form->GetFormID() : 0;
 				}
 				break;
 			case Script::eVarType_String:

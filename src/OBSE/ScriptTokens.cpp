@@ -399,15 +399,16 @@ bool ScriptToken::GetBool() const
 	case kTokenType_Form:
 		return value.formID ? true : false;
 	case kTokenType_Global:
-		return value.global->GetValue() ? true : false;
+		return (value.global && value.global->GetValue()) ? true : false;
 #if OBLIVION
 	case kTokenType_Array:
 		return value.arrID ? true : false;
 	case kTokenType_NumericVar:
 	case kTokenType_StringVar:
 	case kTokenType_ArrayVar:
+		return (value.var && value.var->fValue) ? true : false;
 	case kTokenType_RefVar:
-		return value.var->fValue ? true : false;
+		return (value.var && *((UInt32*)&value.var->fValue)) ? true : false;
 #endif
 	default:
 		return false;

@@ -388,10 +388,14 @@ ArrayID ModLocalDataManager::GetAllAsOBSEArray(UInt8 modIndex)
 
 bool ModLocalDataManager::Remove(UInt8 modIndex, const char* key)
 {
+	if (!key)
+		return false;
 	ModLocalDataMap::iterator iter = m_data.find(modIndex);
 	if (iter != m_data.end() && iter->second) {
 		ModLocalData::iterator dataIter = iter->second->find(key);
 		if (dataIter != iter->second->end()) {
+			delete dataIter->second;
+			delete[] dataIter->first;
 			iter->second->erase(dataIter);
 			return true;
 		}
@@ -404,12 +408,6 @@ bool ModLocalDataManager::Set(UInt8 modIndex, const char* key, const ArrayElemen
 {
 	ArrayID dummy = 0;
 	if (key && !data.GetAsArray(&dummy)) {
-		UInt32 len = strlen(key) + 1;
-		char* newKey = new char[len+1];
-		strcpy_s(newKey, len, key);
-		MakeUpper(newKey);
-		key = newKey;
-
 		ModLocalDataMap::iterator indexIter = m_data.find(modIndex);
 		if (indexIter == m_data.end()) {
 			indexIter = m_data.insert(ModLocalDataMap::value_type(modIndex, new ModLocalData(ci_less))).first;
@@ -417,7 +415,11 @@ bool ModLocalDataManager::Set(UInt8 modIndex, const char* key, const ArrayElemen
 
 		ModLocalData::iterator dataIter = indexIter->second->find(key);
 		if (dataIter == indexIter->second->end()) {
-			dataIter = indexIter->second->insert(ModLocalData::value_type(key, new ArrayElement())).first;
+			size_t len = strlen(key) + 1;
+			char* newKey = new char[len];
+			strcpy_s(newKey, len, key);
+			MakeUpper(newKey);
+			dataIter = indexIter->second->insert(ModLocalData::value_type(newKey, new ArrayElement())).first;
 		}
 
 		return dataIter->second->Set(data);
@@ -443,7 +445,7 @@ ModLocalDataManager::~ModLocalDataManager()
 	for (ModLocalDataMap::iterator index = m_data.begin(); index != m_data.end(); ++index) {
 		for (ModLocalData::iterator data = index->second->begin(); data != index->second->end(); ++data) {
 			delete data->second;
-			delete data->first;
+			delete[] data->first;
 		}
 		delete index->second;
 	}

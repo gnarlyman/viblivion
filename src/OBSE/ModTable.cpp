@@ -5,6 +5,11 @@
 
 ModTable ModTable::s_modTable;
 
+bool ModTable::AliasLess::operator()(const std::string& lhs, const std::string& rhs) const
+{
+	return _stricmp(lhs.c_str(), rhs.c_str()) < 0;
+}
+
 ModTable::ModTable ()
 {
 	//
