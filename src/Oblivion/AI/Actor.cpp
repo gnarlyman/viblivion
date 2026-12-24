@@ -14840,8 +14840,22 @@ float Actor::SpeakSoundFunction(const char* apSoundFile, TESGameSoundHandle*& ap
                 }
                 else
                 {
-                    apSoundHand = new TESGameSoundHandle(-100);
-                    fdelay = (SInt32)aiStringLength * *fAIDefaultSpeechMult.GetFloatPtr();
+#ifdef VIBLIVION
+                    if (TESGameSoundHandle::IsSilentVoiceEnabled() && aiStringLength > 0 && wavFileName[0] != 0)
+                    {
+                        fdelay = TESGameSoundHandle::ComputeSilentVoiceDuration(aiStringLength);
+                        apSoundHand = TESGameSoundHandle::CreateSilentVoice(fdelay);
+                        if (pCurrentProcess)
+                            pCurrentProcess->SetSoundHandle(ACTOR_SOUND_HANDLE_VOICE, apSoundHand);
+                    }
+                    else
+#endif
+                    {
+                        apSoundHand = new TESGameSoundHandle(-100);
+                        fdelay = (SInt32)aiStringLength * *fAIDefaultSpeechMult.GetFloatPtr();
+                        if (pCurrentProcess)
+                            pCurrentProcess->SetSoundHandle(ACTOR_SOUND_HANDLE_VOICE, apSoundHand);
+                    }
                 }
             }
             if (panim)

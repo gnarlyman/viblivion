@@ -258,11 +258,186 @@
 // GLOBAL PC1.2.1 0x00B3C214 XB1.2.1 0x82AF16C0 PC1.2 0x00B3C214 PC1.1 0x00B00384 PC1.0 0x00AE67D4 XB1.0 ?. Name src: OR PDB
 AudioManager* TESGameSoundHandle::m_pAudioManager;
 
+#ifdef VIBLIVION
+static SettingT<INISettingCollection> s_bSilentVoiceFallback("bSilentVoiceFallback:Audio", true);
+static SettingT<INISettingCollection> s_fSilentVoiceMinSeconds("fSilentVoiceMinSeconds:Audio", 3.0f);
+static SettingT<INISettingCollection> s_fSilentVoiceMaxSeconds("fSilentVoiceMaxSeconds:Audio", 8.0f);
+static SettingT<INISettingCollection> s_fSilentVoiceSecondsPerChar("fSilentVoiceSecondsPerChar:Audio", 0.065f);
+
+namespace
+{
+    enum { kSilentVoiceBaseID = -1000, kSilentVoiceSlotCount = 32 };
+
+    struct SilentVoiceSlot
+    {
+        SInt32 id;
+        DWORD startTick;
+        UInt32 durationMs;
+        UInt32 elapsedBeforePauseMs;
+        bool active;
+        bool paused;
+    };
+
+    static SRWLOCK s_silentVoiceLock = SRWLOCK_INIT;
+    static SilentVoiceSlot s_silentVoiceSlots[kSilentVoiceSlotCount];
+    static SInt32 s_nextSilentVoiceID = kSilentVoiceBaseID;
+    static UInt32 s_nextSilentVoiceCursor = 0;
+
+    static bool IsSilentVoiceID(SInt32 aiID)
+    {
+        return aiID <= kSilentVoiceBaseID;
+    }
+
+    static SilentVoiceSlot* FindSilentSlot(SInt32 aiID)
+    {
+        for (UInt32 i = 0; i < kSilentVoiceSlotCount; ++i)
+        {
+            if (s_silentVoiceSlots[i].id == aiID)
+                return &s_silentVoiceSlots[i];
+        }
+        return 0;
+    }
+
+    static UInt32 GetSlotElapsedMs(const SilentVoiceSlot& slot, DWORD nowTick)
+    {
+        if (slot.paused)
+            return slot.elapsedBeforePauseMs;
+        return slot.elapsedBeforePauseMs + (UInt32)(DWORD)(nowTick - slot.startTick);
+    }
+
+    static SInt32 AllocSilentVoiceSlot(UInt32 auiDurationMs)
+    {
+        AcquireSRWLockExclusive(&s_silentVoiceLock);
+        if (s_nextSilentVoiceID > kSilentVoiceBaseID || s_nextSilentVoiceID < -2000000000)
+            s_nextSilentVoiceID = kSilentVoiceBaseID;
+        SInt32 id = s_nextSilentVoiceID--;
+        DWORD nowTick = GetTickCount();
+        UInt32 chosen = s_nextSilentVoiceCursor % kSilentVoiceSlotCount;
+        for (UInt32 i = 0; i < kSilentVoiceSlotCount; ++i)
+        {
+            UInt32 idx = (s_nextSilentVoiceCursor + i) % kSilentVoiceSlotCount;
+            if (!s_silentVoiceSlots[idx].active || GetSlotElapsedMs(s_silentVoiceSlots[idx], nowTick) >= s_silentVoiceSlots[idx].durationMs)
+            {
+                chosen = idx;
+                break;
+            }
+        }
+        s_nextSilentVoiceCursor = (chosen + 1) % kSilentVoiceSlotCount;
+        SilentVoiceSlot& slot = s_silentVoiceSlots[chosen];
+        slot.id = id;
+        slot.startTick = nowTick;
+        slot.durationMs = auiDurationMs ? auiDurationMs : 1;
+        slot.elapsedBeforePauseMs = 0;
+        slot.active = true;
+        slot.paused = false;
+        ReleaseSRWLockExclusive(&s_silentVoiceLock);
+        return id;
+    }
+
+    static bool QuerySilentVoicePlaying(SInt32 aiID)
+    {
+        AcquireSRWLockExclusive(&s_silentVoiceLock);
+        SilentVoiceSlot* slot = FindSilentSlot(aiID);
+        bool playing = false;
+        if (slot && slot->active)
+        {
+            DWORD nowTick = GetTickCount();
+            if (GetSlotElapsedMs(*slot, nowTick) < slot->durationMs)
+                playing = true;
+            else
+                slot->active = false;
+        }
+        ReleaseSRWLockExclusive(&s_silentVoiceLock);
+        return playing;
+    }
+
+    static UInt32 QuerySilentVoiceDuration(SInt32 aiID)
+    {
+        AcquireSRWLockShared(&s_silentVoiceLock);
+        SilentVoiceSlot* slot = FindSilentSlot(aiID);
+        UInt32 dur = slot ? slot->durationMs : 0;
+        ReleaseSRWLockShared(&s_silentVoiceLock);
+        return dur;
+    }
+
+    static void StopSilentVoice(SInt32 aiID)
+    {
+        AcquireSRWLockExclusive(&s_silentVoiceLock);
+        SilentVoiceSlot* slot = FindSilentSlot(aiID);
+        if (slot)
+            slot->active = false;
+        ReleaseSRWLockExclusive(&s_silentVoiceLock);
+    }
+
+    static void PauseSilentVoice(SInt32 aiID)
+    {
+        AcquireSRWLockExclusive(&s_silentVoiceLock);
+        SilentVoiceSlot* slot = FindSilentSlot(aiID);
+        if (slot && slot->active && !slot->paused)
+        {
+            slot->elapsedBeforePauseMs = GetSlotElapsedMs(*slot, GetTickCount());
+            slot->paused = true;
+        }
+        ReleaseSRWLockExclusive(&s_silentVoiceLock);
+    }
+
+    static void ResumeSilentVoice(SInt32 aiID)
+    {
+        AcquireSRWLockExclusive(&s_silentVoiceLock);
+        SilentVoiceSlot* slot = FindSilentSlot(aiID);
+        if (slot && slot->active && slot->paused)
+        {
+            slot->startTick = GetTickCount();
+            slot->paused = false;
+        }
+        ReleaseSRWLockExclusive(&s_silentVoiceLock);
+    }
+}
+
+bool TESGameSoundHandle::IsSilentVoiceEnabled()
+{
+    return s_bSilentVoiceFallback.uValue.b;
+}
+
+float TESGameSoundHandle::ComputeSilentVoiceDuration(SInt32 aiTextLength)
+{
+    float minSec = s_fSilentVoiceMinSeconds.uValue.f;
+    float maxSec = s_fSilentVoiceMaxSeconds.uValue.f;
+    float perChar = s_fSilentVoiceSecondsPerChar.uValue.f;
+    if (minSec < 0.5f)
+        minSec = 0.5f;
+    if (maxSec < minSec)
+        maxSec = minSec;
+    if (perChar < 0.0f)
+        perChar = 0.0f;
+    float len = aiTextLength > 0 ? (float)aiTextLength : 0.0f;
+    float dur = 1.5f + len * perChar;
+    if (dur < minSec)
+        dur = minSec;
+    if (dur > maxSec)
+        dur = maxSec;
+    return dur;
+}
+
+TESGameSoundHandle* TESGameSoundHandle::CreateSilentVoice(float afDurationSeconds)
+{
+    UInt32 durMs = afDurationSeconds > 0.0f ? (UInt32)(afDurationSeconds * 1000.0f + 0.5f) : 1000;
+    return new TESGameSoundHandle(AllocSilentVoiceSlot(durMs));
+}
+#endif
+
 #ifndef XENON
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x006B7190 XB1.2.1 - PC1.2 0x006B6B70 PC1.1 0x0069DE90 PC1.0 0x0069DE90 XB1.0 -.
 HRESULT TESGameSoundHandle::Play(bool abLoopPlayback)
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+    {
+        ResumeSilentVoice(m_iSoundID);
+        return 0;
+    }
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->Play(m_iSoundID, abLoopPlayback);
     return 0x80004005;
@@ -273,6 +448,13 @@ HRESULT TESGameSoundHandle::Play(bool abLoopPlayback)
 // FUNCTION PC1.2.1 0x006B71C0 XB1.2.1 0x82472F18 PC1.2 0x006B6BA0 PC1.1 0x0069DEC0 PC1.0 0x0069DEC0 XB1.0 ?.
 HRESULT TESGameSoundHandle::Play(SInt32 aiPlayFlags)
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+    {
+        ResumeSilentVoice(m_iSoundID);
+        return 0;
+    }
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->Play(m_iSoundID, aiPlayFlags);
     return 0x80004005;
@@ -294,6 +476,10 @@ float TESGameSoundHandle::GetVolume()
 // FUNCTION PC1.2.1 0x006B73E0 XB1.2.1 - PC1.2 0x006B6DC0 PC1.1 0x0069DE60 PC1.0 0x0069DE60 XB1.0 -.
 TESGameSoundHandle::~TESGameSoundHandle()
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        StopSilentVoice(m_iSoundID);
+#endif
     if (pDataHandler && !pDataHandler->GetClearingData() && Interface::IsSoundHandle(this))
     {
         Interface::HideText();
@@ -306,6 +492,13 @@ TESGameSoundHandle::~TESGameSoundHandle()
 // FUNCTION PC1.2.1 0x006B71F0 XB1.2.1 0x82472F98 PC1.2 0x006B6BD0 PC1.1 0x0069DEF0 PC1.0 0x0069DEF0 XB1.0 ?.
 HRESULT TESGameSoundHandle::PlayAfter(UInt32 aiDelay, SInt32 aiPlayFlags)
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+    {
+        ResumeSilentVoice(m_iSoundID);
+        return 0;
+    }
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->PlayAfter(m_iSoundID, aiDelay, aiPlayFlags);
     return 0x80004005;
@@ -315,6 +508,13 @@ HRESULT TESGameSoundHandle::PlayAfter(UInt32 aiDelay, SInt32 aiPlayFlags)
 // FUNCTION PC1.2.1 0x006B7220 XB1.2.1 0x82473018 PC1.2 0x006B6C00 PC1.1 0x0069DF20 PC1.0 0x0069DF20 XB1.0 ?.
 HRESULT TESGameSoundHandle::Pause()
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+    {
+        PauseSilentVoice(m_iSoundID);
+        return 0;
+    }
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->Pause(m_iSoundID);
     return 0x80004005;
@@ -324,6 +524,13 @@ HRESULT TESGameSoundHandle::Pause()
 // FUNCTION PC1.2.1 0x006B7240 XB1.2.1 0x82473098 PC1.2 0x006B6C20 PC1.1 0x0069DF40 PC1.0 0x0069DF40 XB1.0 ?.
 HRESULT TESGameSoundHandle::Stop()
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+    {
+        StopSilentVoice(m_iSoundID);
+        return 0;
+    }
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->Stop(m_iSoundID);
     return 0x80004005;
@@ -340,6 +547,10 @@ TESGameSoundHandle::TESGameSoundHandle(SInt32 aiID)
 // FUNCTION PC1.2.1 0x006B7260 XB1.2.1 0x82473118 PC1.2 0x006B6C40 PC1.1 0x0069DF60 PC1.0 0x0069DF60 XB1.0 ?.
 bool TESGameSoundHandle::IsPlaying()
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        return QuerySilentVoicePlaying(m_iSoundID);
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->IsPlaying(m_iSoundID);
     return false;
@@ -349,6 +560,10 @@ bool TESGameSoundHandle::IsPlaying()
 // FUNCTION PC1.2.1 0x006B72B0 XB1.2.1 0x824731A8 PC1.2 0x006B6C90 PC1.1 0x0069DFB0 PC1.0 0x0069DFB0 XB1.0 ?.
 HRESULT TESGameSoundHandle::SetStaticAttenuation(UInt16 aiStaticAttenutation)
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        return 0;
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->SetStaticAttenuation(m_iSoundID, aiStaticAttenutation);
     return 0x80004005;
@@ -358,6 +573,10 @@ HRESULT TESGameSoundHandle::SetStaticAttenuation(UInt16 aiStaticAttenutation)
 // FUNCTION PC1.2.1 0x006B7310 XB1.2.1 0x82473238 PC1.2 0x006B6CF0 PC1.1 0x0069E000 PC1.0 0x0069E000 XB1.0 ?.
 HRESULT TESGameSoundHandle::SetFrequency(float afNewFrequency)
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        return 0;
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->SetFrequency(m_iSoundID, afNewFrequency);
     return 0x80004005;
@@ -367,6 +586,10 @@ HRESULT TESGameSoundHandle::SetFrequency(float afNewFrequency)
 // FUNCTION PC1.2.1 0x006B7340 XB1.2.1 0x824732D0 PC1.2 0x006B6D20 PC1.1 0x0069E030 PC1.0 0x0069E030 XB1.0 ?.
 UInt32 TESGameSoundHandle::GetDuration()
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        return QuerySilentVoiceDuration(m_iSoundID);
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->GetDuration(m_iSoundID);
     return 0;
@@ -376,6 +599,10 @@ UInt32 TESGameSoundHandle::GetDuration()
 // FUNCTION PC1.2.1 0x006B7360 XB1.2.1 0x82473348 PC1.2 0x006B6D40 PC1.1 0x0069E050 PC1.0 0x0069E050 XB1.0 ?.
 HRESULT TESGameSoundHandle::SetPosition(float afX, float afY, float afZ)
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        return 0;
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->SetSoundPosition(m_iSoundID, afX, afY, afZ);
     return 0x80004005;
@@ -386,6 +613,10 @@ HRESULT TESGameSoundHandle::SetPosition(float afX, float afY, float afZ)
 // FUNCTION PC1.2.1 0x006B73A0 XB1.2.1 - PC1.2 0x006B6D80 PC1.1 0x0069E080 PC1.0 0x0069E080 XB1.0 -.
 bool TESGameSoundHandle::IsValid()
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        return QuerySilentVoicePlaying(m_iSoundID);
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->IsValid(m_iSoundID);
     return false;
@@ -397,6 +628,10 @@ bool TESGameSoundHandle::IsValid()
 // FUNCTION PC1.2.1 0x006B7280 XB1.2.1 - PC1.2 0x006B6C60 PC1.1 0x0069DF80 PC1.0 0x0069DF80 XB1.0 -.
 HRESULT TESGameSoundHandle::SetVolume(float aiNewVolume)
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+        return 0;
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->SetVolumeF(m_iSoundID, aiNewVolume);
     return 0x80004005;
@@ -407,6 +642,13 @@ HRESULT TESGameSoundHandle::SetVolume(float aiNewVolume)
 // FUNCTION PC1.2.1 0x006B73C0 XB1.2.1 ? PC1.2 0x006B6DA0 PC1.1 0x0069E0A0 PC1.0 0x0069E0A0 XB1.0 ?.
 HRESULT TESGameSoundHandle::Release()
 {
+#ifdef VIBLIVION
+    if (IsSilentVoiceID(m_iSoundID))
+    {
+        StopSilentVoice(m_iSoundID);
+        return 0;
+    }
+#endif
     if (TESGameSoundHandle::m_pAudioManager)
         return TESGameSoundHandle::m_pAudioManager->DeleteTESGameSound(m_iSoundID);
     return 0x80004005;
