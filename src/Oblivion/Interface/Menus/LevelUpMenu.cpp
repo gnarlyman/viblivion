@@ -10,6 +10,9 @@
 #include "TESShared/BSString.h"
 #include "TESShared/Settings/Setting.h"
 #include "Types.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 extern SettingT<GameSettingCollection> sCantRaiseAnyAttributes;
 extern SettingT<GameSettingCollection> sOk;
 
@@ -48,12 +51,18 @@ void LevelUpMenu::DoClick(SInt32 aiID, Tile* apTarget)
     }
     if (aiID != 3)
         return;
+#ifdef VIBLIVION_OBSE
+    const bool bUncapper = OBSEHooks::IsUncapperActive();
+#else
+    const bool bUncapper = false;
+#endif
     if (apTarget->GetFloat(Tile::eUser0) == 1.0f)
     {
         ActorValue::Index eattribute = ActorValue::ToActorValue(ActorValue::ATTRIBUTE, (SInt32)apTarget->GetFloat(Tile::eListIndex));
         apTarget->Set(Tile::eUser0, 2.0f);
         SInt32 inewValue = pPlayer->GetBaseActorValue(eattribute) + pPlayer->GetLevelUpBonus(eattribute);
-        apTarget->Set(Tile::eUser3, (float)(inewValue <= 100 ? inewValue : 100));
+        const SInt32 iattrCap = bUncapper ? 200 : 100;
+        apTarget->Set(Tile::eUser3, (float)(inewValue <= iattrCap ? inewValue : iattrCap));
         InterfaceManager::PlayMenuSound(MENU_SOUND_PLACE_TOKEN);
         iNumberCoins--;
     }
@@ -71,7 +80,8 @@ void LevelUpMenu::DoClick(SInt32 aiID, Tile* apTarget)
         Tile* pitem = ((Tile*)this->pList)->xChildren.GetNext(xelem);
         if ((SInt32)this->iNumberCoins > 0)
         {
-            if (pPlayer->GetBaseActorValue(ActorValue::ToActorValue(ActorValue::ATTRIBUTE, (SInt32)pitem->GetFloat(Tile::eListIndex))) < 100)
+            const SInt32 baseAttr = pPlayer->GetBaseActorValue(ActorValue::ToActorValue(ActorValue::ATTRIBUTE, (SInt32)pitem->GetFloat(Tile::eListIndex)));
+            if (bUncapper ? (UInt8)baseAttr < 200 : baseAttr < 100)
                 pitem->Set(Tile::eUser6, 2.0f);
             else
                 pitem->Set(Tile::eUser6, 1.0f);
@@ -256,6 +266,12 @@ void LevelUpMenu::SetLevelUpText()
 // FUNCTION PC1.2.1 0x005ACB60 XB1.2.1 0x8231CB80 PC1.2 0x005ACA20 PC1.1 0x0059EB70 PC1.0 0x0059EBC0 XB1.0 ?.
 void LevelUpMenu::UpdateList()
 {
+#ifdef VIBLIVION_OBSE
+    const bool bUncapper = OBSEHooks::IsUncapperActive();
+#else
+    const bool bUncapper = false;
+#endif
+    const SInt32 iattrCap = bUncapper ? 200 : 100;
     SInt32 imax_avail = 8;
     for (SInt32 a = 0; a < 8; a++)
     {
@@ -265,16 +281,19 @@ void LevelUpMenu::UpdateList()
         ActorValue::Index eattribute = ActorValue::ToActorValue(ActorValue::ATTRIBUTE, a);
         pnew->Set(Tile::eListIndex, (float)a);
         SInt32 ibonus = pPlayer->GetLevelUpBonus(eattribute);
-        if (pPlayer->GetBaseActorValue((ActorValue::Index)eattribute) + ibonus > 100)
-            ibonus = 100 - pPlayer->GetBaseActorValue((ActorValue::Index)eattribute);
-        if (ibonus > 1 && pPlayer->GetBaseActorValue((ActorValue::Index)eattribute) < 100)
+        const SInt32 baseAttr = pPlayer->GetBaseActorValue(eattribute);
+        // Only row eligibility uses the low byte. Bonuses and previews use the full sum.
+        const bool eligible = bUncapper ? (UInt8)baseAttr < 200 : baseAttr < 100;
+        if (baseAttr + ibonus > iattrCap)
+            ibonus = iattrCap - baseAttr;
+        if (ibonus > 1 && eligible)
         {
             BSStringT<char> temp_text;
             temp_text.SPrintF("+%i", ibonus);
             pnew->Set(Tile::eUser2, temp_text.m_data);
             pnew->Set(Tile::eUser1, 2.0f);
         }
-        pnew->Set(Tile::eUser3, (float)pPlayer->GetBaseActorValue((ActorValue::Index)eattribute));
+        pnew->Set(Tile::eUser3, (float)baseAttr);
         pnew->Set(Tile::eUser4, ActorValue::GetActorValueName((ActorValue::Index)eattribute));
         pnew->Set(Tile::eUser5, ActorValue::GetActorValueIconSmall((ActorValue::Index)eattribute));
         BSStringT<char> xname(ActorValue::GetActorValueName((ActorValue::Index)eattribute));
@@ -289,7 +308,7 @@ void LevelUpMenu::UpdateList()
         }
         ptext[0xFF] = 0;
         pnew->SetName(ptext);
-        if (pPlayer->GetBaseActorValue((ActorValue::Index)eattribute) >= 100)
+        if (!eligible)
         {
             pnew->Set(Tile::eUser6, 0.0f);
             imax_avail--;
