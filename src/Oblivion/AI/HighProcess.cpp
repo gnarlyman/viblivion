@@ -6741,7 +6741,13 @@ void HighProcess::ProcessTravel(Actor* apActor, bool abNewpackage, bool abIntera
             if (!this->pCurrentFurniture)
                 this->pCurrentFurniture = (TESObjectREFR*)plocref;
             TESObjectCELL* pActorCell;
+#ifdef VIBLIVION
+            if ((this->cCurrentFurnitureIndex == 0x7F
+                    || (this->cCurrentFurnitureIndex == 0xFF && ((TESObjectREFR*)this->pCurrentFurniture)->Get3D()))
+                && (pActorCell = apActor->GetParentCell()) == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#else
             if (this->cCurrentFurnitureIndex == 0x7F && (pActorCell = apActor->GetParentCell()) == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#endif
             {
                 NiPoint3 point = apActor->GetLocationOnReference();
                 UInt32 inum = 0;
@@ -7118,7 +7124,13 @@ bool HighProcess::ProcessActivate(Actor* apActor, bool abInterateindex)
         }
         NiPoint3 point = apActor->GetLocationOnReference();
         UInt32 iindex = 0;
+#ifdef VIBLIVION
+        if ((this->cCurrentFurnitureIndex == 0x7F
+                || (this->cCurrentFurnitureIndex == 0xFF && pTarget->Get3D()))
+            && apActor->GetParentCell() == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#else
         if (this->cCurrentFurnitureIndex == 0x7F && apActor->GetParentCell() == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#endif
         {
             FurnitureMark* marker = &FurnitureMarker;
             if (pTarget->GetClosestFreeMarker(point, 1, 1, *marker, iindex))
