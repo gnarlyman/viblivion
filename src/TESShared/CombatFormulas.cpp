@@ -284,6 +284,9 @@
 #include "TESShared/ThreadSafeStructures.h"
 #include <time.h>
 #include "Types.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 #include <vector>
 #include <windows.h>
 #include <xmmintrin.h>
@@ -1201,31 +1204,49 @@ float CombatFormulas::CalcDamageToArmor(float afHealthDamage, float afArmorRatin
     return afHealthDamage * afArmorRatingPercent * fDamageToArmorPercentage.uValue.f;
 }
 
+#ifdef VIBLIVION_OBSE
+// The extra multiplier uses the unsigned skill before the ordinary Luck adjustment.
+static float UncapperDamageSkillMult(float fskillMult, SInt32 aiSkill)
+{
+    if ((UInt32)aiSkill > 100u)
+    {
+        const UInt32 uClamped = (UInt32)aiSkill < 200u ? (UInt32)aiSkill : 200u;
+        fskillMult = (fskillMult * (float)uClamped) / 100.0f;
+    }
+    return fskillMult;
+}
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00547280 XB1.2.1 0x8229C3D8 PC1.2 0x00547340 PC1.1 0x0053B470 PC1.0 0x0053BAF0 XB1.0 ?.
 void CombatFormulas::CalcHandToHandDamage(SInt32 aiSkill, SInt32 aiLuck, SInt32 aiStrength, float afFatiguePercent, bool abOpponentKnockedOut, float& afHealthDamage, float& afFatigueDamage)
 {
+    float fskillMult = fHandDamageSkillMult.uValue.f;
+    SInt32 iStrengthCap = 100;
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::IsUncapperActive())
+    {
+        fskillMult = UncapperDamageSkillMult(fskillMult, aiSkill);
+        iStrengthCap = 200;
+    }
+#endif
 #if OBLIVION_VERSION < OBLIVION_1_2_0214 || defined(XENON)
-    float fskill = GamePlayFormulas::GetLuckModifiedSkill(aiSkill, aiLuck) * 0.01f * fHandDamageSkillMult.uValue.f + fHandDamageSkillBase.uValue.f;
+    float fskill = GamePlayFormulas::GetLuckModifiedSkill(aiSkill, aiLuck) * 0.01f * fskillMult + fHandDamageSkillBase.uValue.f;
+#else
+    float fdamageSkill = GamePlayFormulas::GetLuckModifiedSkill(aiSkill, aiLuck);
+    float fskill = fdamageSkill * 0.01f * fskillMult + fHandDamageSkillBase.uValue.f;
+#endif
     SInt32 strength = aiStrength;
-    if (strength >= 100)
-        strength = 100;
+    if (strength >= iStrengthCap)
+        strength = iStrengthCap;
     float fdamageStrength = strength * 0.01f * fHandDamageStrengthMult.uValue.f + fHandDamageStrengthBase.uValue.f;
     float damage = fdamageStrength * fskill * CalcFatigueMultForCombat(afFatiguePercent);
     afHealthDamage = damage;
     float t = (damage < 1.0f) ? damage : 1.0f;
+#if OBLIVION_VERSION < OBLIVION_1_2_0214 || defined(XENON)
     afHealthDamage = fHandHealthMin.uValue.f + (fHandHealthMax.uValue.f - fHandHealthMin.uValue.f) * t;
     afFatigueDamage = (abOpponentKnockedOut & 0xFF) ? 0.0f : afHealthDamage * fHandFatigueDamageMult.uValue.f + fHandFatigueDamageBase.uValue.f;
 #else
-    float fdamageSkill = GamePlayFormulas::GetLuckModifiedSkill(aiSkill, aiLuck);
-    float fskill = fdamageSkill * 0.01f * fHandDamageSkillMult.uValue.f + fHandDamageSkillBase.uValue.f;
-    SInt32 strength = aiStrength;
-    if (strength >= 100)
-        strength = 100;
-    float fdamageStrength = strength * 0.01f * fHandDamageStrengthMult.uValue.f + fHandDamageStrengthBase.uValue.f;
-    float damage = fdamageStrength * fskill * CalcFatigueMultForCombat(afFatiguePercent);
-    afHealthDamage = damage;
-    float t = (damage < 1.0f) ? damage : 1.0f;
     float health = fHandHealthMin.uValue.f + (fHandHealthMax.uValue.f - fHandHealthMin.uValue.f) * t;
     afHealthDamage = health;
     if (abOpponentKnockedOut & 0xFF)
@@ -1557,10 +1578,19 @@ float CombatFormulas::CalcWeaponDamage(SInt32 aiSkill, SInt32 aiLuck, SInt32 aiS
     float fskill = GamePlayFormulas::GetLuckModifiedSkill(aiSkill, aiLuck);
     float fdamageWeapon = (SInt32)aiDamage * fDamageWeaponMult.uValue.f;
     float fdamageWeaponCondition = afWeaponCondition * fDamageWeaponConditionMult.uValue.f + fDamageWeaponConditionBase.uValue.f;
-    float fdamageSkill = (fskill * 0.01f) * fDamageSkillMult.uValue.f + fDamageSkillBase.uValue.f;
+    float fskillMult = fDamageSkillMult.uValue.f;
+    SInt32 iStrengthCap = 100;
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::IsUncapperActive())
+    {
+        fskillMult = UncapperDamageSkillMult(fskillMult, aiSkill);
+        iStrengthCap = 200;
+    }
+#endif
+    float fdamageSkill = (fskill * 0.01f) * fskillMult + fDamageSkillBase.uValue.f;
     SInt32 iStrength = aiStrength;
-    if (iStrength >= 100)
-        iStrength = 100;
+    if (iStrength >= iStrengthCap)
+        iStrength = iStrengthCap;
     float fdamageStrength = iStrength * 0.01f * fDamageStrengthMult.uValue.f + fDamageStrengthBase.uValue.f;
     float fnewDamageWeaponCondition = abIgnoreFatigue ? 1.0f : CalcFatigueMultForCombat(afFatiguePercent);
     float fdamageValue = fdamageWeaponCondition * fdamageWeapon * fdamageSkill * fdamageStrength * fnewDamageWeaponCondition;

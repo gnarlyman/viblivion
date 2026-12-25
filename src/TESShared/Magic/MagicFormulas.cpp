@@ -315,6 +315,9 @@
 #include "TESShared/TESWorldSpace.h"
 #include <time.h>
 #include "Types.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 #include <windows.h>
 #include <xmmintrin.h>
 
@@ -978,7 +981,15 @@ extern SettingT<GameSettingCollection> fMagicEnchantmentDrainMult;
 float MagicFormulas::AdjustMagicSpellCost(float afSpellCost, SInt32 aiCasterSkill, SInt32 aiCasterLuck)
 {
     float fskill = GamePlayFormulas::GetLuckModifiedSkill(aiCasterSkill, aiCasterLuck) / 100.0f;
-    float fSkillModifier = (1.0f - fskill) * fMagicCasterSkillCostMult.uValue.f + fMagicCasterSkillCostBase.uValue.f;
+    float fcostBase = fMagicCasterSkillCostBase.uValue.f;
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::IsUncapperActive() && (UInt32)aiCasterSkill > 100u)
+    {
+        const UInt32 uClamped = (UInt32)aiCasterSkill < 200u ? (UInt32)aiCasterSkill : 200u;
+        fcostBase = (fcostBase * (float)(200u - uClamped)) / 100.0f;
+    }
+#endif
+    float fSkillModifier = (1.0f - fskill) * fMagicCasterSkillCostMult.uValue.f + fcostBase;
     afSpellCost = fSkillModifier * afSpellCost;
     return afSpellCost;
 }
