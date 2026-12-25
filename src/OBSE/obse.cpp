@@ -7,6 +7,7 @@
 #include "OBSE/Serialization.h"
 #include "OBSE/InternalSerialization.h"
 #include "OBSE/PluginManager.h"
+#include "OBSE/Ext_ConScribe.h"
 #include "OBSE/ThreadLocal.h"
 #include "OBSE/EventManager.h"
 #include "OBSE/StringVar.h"
@@ -44,6 +45,16 @@ void OBSEHooks::Init()
 
 	s_initialized = true;
 	_MESSAGE("OBSE: %d script commands", g_scriptCommands.GetMaxID() - 0x1000);
+}
+
+bool OBSEHooks::ConsoleCaptureEnabled()
+{
+	return ConScribe_IsCapturing();
+}
+
+void OBSEHooks::ConsolePrint(const char* apText)
+{
+	ConScribe_OnConsolePrint(apText);
 }
 
 void OBSEHooks::OnFrame()
