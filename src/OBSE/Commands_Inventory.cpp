@@ -12,6 +12,7 @@
 #include "OBSE/GameAPI.h"
 #include "OBSE/GameForms.h"
 #include "OBSE/Hooks_Gameplay.h"
+#include "OBSE/PluginManager.h"
 
 #include "OBSE/ArrayVar.h"
 #include "OBSE/GameMenus.h"
@@ -48,6 +49,8 @@
 #include "TESShared/Magic/EnchantmentItem.h"
 #include "Oblivion/Interface/Menus/QuickKeysMenu.h"
 #include <algorithm>
+#include <cctype>
+#include <string_view>
 
 using namespace InvUtil;
 
@@ -3683,13 +3686,33 @@ static bool Cmd_IsBipedIconPathValid_Execute(COMMAND_ARGS)
 	return IsBipedPathValid_Execute(PASS_COMMAND_ARGS, true);
 }
 
+static bool IsBuiltinExtensionDllPath(std::string path)
+{
+	for (char& ch : path)
+		ch = ch == '/' ? '\\' : (char)std::tolower((unsigned char)ch);
+
+	std::string_view relative(path);
+	while (relative.starts_with(".\\") || relative.starts_with("\\"))
+		relative.remove_prefix(relative.front() == '.' ? 2 : 1);
+	if (relative.starts_with("data\\"))
+		relative.remove_prefix(5);
+
+	constexpr std::string_view prefix = "obse\\plugins\\";
+	constexpr std::string_view suffix = ".dll";
+	if (!relative.starts_with(prefix) || !relative.ends_with(suffix) || relative.size() <= prefix.size() + suffix.size())
+		return false;
+
+	const std::string stem(relative.substr(prefix.size(), relative.size() - prefix.size() - suffix.size()));
+	return stem.find('\\') == std::string::npos && g_pluginManager.GetInfoByName(stem.c_str());
+}
+
 static bool Cmd_FileExists_Execute(COMMAND_ARGS)
 {
 	char filePath[512] = { 0 };
 	result = 0;
 
 	if (ExtractArgs(PASS_EXTRACT_ARGS, &filePath))
-		result = FileExists(filePath) ? 1 : 0;
+		result = (FileExists(filePath) || IsBuiltinExtensionDllPath(filePath)) ? 1 : 0;
 
 	return true;
 }
