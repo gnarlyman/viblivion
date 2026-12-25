@@ -5570,6 +5570,10 @@ void TESObjectREFR::SetOwner(TESForm* apOwner)
 // FUNCTION PC1.2.1 0x004D7300 XB1.2.1 0x82218A10 PC1.2 0x004D72F0 PC1.1 0x004CD920 PC1.0 0x004CDAD0 XB1.0 ?.
 void TESObjectREFR::SetMarkerUsed(UInt32 aiMarkerIndex, bool abVal)
 {
+#ifdef VIBLIVION
+    if (aiMarkerIndex >= 30)
+        return;
+#endif
     if (GetObjectReference()->GetFormType() != FURN_ID)
         return;
     AddChange(CHANGE_OBJECT_EXTRA_FURNITURE_MARKER);

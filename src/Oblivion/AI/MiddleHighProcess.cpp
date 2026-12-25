@@ -1446,7 +1446,11 @@ UInt32 MiddleHighProcess::GetFurnitureMarkerID()
     if (pCurrentFurniture && cCurrentFurnitureIndex != 0x7F)
     {
         BSFurnitureMarker* pmarkdata = BSFurnitureMarker::Find(((TESObjectREFR*)this->pCurrentFurniture)->Get3D());
+#ifdef VIBLIVION
+        if (pmarkdata && this->cCurrentFurnitureIndex < pmarkdata->QNumMarks())
+#else
         if (pmarkdata)
+#endif
         {
             FurnitureMark marker = pmarkdata->aMarks.GetAt(this->cCurrentFurnitureIndex);
             return marker.cNumber;
@@ -4285,6 +4289,25 @@ bool MiddleHighProcess::SitOrSleep(Actor* apActor)
     SInt32 eAction = apActor->GetAnimAction();
     if (eAction >= 0 && eAction <= 9)
         return true;
+#ifdef VIBLIVION
+    // (Original Oblivion Bug) GetClosestFreeMarker returns aiOutMarkerIndex = -1 (stored as 0xFF) with
+    // placeholder cNumber = 0 when furniture 3D was not yet loaded; resolve a real marker once 3D is present.
+    if (!cSitSleepState && this->pCurrentFurniture && ((TESObjectREFR*)this->pCurrentFurniture)->Get3D()
+        && this->cCurrentFurnitureIndex >= 0x7F && !apActor->IsFeeding() && (!ppack || ppack->GetPackType() != 0x1B))
+    {
+        UInt32 inum = 0;
+        if (!((TESObjectREFR*)this->pCurrentFurniture)->GetClosestFreeMarker(apActor->GetLocationOnReference(), 1, 1, FurnitureMarker, inum)
+            || inum >= 0x7F)
+        {
+            FurnitureMarker.SetHeading(0.0f);
+            FurnitureMarker.SetNumber(0);
+            FurnitureMarker.SetPosition(NiPoint3::ZERO);
+            SetSitSleepState(apActor, SIT_SLEEP_NORMAL, 0, 0x7F);
+            return false;
+        }
+        this->cCurrentFurnitureIndex = (UInt8)inum;
+    }
+#endif
     bool bsleeping = false;
     if (this->pCurrentFurniture)
         bsleeping = ((TESFurniture*)((TESObjectREFR*)this->pCurrentFurniture)->GetObjectReference())->IsSleepMarker(FurnitureMarker.QNumber());
@@ -5588,6 +5611,23 @@ void MiddleHighProcess::ProcessTravel(Actor* apActor, bool abNewpackage, bool ab
             }
             if (pPlayer->IsSleepingorResting())
             {
+#ifdef VIBLIVION
+                if (this->cCurrentFurnitureIndex >= 0x7F && pRef->Get3D())
+                {
+                    UInt32 inum = 0;
+                    if (!pRef->GetClosestFreeMarker(apActor->GetLocationOnReference(), 1, 1, FurnitureMarker, inum) || inum >= 0x7F)
+                    {
+                        FurnitureMarker.SetHeading(0.0f);
+                        FurnitureMarker.SetNumber(0);
+                        FurnitureMarker.SetPosition(NiPoint3::ZERO);
+                        this->pCurrentFurniture = 0;
+                        this->cCurrentFurnitureIndex = 0x7F;
+                        return;
+                    }
+                    this->pCurrentFurniture = (TESObjectREFR*)pRef;
+                    this->cCurrentFurnitureIndex = (UInt8)inum;
+                }
+#endif
                 TESFurniture* pFurniture = dynamic_cast<TESFurniture*>(pRef->GetObjectReference());
                 FurnitureMark* pweapon = (FurnitureMark*)GetFurnitureMarker();
                 apActor->SetChaseBip(true);
