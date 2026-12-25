@@ -8,6 +8,7 @@
 #include "OBSE/InternalSerialization.h"
 #include "OBSE/PluginManager.h"
 #include "OBSE/Ext_ConScribe.h"
+#include "OBSE/Ext_Uncapper.h"
 #include "OBSE/ThreadLocal.h"
 #include "OBSE/EventManager.h"
 #include "OBSE/StringVar.h"
@@ -93,6 +94,11 @@ OBSEHooks::ScriptRunGuard::~ScriptRunGuard()
 {
 	LoopManager::GetSingleton()->UnwindTo(loopDepth);
 	ExtractArgsOverride::UnwindContextsTo(ctxDepth);
+}
+
+bool OBSEHooks::IsUncapperActive()
+{
+	return ElysUncapper_IsActive();
 }
 
 SCRIPT_FUNCTION* OBSEHooks::GetFunctionDef(UInt32 auiOpcode)

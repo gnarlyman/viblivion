@@ -1252,6 +1252,15 @@ void PlayerCharacter::UpdateRefLight()
     Actor::UpdateRefLight();
 }
 
+static bool SkillUseCapped(SInt32 ivalue)
+{
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::IsUncapperActive())
+        return (UInt8)ivalue >= 200;
+#endif
+    return ivalue >= 100;
+}
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00668C30 XB1.2.1 0x82416818 PC1.2 0x006686E0 PC1.1 0x006517A0 PC1.0 0x00651A30 XB1.0 ?.
 void PlayerCharacter::UseSkill(ActorValue::Index aiWhichSkill, SKILL_ACTION aeSkillAction, float afModifer)
@@ -1259,7 +1268,7 @@ void PlayerCharacter::UseSkill(ActorValue::Index aiWhichSkill, SKILL_ACTION aeSk
     TESSkill* pskill = pDataHandler->GetSkill(ActorValue::ToArrayIndex(ActorValue::SKILL, aiWhichSkill));
     float amount = pskill->GetActionValue(aeSkillAction);
     SInt32 ivalue = GetBaseActorValue((ActorValue::Index)aiWhichSkill);
-    if (ivalue >= 100)
+    if (SkillUseCapped(ivalue))
         return;
     if (afModifer != 0.0f)
         amount *= afModifer;
@@ -3968,7 +3977,7 @@ void PlayerCharacter::SetInfamy(SInt32 aiVal)
 // FUNCTION PC1.2.1 0x00668B30 XB1.2.1 0x824166B8 PC1.2 0x006685E0 PC1.1 0x006516B0 PC1.0 0x00651930 XB1.0 ?.
 void PlayerCharacter::UseSkill(ActorValue::Index aiWhichSkill, float afUsage, TESSkill* apSkill, bool abDontIncrementChargenSkillUses)
 {
-    if (GetBaseActorValue((ActorValue::Index)aiWhichSkill) >= 100)
+    if (SkillUseCapped(GetBaseActorValue((ActorValue::Index)aiWhichSkill)))
         return;
     if (!apSkill)
         apSkill = pDataHandler->GetSkill(ActorValue::ToArrayIndex(ActorValue::SKILL, aiWhichSkill));
@@ -6045,8 +6054,13 @@ void PlayerCharacter::LevelUpAttribute(ActorValue::Index aiWhichAttribute)
     SInt32 iattributeValue = GetBaseActorValue(aiWhichAttribute);
     SInt32 iCount = GetAttributeSkillCount(aiWhichAttribute);
     iattributeValue += GamePlayFormulas::GetLevelUpBonusMult(iCount);
-    if (iattributeValue > 100)
-        iattributeValue = 100;
+#ifdef VIBLIVION_OBSE
+    const SInt32 iattrCap = OBSEHooks::IsUncapperActive() ? 200 : 100;
+#else
+    const SInt32 iattrCap = 100;
+#endif
+    if (iattributeValue > iattrCap)
+        iattributeValue = iattrCap;
     PlayerCharacter::SetActorValue(aiWhichAttribute, iattributeValue);
 }
 

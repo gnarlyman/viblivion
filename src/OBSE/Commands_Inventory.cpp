@@ -18,7 +18,6 @@
 #include "OBSE/GameMenus.h"
 #include "OBSE/InventoryReference.h"
 #include "OBSE/ExpressionEvaluator.h"
-#include "OBSE/PluginManager.h"
 #include "OBSE/Access.h"
 
 #include "TESShared/ExtraDataObjects.h"
@@ -50,6 +49,8 @@
 #include "TESShared/Magic/EnchantmentItem.h"
 #include "Oblivion/Interface/Menus/QuickKeysMenu.h"
 #include <algorithm>
+#include <cctype>
+#include <string_view>
 
 using namespace InvUtil;
 

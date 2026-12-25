@@ -34,6 +34,8 @@ namespace OBSEHooks
     void Init();
     // Main::OnIdle, once a frame: temp string/array cleanup, deferred tasks, events.
     void OnFrame();
+    // Level-up, skill use and the shared damage and spell cost formulas.
+    bool IsUncapperActive();
 
     // RAII unwind for LoopManager and ExtractArgsOverride::s_stack across ScriptRunner::Run exits.
     struct ScriptRunGuard
