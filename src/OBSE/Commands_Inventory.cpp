@@ -2,6 +2,7 @@
 #include "OBSE/Hooks.h"
 #include "OBSE/Commands_Inventory.h"
 #include "OBSE/ParamInfos.h"
+#include "OBSE/PluginManager.h"
 #include "OBSE/Script.h"
 #include "OBSE/ScriptUtils.h"
 
@@ -3683,13 +3684,31 @@ static bool Cmd_IsBipedIconPathValid_Execute(COMMAND_ARGS)
 	return IsBipedPathValid_Execute(PASS_COMMAND_ARGS, true);
 }
 
+static bool IsBuiltinExtensionDllPath(std::string path)
+{
+	std::replace(path.begin(), path.end(), '/', '\\');
+	while (path.starts_with(".\\"))
+		path.erase(0, 2);
+	if (!_strnicmp(path.c_str(), "Data\\", 5))
+		path.erase(0, 5);
+
+	constexpr char prefix[] = "OBSE\\Plugins\\";
+	constexpr size_t offset = sizeof(prefix) - 1;
+	if (path.size() <= offset + 4 || _strnicmp(path.c_str(), prefix, offset) ||
+		_stricmp(path.c_str() + path.size() - 4, ".dll"))
+		return false;
+
+	std::string stem = path.substr(offset, path.size() - offset - 4);
+	return stem.find('\\') == std::string::npos && g_pluginManager.GetInfoByName(stem.c_str()) != nullptr;
+}
+
 static bool Cmd_FileExists_Execute(COMMAND_ARGS)
 {
 	char filePath[512] = { 0 };
 	result = 0;
 
 	if (ExtractArgs(PASS_EXTRACT_ARGS, &filePath))
-		result = FileExists(filePath) ? 1 : 0;
+		result = (IsBuiltinExtensionDllPath(filePath) || FileExists(filePath)) ? 1 : 0;
 
 	return true;
 }
