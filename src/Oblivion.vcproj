@@ -2365,6 +2365,22 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\Ext_ConScribe.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\Ext_ConScribe.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\Commands_Creature.cpp"
 				>
 				<FileConfiguration
