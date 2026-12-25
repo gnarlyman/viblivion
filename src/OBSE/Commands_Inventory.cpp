@@ -50,6 +50,7 @@
 #include "Oblivion/Interface/Menus/QuickKeysMenu.h"
 #include <algorithm>
 #include <cctype>
+#include <io.h>
 #include <string_view>
 
 using namespace InvUtil;
@@ -3706,13 +3707,55 @@ static bool IsBuiltinExtensionDllPath(std::string path)
 		g_pluginManager.GetInfoByName("OBSE_Kyoma_MenuQue");
 }
 
+static bool LiveFileExists(const char* apName)
+{
+	if (!apName || !*apName)
+		return false;
+	if (FileFinder::pFinder &&
+		FileFinder::pFinder->Exist(apName, NULL, FileFinder::SKIP_CWD | FileFinder::SKIP_PATHS, (UInt32)-1) != FileFinder::NOTFOUND)
+		return true;
+
+	std::string path(apName);
+	std::replace(path.begin(), path.end(), '/', '\\');
+	const char* rel = path.c_str();
+	bool skipPaths = false;
+	if (rel[1] == ':')
+		skipPaths = true;
+	else if (rel[0] == '.' && rel[1] == '\\')
+	{
+		skipPaths = true;
+		rel += 2;
+	}
+	if (*rel == '\\')
+		++rel;
+	if (!*rel)
+		return false;
+	if (_access(rel, 0) != -1)
+		return true;
+	if (!skipPaths && FileFinder::pFinder)
+	{
+		for (UInt32 i = 0; i < FileFinder::pFinder->NumPaths(); ++i)
+		{
+			const char* searchPath = FileFinder::pFinder->Path(i);
+			if (searchPath && _strnicmp(rel, searchPath, strlen(searchPath)) != 0)
+			{
+				std::string candidate(searchPath);
+				candidate += rel;
+				if (_access(candidate.c_str(), 0) != -1)
+					return true;
+			}
+		}
+	}
+	return false;
+}
+
 static bool Cmd_FileExists_Execute(COMMAND_ARGS)
 {
 	char filePath[512] = { 0 };
 	result = 0;
 
 	if (ExtractArgs(PASS_EXTRACT_ARGS, &filePath))
-		result = (FileExists(filePath) || IsBuiltinExtensionDllPath(filePath)) ? 1 : 0;
+		result = (IsBuiltinExtensionDllPath(filePath) || LiveFileExists(filePath)) ? 1 : 0;
 
 	return true;
 }
