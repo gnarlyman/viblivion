@@ -128,7 +128,7 @@ namespace OBSEHooks
     float PlayerSpellEffectiveness(float afBase);
     SInt32 SwimBreath(Actor* apActor, bool abCanBreathe, bool abUnderWater, float& arMaxBreath);
 
-    // Interface::ShowText and PrintLine: commands that spam messages turn them off for a while.
+    // Interface::ShowText, ShowNotify and PrintLine: commands that spam messages turn them off for a while.
     bool QUIMessagesSuppressed();
     bool QConsoleOutputSuppressed();
 
