@@ -17,6 +17,7 @@ namespace MenuShortcuts
     bool Set(Controls* controls, Action action, DEVICE device, UInt8 button);
 
     // Same sentinel as the quantity menus. A manual selection takes precedence.
+    bool Active();
     SInt32 TransferCount(Controls* controls, SInt32 stack);
     SInt32 DropCount(Controls* controls, SInt32 stack);
 
