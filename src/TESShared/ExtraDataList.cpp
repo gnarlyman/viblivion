@@ -3178,7 +3178,7 @@ void ExtraDataList::SetPackageExtra(TESPackage* apPack, SInt32 aiIndex, TESObjec
     if (apPack)
     {
 #ifdef VIBLIVION
-        if (apRef && !(pDataHandler && pDataHandler->GetSaveLoad())
+        if (apRef && !(pDataHandler && (pDataHandler->GetSaveLoad() || pDataHandler->GetClearingData()))
             && !(pSaveLoadGame && (pSaveLoadGame->GetLoading() || pSaveLoadGame->GetSaveGameLoading())))
             apRef->SetTargeted(true);
 #endif
