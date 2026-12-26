@@ -3249,6 +3249,10 @@ TESObjectREFR::~TESObjectREFR()
             if (GetTargeted())
                 g_processManager.ReferDestructorNullOut(this);
             g_processManager.FinishMagicHitEffect(this);
+#ifdef VIBLIVION
+            if (pPlayer)
+                pPlayer->ClearReferencePointers(this);
+#endif
         }
         if (IsRecentPCDrop())
             pPlayer->ClearDroppedReference(this);
@@ -6098,6 +6102,10 @@ void TESObjectREFR::Disable()
             ((MobileObject*)this)->pCurrentProcess = 0;
         }
     }
+#ifdef VIBLIVION
+    if (pPlayer)
+        pPlayer->ClearReferencePointers(this);
+#endif
     Set3D(0);
     pPlayer->CheckForQuestTargetUpdate(this);
     BSSimpleList<TESObjectREFR*>* plist = GetEnableStateChildList();
