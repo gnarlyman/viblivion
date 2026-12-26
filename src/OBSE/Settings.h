@@ -1,14 +1,17 @@
 #include "OBSE/obse_prefix.h"
 #pragma once
 
+#ifdef _WIN32
 #define OBSEINI "Data\\OBSE\\obse.ini"
+#else
+#define OBSEINI "Data/OBSE/obse.ini"
+#endif
 #define INI_SECTION_RUNTIME		"Runtime"
 #define INI_RUNTIME_CRASHDUMP	"bCreateCrashDump"
 #define INI_SECTION_COMPILER		"Compiler"
 #define INI_COMPILER_WARNUNQUOTEDSTRING		"bWarningUnquotedString"
 #define INI_COMPILER_WARNFUNCTPTR			"bWarningUDFRefVar"
 #define INI_COMPILER_WARNDEPRECATEDCMD		"bWarningDeprecatedCommand"
-#define I
 
 static std::string s_configPath;
 

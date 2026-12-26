@@ -2111,6 +2111,8 @@ void CommandTable::Add(CommandInfo* info, CommandReturnType retnType, UInt32 par
 		m_returnTypes[m_curID] = retnType;
 	if (info->flags)
 		m_flags[m_curID] = info->flags;
+	if (parentPluginOpcodeBase)
+		m_parentPlugins[m_curID] = parentPluginOpcodeBase;
 	m_curID++;
 }
 
@@ -2215,6 +2217,14 @@ UInt32 CommandTable::GetRequiredOBSEVersion(const SCRIPT_FUNCTION* cmd)
 	}
 
 	return ver;
+}
+
+PluginInfo* CommandTable::GetParentPlugin(const SCRIPT_FUNCTION* cmd)
+{
+	if (!cmd)
+		return NULL;
+	std::map<UInt32, UInt32>::const_iterator iter = m_parentPlugins.find(cmd->eOutput);
+	return (iter != m_parentPlugins.end()) ? g_pluginManager.GetInfoFromBase(iter->second) : NULL;
 }
 
 bool CommandTable::IsDeprecated(const SCRIPT_FUNCTION* cmd)
