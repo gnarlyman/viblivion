@@ -2687,8 +2687,9 @@ inline NiCamera* Main::WorldRootCamera()
 // With the render thread idle, before Swap (RenderThread.h).
 static void RunHeldFrameWork()
 {
-    if (g_bIOPostProcessDeferred)
-        ((IOManager*)pIOManager)->UpdateQueue();  // clears the flag
+    IOManager* pIO = (IOManager*)pIOManager;
+    if (g_bIOPostProcessDeferred || (FpsUnlock::bOptRenderThread && pIO && pIO->HasPostProcessWork()))
+        pIO->UpdateQueue();  // clears the flag
     GrassRunDeferredUpdate();
 }
 #endif
