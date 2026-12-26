@@ -603,6 +603,16 @@ void UpdateHints(Tile* menu, Hint context)
 {
     if (!menu)
         return;
+    Menu* owner = menu->GetMenu();
+    const bool show = owner && MenuShortcuts::Active() &&
+        Interface::IsTopMenuID((Interface::enumMenus)owner->GetClass());
+    Tile* hints = DirectChild(menu, "shortcut_hints");
+    if (!show)
+    {
+        if (hints)
+            hints->Set(Tile::eVisible, 1.0f);
+        return;
+    }
     static const char* const labels[][2] = {
         {"Drop One", "Drop All"}, {"Store One", "Store All"}, {"Take One", "Take Stack"},
         {"Sell One", "Sell All"}, {"Buy One", "Buy All"}, {"Buy Spell", 0}
@@ -615,13 +625,13 @@ void UpdateHints(Tile* menu, Hint context)
         return;
     // Keep the menu as owner, but put the rows below a zero-size parent at
     // (0,0) so their positions cannot change the extent used by QMenuFit.
-    Tile* hints = DirectChild(menu, "shortcut_hints");
     if (!hints)
     {
         hints = new TileRect;
         hints->Init(menu, "shortcut_hints", 0);
         hints->Set(Tile::eLocus, 2);
     }
+    hints->Set(Tile::eVisible, 2.0f);
     // Menu fitting scales about the canvas centre. Convert the screen's
     // safe edges to local coordinates before applying the row spacing.
     const float fit = InterfaceManager::QMenuFit(menu);
