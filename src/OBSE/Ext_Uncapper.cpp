@@ -17,8 +17,13 @@ static bool ElysUncapper_Query(const OBSEInterface* obse, PluginInfo* info)
 		return false;
 
 	const std::string obseIniPath = std::string(obse->GetOblivionDirectory()) + OBSEINI;
-	return GetPrivateProfileInt("Extensions", "bBuiltinUncapper", 1, obseIniPath.c_str()) != 0 &&
-	       GetPrivateProfileInt("Extensions", "bBuiltinElysUncapper", 1, obseIniPath.c_str()) != 0;
+	// Opt-in only (OFF by default): require explicit bBuiltinUncapper=1 or bBuiltinElysUncapper=1,
+	// with explicit =0 on either alias always taking precedence.
+	const int shortOpt = (int)GetPrivateProfileInt("Extensions", "bBuiltinUncapper", -1, obseIniPath.c_str());
+	const int longOpt = (int)GetPrivateProfileInt("Extensions", "bBuiltinElysUncapper", -1, obseIniPath.c_str());
+	if (shortOpt == 0 || longOpt == 0)
+		return false;
+	return shortOpt > 0 || longOpt > 0;
 }
 
 static bool ElysUncapper_Load(const OBSEInterface*)
