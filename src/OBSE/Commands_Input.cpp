@@ -38,9 +38,9 @@ static bool Cmd_GetControl_Execute(COMMAND_ARGS)
 
 	UInt32	controlId = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &controlId)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &controlId)) return true;
 
-	if(controlId >=kControlsMapped) return true;
+	if (controlId >= kControlsMapped) return true;
 
 	result = g_inputGlobal->KeyboardInputControls[controlId];
 //	_MESSAGE("GetControl  %0X   %0X    %s", controlId, result, GetNthModName(scriptObj->GetModIndex()));
@@ -54,7 +54,7 @@ static bool Cmd_GetAltControl2_Execute(COMMAND_ARGS)
 {
 	result = 0xFFFF;
 	UInt32 controlId = 0;
-	if (ExtractArgs(PASS_EXTRACT_ARGS, &controlId) && controlId < kControlsMapped)
+	if (g_inputGlobal && ExtractArgs(PASS_EXTRACT_ARGS, &controlId) && controlId < kControlsMapped)
 	{
 		if (g_inputGlobal->MouseInputControls[controlId] != 0xFF) {	//0xFF = unassigned
 			result = g_inputGlobal->MouseInputControls[controlId] + 256;
@@ -70,7 +70,7 @@ static bool Cmd_SetControl_Execute(COMMAND_ARGS)
 	UInt32 keycode = 0;
 	UInt32 whichControl = 0;
 
-	if (ExtractArgs(PASS_EXTRACT_ARGS, &whichControl, &keycode) && whichControl < kControlsMapped)
+	if (g_inputGlobal && ExtractArgs(PASS_EXTRACT_ARGS, &whichControl, &keycode) && whichControl < kControlsMapped)
 	{
 		UInt8 curControl = g_inputGlobal->GetControlFromKeycode(keycode);
 		if (curControl != 0xFF) g_inputGlobal->KeyboardInputControls[curControl] = g_inputGlobal->KeyboardInputControls[whichControl];	//swap control mappings
@@ -89,7 +89,7 @@ static bool Cmd_SetAltControl_Execute(COMMAND_ARGS)
 	UInt32 keycode = 0;
 	UInt32 whichControl = 0;
 	
-	if (ExtractArgs(PASS_EXTRACT_ARGS, &whichControl, &keycode) && whichControl < kControlsMapped && keycode > 255)
+	if (g_inputGlobal && ExtractArgs(PASS_EXTRACT_ARGS, &whichControl, &keycode) && whichControl < kControlsMapped && keycode > 255)
 	{
 		//Original function never switched controls, for a bug in the GetControlFromKey function. Enhanced Economy depend on this
 		g_inputGlobal->MouseInputControls[whichControl] = keycode - 256;
@@ -103,7 +103,7 @@ static bool Cmd_SetAltControl2_Execute(COMMAND_ARGS)
 	UInt32 keycode = 0;
 	UInt32 whichControl = 0;
 
-	if (ExtractArgs(PASS_EXTRACT_ARGS, &whichControl, &keycode) && whichControl < kControlsMapped && keycode > 255)
+	if (g_inputGlobal && ExtractArgs(PASS_EXTRACT_ARGS, &whichControl, &keycode) && whichControl < kControlsMapped && keycode > 255)
 	{
 		UInt8 curControl = g_inputGlobal->GetControlFromKeycode(keycode);
 		if (curControl != 0xFF) {
@@ -122,9 +122,9 @@ static bool Cmd_GetAltControl_Execute(COMMAND_ARGS)
 
 	UInt32	controlId = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &controlId)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &controlId)) return true;
 
-	if(controlId >= kControlsMapped) return true;
+	if (controlId >= kControlsMapped) return true;
 
 	result = g_inputGlobal->MouseInputControls[controlId] * 256 + 255;
 	return true;
@@ -146,7 +146,7 @@ static bool Cmd_IsKeyPressed2_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
 	if(keycode < kMaxMacros) {
 		result = g_inputGlobal->IsKeyPressedSimulated(keycode);
 	}
@@ -159,7 +159,7 @@ static bool Cmd_TapKey_Execute(COMMAND_ARGS)
 {
 	result = 0;
 	UInt32	keycode = 0;
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
     g_inputGlobal->SetTap(keycode);
 //	_MESSAGE("TapKey %0X %s" ,keycode , GetNthModName(scriptObj->GetModIndex()));
 
@@ -170,10 +170,8 @@ static bool Cmd_MenuTapKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode))
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode))
 		return true;
-
-	//_WARNING("MenuTapKey doesn't seem to work called from mod %s" , GetNthModName(scriptObj->GetModIndex()));
 
     if(keycode<256)
 		g_inputGlobal->FakeBufferedKeyTap(keycode);
@@ -186,7 +184,7 @@ static bool Cmd_HoldKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
     g_inputGlobal->SetHold(keycode);
 //	_MESSAGE("HoldKey %0X %s", keycode, GetNthModName(scriptObj->GetModIndex()));
 
@@ -198,7 +196,7 @@ static bool Cmd_ReleaseKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 	
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
 	g_inputGlobal->SetUnHold(keycode);
 //	_MESSAGE("ReleaseKey %0X %s", keycode, GetNthModName(scriptObj->GetModIndex()));
 	return true;
@@ -208,9 +206,8 @@ static bool Cmd_MenuHoldKey_Execute(COMMAND_ARGS)
 {
 	result = 0;
 	UInt32	keycode = 0;
-//	_WARNING("MenuHoldKey doesn't seem to work called from mod %s", GetNthModName(scriptObj->GetModIndex()));
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
     if(keycode<256) g_inputGlobal->FakeBufferedKeyPress(keycode);
 
 	return true;
@@ -221,7 +218,7 @@ static bool Cmd_MenuReleaseKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
     if(keycode<256) g_inputGlobal->FakeBufferedKeyRelease(keycode);
 
 	return true;
@@ -232,7 +229,7 @@ static bool Cmd_HammerKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 	
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
 	g_inputGlobal->SetHammer(keycode, false);
 //	_MESSAGE("HammerKey %0X %s", keycode, GetNthModName(scriptObj->GetModIndex()));
 
@@ -244,7 +241,7 @@ static bool Cmd_AHammerKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
 	g_inputGlobal->SetHammer(keycode, true);
 //	_MESSAGE("AHammerKey %0X %s", keycode, GetNthModName(scriptObj->GetModIndex()));
 
@@ -256,7 +253,7 @@ static bool Cmd_UnHammerKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 	
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
 	g_inputGlobal->SetUnHammer(keycode);
 //	_MESSAGE("UnHammerKey %0X %s", keycode, GetNthModName(scriptObj->GetModIndex()));
 
@@ -268,7 +265,7 @@ static bool Cmd_DisableKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
 	g_inputGlobal->SetMask(keycode);
 //	_MESSAGE("DisableKey %0X %s", keycode, GetNthModName(scriptObj->GetModIndex()));
 
@@ -280,7 +277,7 @@ static bool Cmd_EnableKey_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	keycode = 0;
 	
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keycode)) return true;
 	g_inputGlobal->SetUnMask(keycode);
 //	_MESSAGE("EnableKey %0X  %s", keycode, GetNthModName(scriptObj->GetModIndex()));
 
@@ -292,7 +289,7 @@ static bool Cmd_IsKeyDisabled_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32 keycode = 0;
 
-	if (ExtractArgs(PASS_EXTRACT_ARGS, &keycode))
+	if (g_inputGlobal && ExtractArgs(PASS_EXTRACT_ARGS, &keycode))
 	{
 		if((g_inputGlobal->GetMaskStatus(keycode) & kStateDisabled) == kStateDisabled)
 			result = 1;
@@ -305,7 +302,9 @@ static bool Cmd_IsKeyDisabled_Execute(COMMAND_ARGS)
 static bool Cmd_GetNumKeysPressed_Execute(COMMAND_ARGS)
 {
 	DWORD count=0;
-	for (UInt32 d = 0; d < 256; d++) if (g_inputGlobal->CurrentKeyState[d]) count++;
+	if (g_inputGlobal) {
+		for (UInt32 d = 0; d < 256; d++) if (g_inputGlobal->CurrentKeyState[d]) count++;
+	}
 	result = count;
 	return true;
 }
@@ -314,7 +313,7 @@ static bool Cmd_GetKeyPress_Execute(COMMAND_ARGS)
 {
 	result = 0xFFFF;
 	UInt32 count=0;
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &count)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &count)) return true;
 
 	for(UInt32 d = 0; d < 256; d++) if(g_inputGlobal->CurrentKeyState[d] && (!count--)) {
 		result = d;
@@ -325,7 +324,9 @@ static bool Cmd_GetKeyPress_Execute(COMMAND_ARGS)
 static bool Cmd_GetNumMouseButtonsPressed_Execute(COMMAND_ARGS)
 {
 	DWORD count=0;
-	for (UInt32 d = 0; d < 8; d++) if(g_inputGlobal->CurrentMouseState->rgbButtons[d]) count++;
+	if (g_inputGlobal) {
+		for (UInt32 d = 0; d < 8; d++) if(g_inputGlobal->CurrentMouseState->rgbButtons[d]) count++;
+	}
 	result = count;
 	return true;
 }
@@ -334,7 +335,7 @@ static bool Cmd_GetMouseButtonPress_Execute(COMMAND_ARGS)
 	result = 0xFFFF;
 	UInt32 count=0;
 	//TODO avoid reporting tapped keys?
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &count)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &count)) return true;
 	for (UInt32 d = 0; d < 8; d++) if(g_inputGlobal->CurrentMouseState->rgbButtons[d] && (!count--)){
 		result = d + 256;
 		break;
@@ -346,7 +347,7 @@ static bool Cmd_MoveMouseX_Execute(COMMAND_ARGS)
 	result = 0;
 	int pixels = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &pixels)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &pixels)) return true;
 
 	g_inputGlobal->MouseMaskState.lX += pixels;
 
@@ -358,7 +359,7 @@ static bool Cmd_MoveMouseY_Execute(COMMAND_ARGS)
 	result = 0;
 	int pixels = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &pixels)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &pixels)) return true;
 
 	g_inputGlobal->MouseMaskState.lY += pixels;
 
@@ -370,7 +371,7 @@ static bool Cmd_SetMouseSpeedX_Execute(COMMAND_ARGS)
 	result = 0;
 	float speed = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &speed)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &speed)) return true;
 	g_inputGlobal->MouseAxisMovementPerSecond[0] = speed;
 	return true;
 }
@@ -380,7 +381,7 @@ static bool Cmd_SetMouseSpeedY_Execute(COMMAND_ARGS)
 	result = 0;
 	float speed = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &speed)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &speed)) return true;
 	g_inputGlobal->MouseAxisMovementPerSecond[1] = speed;
 	return true;
 }
@@ -388,7 +389,7 @@ static bool Cmd_SetMouseSpeedY_Execute(COMMAND_ARGS)
 static bool Cmd_DisableMouse_Execute(COMMAND_ARGS)
 {
 	result=0;
-	g_inputGlobal->MouseDisabled = 1;
+	if (g_inputGlobal) g_inputGlobal->MouseDisabled = 1;
 
 	return true;
 }
@@ -396,7 +397,7 @@ static bool Cmd_DisableMouse_Execute(COMMAND_ARGS)
 static bool Cmd_EnableMouse_Execute(COMMAND_ARGS)
 {
 	result=0;
-	g_inputGlobal->MouseDisabled = 0;
+	if (g_inputGlobal) g_inputGlobal->MouseDisabled = 0;
 
 	return true;
 }
@@ -406,7 +407,7 @@ static bool Cmd_IsKeyPressed3_Execute(COMMAND_ARGS)
 {
 	result = 0;
 	UINT keyCode = NOKEY;
-	if (!ExtractArgsEx(paramInfo, arg1, opcodeOffset, scriptObj, eventList, &keyCode)) {
+	if (!g_inputGlobal || !ExtractArgsEx(paramInfo, arg1, opcodeOffset, scriptObj, eventList, &keyCode)) {
 		return true;
 	}
 	result = g_inputGlobal->IsKeyPressedReal(keyCode);
@@ -417,16 +418,18 @@ static bool Cmd_IsKeyPressed3_Execute(COMMAND_ARGS)
 static bool Cmd_IsControlPressed_Execute(COMMAND_ARGS)
 {
 	result = 0;
-	UINT ctrl;
-	if (!ExtractArgs(PASS_EXTRACT_ARGS, &ctrl))	return true;
+	UINT ctrl = 0;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &ctrl) || ctrl >= kControlsMapped) return true;
 	UInt8 keyCode = g_inputGlobal->KeyboardInputControls[ctrl];
 	if (keyCode != NOKEY) {
 		result = g_inputGlobal->IsKeyPressedReal(keyCode);
-//		if (result != 0) return true;
 	}
 	UInt8 mouseCode = g_inputGlobal->MouseInputControls[ctrl];
 	if (mouseCode != NOKEY && result == 0) {
 		result = g_inputGlobal->IsKeyPressedReal(mouseCode + 256);
+	}
+	if (result == 0 && g_inputGlobal->IsPadControlPressed((UInt16)ctrl)) {
+		result = 1;
 	}
 //	_MESSAGE("IsControlPressed %0X  %f %s", ctrl, result, GetNthModName(scriptObj->GetModIndex()));
 	return true;
@@ -437,7 +440,8 @@ static bool Cmd_DisableControl_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	ctrl = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &ctrl))	return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &ctrl) || ctrl >= kControlsMapped) return true;
+	g_inputGlobal->SetControlDisabled((UInt16)ctrl, true);
 	UInt8 dxCode = g_inputGlobal->KeyboardInputControls[ctrl];
 	if (dxCode != NOKEY) {
 		g_inputGlobal->SetMask(dxCode);
@@ -456,9 +460,12 @@ static bool Cmd_IsControlDisabled_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32 ctrl = 0;
 
-	if (ExtractArgs(PASS_EXTRACT_ARGS, &ctrl) && ctrl < kControlsMapped) {
+	if (g_inputGlobal && ExtractArgs(PASS_EXTRACT_ARGS, &ctrl) && ctrl < kControlsMapped) {
+		if (g_inputGlobal->IsControlDisabledMask((UInt16)ctrl)) {
+			result = 1;
+		}
 		UInt8 dxCode = g_inputGlobal->KeyboardInputControls[ctrl];
-		if (dxCode != NOKEY) {
+		if (dxCode != NOKEY && result == 0) {
 			result = (g_inputGlobal->GetMaskStatus(dxCode) & kStateDisabled) == kStateDisabled;
 		}
 
@@ -477,7 +484,8 @@ static bool Cmd_EnableControl_Execute(COMMAND_ARGS)
 	result = 0;
 	UInt32	ctrl = 0;
 
-	if(!ExtractArgs(PASS_EXTRACT_ARGS, &ctrl)) return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &ctrl) || ctrl >= kControlsMapped) return true;
+	g_inputGlobal->SetControlDisabled((UInt16)ctrl, false);
 	UInt8 dxCode = g_inputGlobal->KeyboardInputControls[ctrl];
 	if (dxCode != NOKEY) {
 		g_inputGlobal->SetUnMask(dxCode);
@@ -501,17 +509,17 @@ static bool Cmd_OnKeyDown_Execute(COMMAND_ARGS)
 	UInt32 keyCode = 0;
 	result = 0;
 
-	if (!ExtractArgs(PASS_EXTRACT_ARGS, &keyCode))	return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &keyCode) || keyCode >= kMaxMacros) return true;
 	if (scriptObj) {
 		std::set<UInt16>* keys = &keyListeners[scriptObj->GetFormID()];
-		if (g_inputGlobal->IsKeyPressedReal(keyCode)) {
-			if (keys->find(keyCode) == keys->end()) {
-				keys->insert(keyCode);
+		if (g_inputGlobal->IsKeyPressedReal((UInt16)keyCode)) {
+			if (keys->find((UInt16)keyCode) == keys->end()) {
+				keys->insert((UInt16)keyCode);
 				result = 1;
 			}
 		}
 		else {
-			keys->erase(keyCode);
+			keys->erase((UInt16)keyCode);
 		}
 	}
 	return true;
@@ -523,7 +531,7 @@ static bool Cmd_OnControlDown_Execute(COMMAND_ARGS)
 	bool pressed = false;
 	result = 0;
 
-	if (!ExtractArgs(PASS_EXTRACT_ARGS, &ctrl))	return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &ctrl) || ctrl >= kControlsMapped) return true;
 	UInt8 keyCode = g_inputGlobal->KeyboardInputControls[ctrl];
 	if (keyCode != NOKEY) {
 		pressed = g_inputGlobal->IsKeyPressedReal(keyCode);
@@ -532,17 +540,20 @@ static bool Cmd_OnControlDown_Execute(COMMAND_ARGS)
 	if (mouseCode != NOKEY && !pressed) {
 		pressed = g_inputGlobal->IsKeyPressedReal(mouseCode + 256);
 	}
+	if (!pressed) {
+		pressed = g_inputGlobal->IsPadControlPressed((UInt16)ctrl);
+	}
 
 	if (scriptObj) {
 		std::set<UInt16>* ctrls = &ctrListeners[scriptObj->GetFormID()];
 		if (pressed) {
-			if (ctrls->find(ctrl) == ctrls->end()) {
-				ctrls->insert(ctrl);
+			if (ctrls->find((UInt16)ctrl) == ctrls->end()) {
+				ctrls->insert((UInt16)ctrl);
 				result = 1;
 			}
 		}
 		else {
-			ctrls->erase(ctrl);
+			ctrls->erase((UInt16)ctrl);
 		}
 	}
 
@@ -558,7 +569,7 @@ static bool Cmd_TapControl_Execute(COMMAND_ARGS)
 	UINT ctrl = 0;
 	UInt8 keyCode = 0;
 
-	if (!(ExtractArgs(PASS_EXTRACT_ARGS, &ctrl)))	return true;
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &ctrl) || ctrl >= kControlsMapped) return true;
 	
 	keyCode = g_inputGlobal->KeyboardInputControls[ctrl];
 	if (keyCode != 0xFF){
@@ -588,19 +599,15 @@ static bool Cmd_GetCursorPos_Execute(COMMAND_ARGS)
 	result = 0;
 
 	InterfaceManager* intfc = InterfaceManager::Instance(false, false);
-	if (intfc && !intfc->IsInMenuMode())		// can crash during gamemode if playing full-screen  //TODO WHY?
+	if (!intfc || !intfc->IsInMenuMode())
 		return true;
 
 	if (ExtractArgs(PASS_EXTRACT_ARGS, &axis))
 	{
-		POINT mouseCoords;
-		if (GetCursorPos(&mouseCoords))
-		{
-			if (axis == 'X')
-				result = mouseCoords.x;
-			else if (axis == 'Y')
-				result = mouseCoords.y;
-		}
+		if (axis == 'X')
+			result = intfc->GetCursorX();
+		else if (axis == 'Y')
+			result = intfc->GetCursorY();
 	}
 
 	return true;
@@ -635,12 +642,16 @@ static bool Cmd_IsControl_Execute(COMMAND_ARGS)
 	UInt32 key = 0;
 	result = 0;
 
-	if (!ExtractArgs(PASS_EXTRACT_ARGS, &key))
+	if (!g_inputGlobal || !ExtractArgs(PASS_EXTRACT_ARGS, &key) || key >= kMaxMacros)
 		return true;
-	UInt8 control = g_inputGlobal->GetControlFromKeycode(key);
+	UInt8 control = g_inputGlobal->GetControlFromKeycode((UInt16)key);
 	if (control != 0xFF) result = control;
-	// check mod custom controls
-	if (control == 0xFF && registeredControls[key].size()) result = 2;
+	// check mod custom controls without inserting empty sets on lookup
+	if (control == 0xFF) {
+		RegisteredControlMap::const_iterator it = registeredControls.find(key);
+		if (it != registeredControls.end() && !it->second.empty())
+			result = 2;
+	}
 
 	return true;
 }
