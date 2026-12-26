@@ -30,7 +30,12 @@ private:
 
 	ModTable ();
 
-	typedef std::map <std::string, UInt8> AliasMap;
+	struct AliasLess
+	{
+		bool operator()(const std::string& lhs, const std::string& rhs) const;
+	};
+
+	typedef std::map <std::string, UInt8, AliasLess> AliasMap;
 
 	AliasMap	m_aliasMap;
 };

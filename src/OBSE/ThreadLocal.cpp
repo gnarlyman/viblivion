@@ -3,42 +3,47 @@
 #include "OBSE/FunctionScripts.h"
 #include "OBSE/Loops.h"
 
-void __stdcall HandleThreadExit()
+extern DWORD g_mainThreadID;
+
+namespace
 {
-	// when thread exits, free singleton objects in thread local storage
+	struct TlsHolder
+	{
+		ThreadLocalData* data = NULL;
 
-	ThreadLocalData* data = ThreadLocalData::TryGet();
-	if (data) {
-		if (data->expressionEvaluator) {
-			_WARNING("Game thread exiting with non-empty ExpressionEvaluator stack");
+		~TlsHolder()
+		{
+			// Free per-thread singletons when worker threads exit while the engine heap is alive.
+			// Skip teardown on the main thread at process exit after WinMain has torn down g_formHeap.
+			if (data && g_mainThreadID && GetCurrentThreadId() != g_mainThreadID)
+			{
+				delete data->userFunctionManager;
+				delete data->loopManager;
+				delete data;
+				data = NULL;
+			}
 		}
+	};
 
-		if (data->userFunctionManager) {
-			delete data->userFunctionManager;
-		}
+	thread_local TlsHolder s_tlsHolder;
+}
 
-		if (data->loopManager) {
-			delete data->loopManager;
-		}
+ThreadLocalData& ThreadLocalData::Get()
+{
+	if (!s_tlsHolder.data)
+		s_tlsHolder.data = new ThreadLocalData();
+	return *s_tlsHolder.data;
+}
 
-		// free memory allocated for this thread's data
-		delete data;
-	}
+ThreadLocalData* ThreadLocalData::TryGet()
+{
+	return s_tlsHolder.data;
 }
 
 void ThreadLocalData::Init()
 {
-	s_tlsIndex = TlsAlloc();
-	ASSERT_STR(s_tlsIndex != 0xFFFFFFFF, "TlsAlloc() failed in ThreadLocalData::Init()");
-
 }
 
 void ThreadLocalData::DeInit()
 {
-	if (s_tlsIndex != 0xFFFFFFFF) {
-		TlsFree(s_tlsIndex);
-		s_tlsIndex = 0xFFFFFFFF;
-	}
 }
-
-DWORD ThreadLocalData::s_tlsIndex = 0xFFFFFFFF;
