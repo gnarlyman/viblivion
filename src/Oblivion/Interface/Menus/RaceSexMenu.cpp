@@ -179,7 +179,10 @@ void RaceSexMenu::DoIdle()
     }
     SliderRelease();
     pPlayer->Actor::Update(0.0f);
-    UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
+#ifdef VIBLIVION_OBSE
+    if (!OBSEHooks::BlockheadRaceMenuPoserCameraOverridden())
+#endif
+        UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
 #ifdef XENON
     if (!kKeyboard.IsActive())
     {
@@ -1591,7 +1594,11 @@ bool RaceSexMenu::UpdatePlayerHair(bool abSwapHairType)
         {
             NiMatrix3 matrot;
             matrot.MakeYRotation(-1.5707964f);
-            filename.SPrintF("Meshes\\%s", pnpc->GetHair()->GetModel());
+            const char* pHairModel = pnpc->GetHair()->GetModel();
+#ifdef VIBLIVION_OBSE
+            pHairModel = OBSEHooks::BlockheadGetHairModelPath(pnpc->GetHair(), pnpc->GetSex());
+#endif
+            filename.SPrintF("Meshes\\%s", pHairModel);
             const char* pPath = filename.m_data;
             BSFaceGenModel* phairModel = BSFaceGenManager::GetFaceGenModel(
                 BSFaceGenManager::GetAsEGMFile(fileEGM, pPath), pPath,
@@ -1606,7 +1613,11 @@ bool RaceSexMenu::UpdatePlayerHair(bool abSwapHairType)
                 BSFaceGenManager::ApplyHairMorph(spNewHair, pnpc->GetHairLength());
                 if (spHair->m_uFlags & 1)
                     spNewHair->m_uFlags |= 1;
-                fileEGT.SPrintF("Textures\\%s", pnpc->GetHair()->GetTextureName());
+                const char* pHairTex = pnpc->GetHair()->GetTextureName();
+#ifdef VIBLIVION_OBSE
+                pHairTex = OBSEHooks::BlockheadGetHairTexturePath(pnpc->GetHair(), pnpc->GetSex());
+#endif
+                fileEGT.SPrintF("Textures\\%s", pHairTex);
                 sptexBase = tes->CreateTextureImage(fileEGT.m_data, false, false);
                 if (sptexBase)
                 {
@@ -2288,6 +2299,13 @@ bool RaceSexMenu::UpdateLimits(bool abOnCreate)
     pTile = GetMenuPaneItem(BSStringT<char>(sHair.uValue.str), BSStringT<char>(sLength.uValue.str));
     SetSliderValue(pTile, fHairLength);
 
+#ifdef VIBLIVION_OBSE
+    if (!abOnCreate && OBSEHooks::BlockheadRaceMenuPoserEnabled() && OBSEHooks::BlockheadHasActiveOverrides())
+    {
+        OBSEHooks::BlockheadRaceMenuRefreshPlayer3D();
+        UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
+    }
+#endif
     bGender = pnpc->GetSex() == SEX_FEMALE;
     GetMenuPaneItem(BSStringT<char>(sRace.uValue.str), BSStringT<char>(sGender.uValue.str))
         ->Set(Tile::eUser6, pnpc->GetSex() == SEX_MALE ? sMale.uValue.str : sFemale.uValue.str);

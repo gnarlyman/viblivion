@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESRace.cpp).
 #include "BSHavok/bhkBlendController.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
 #include "BSHavok/bhkEntityListener.h"
@@ -1348,9 +1351,14 @@ bool TESRace::GetBodyTexture(NiPointer<NiTexture>& aspOutBaseTexture, NiPointer<
         SInt32 iSex = 0;
         if (apNPC)
             iSex = apNPC->GetSex();
-        if (!ppBodyTextureFiles[iSex][iPart].GetTextureNameLength())
+        const char* pRelTex = ppBodyTextureFiles[iSex][iPart].GetTextureNameLength()
+            ? this->ppBodyTextureFiles[iSex][iPart].GetTextureName() : 0;
+#ifdef VIBLIVION_OBSE
+        pRelTex = OBSEHooks::BlockheadGetBodyTexturePath(this, apNPC, iSex, aePart, pRelTex);
+#endif
+        if (!pRelTex || !pRelTex[0])
             return false;
-        kPath.SPrintF("Textures\\%s", this->ppBodyTextureFiles[iSex][iPart].GetTextureName());
+        kPath.SPrintF("Textures\\%s", pRelTex);
         const char* pPath = kPath.m_data;
         aspOutBaseTexture = (NiTexture*)(NiSourceTexture*)tes->CreateTextureImage(pPath, false, false);
         if (!aspOutBaseTexture)
@@ -1378,12 +1386,26 @@ bool TESRace::GetBodyTexture(NiPointer<NiTexture>& aspOutBaseTexture, NiPointer<
             sprintf(acName, pFormat, apNPC->GetFormID());
             if (!pModel)
                 return false;
+            const char* pOverrideEGT = 0;
+#ifdef VIBLIVION_OBSE
+            pOverrideEGT = OBSEHooks::BlockheadGetBodyEGTPath(this, apNPC, iSex, aePart);
+#endif
             aspOutModTexture = spTexturePalette->GetTexture(acName, 0);
             if (!aspOutModTexture)
             {
-                kPath.SPrintF("Meshes\\%s", pModel->GetModel());
+                const char* pEGTPath = 0;
+                if (pOverrideEGT && pOverrideEGT[0])
+                {
+                    kEGT.SPrintF("Meshes\\%s", pOverrideEGT);
+                    pEGTPath = kEGT.m_data;
+                }
+                else
+                {
+                    kPath.SPrintF("Meshes\\%s", pModel->GetModel());
+                    pEGTPath = BSFaceGenManager::GetAsEGTFile(kEGT, kPath.m_data);
+                }
                 BSFaceGenModel* pHead = BSFaceGenManager::GetFaceGenModel(0, 0, 0,
-                    BSFaceGenManager::GetAsEGTFile(kEGT, kPath.m_data), true, false);
+                    pEGTPath, true, false);
                 if (!pHead)
                     return false;
                 apNPC->GetFaceCoord(kCoords);
@@ -1441,6 +1463,9 @@ bool TESRace::CreateHead(BSFaceGenNiNode*& apOutNodeBiped, BSFaceGenNiNode*& apO
 // FUNCTION PC1.2.1 0x0052CD50 XB1.2.1 0x82280550 PC1.2 0x0052CA60 PC1.1 0x00521040 PC1.0 0x005214A0 XB1.0 ?.
 void TESRace::GetFaceGenData(TESNPC* apNPC, FaceGenNpcData& arNpcData)
 {
+#ifdef VIBLIVION_OBSE
+    arNpcData.pNPC = apNPC;
+#endif
     if (apNPC)
     {
         apNPC->GetFaceCoord(arNpcData.FaceCoord);
@@ -1462,16 +1487,30 @@ void TESRace::GetFaceGenData(TESNPC* apNPC, FaceGenNpcData& arNpcData)
     }
     for (UInt32 i = 0; i < 9; i++)
     {
-        arNpcData.pModel.Add(GetHeadPartModel((RACE_HEAD_PART)i));
-        arNpcData.pTexture.Add(GetHeadPartTexture((RACE_HEAD_PART)i));
+        TESModel* pPartModel = GetHeadPartModel((RACE_HEAD_PART)i);
+        TESTexture* pOrigPartTex = GetHeadPartTexture((RACE_HEAD_PART)i);
+        TESTexture* pPartTex = pOrigPartTex;
+#ifdef VIBLIVION_OBSE
+        pPartModel = OBSEHooks::BlockheadGetHeadModel(this, apNPC, i, pPartModel);
+        pPartTex = OBSEHooks::BlockheadGetHeadTexture(this, apNPC, i, pPartTex);
+        if (i == 0 && pPartTex != pOrigPartTex && pOrigPartTex && pOrigPartTex->GetTextureName() && pOrigPartTex->GetTextureName()[0])
+            arNpcData.pOrigHeadTex = pOrigPartTex->GetTextureName();
+#endif
+        arNpcData.pModel.Add(pPartModel);
+        arNpcData.pTexture.Add(pPartTex);
         arNpcData.pHeadPartNodeName.Add(TESRace::GetHeadPartNodeName((RACE_HEAD_PART)i));
         if (apNPC && TESRace::bFaceGenTexturing.uValue.b)
             arNpcData.spTexBaseMod.Add(apNPC->GetHeadPartModTexture((RACE_HEAD_PART)i));
     }
     arNpcData.bFaceGenTexturing = TESRace::bFaceGenTexturing.uValue.b;
     arNpcData.eLod = BSFaceGenManager::GetForcedLod();
+#ifdef VIBLIVION_OBSE
+    arNpcData.pLeftEye = arNpcData.pModel.m_pBase[7];
+    arNpcData.pRightEye = arNpcData.pModel.m_pBase[8];
+#else
     arNpcData.pLeftEye = &pHeadModelFiles[7];
     arNpcData.pRightEye = &this->pHeadModelFiles[8];
+#endif
     if (!arNpcData.pHair)
     {
         BSSimpleList<TESHair*>* phairsList = &HairList;

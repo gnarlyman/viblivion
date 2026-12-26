@@ -3913,6 +3913,9 @@ void Main::Swap()
             if (pGridCells && GridCellArray::GetRecreateCanopyShadowMaskTexture())
                 pGridCells->RecreateCanopyShadowMaskTexture();
         }
+#ifdef VIBLIVION_OBSE
+        OBSEHooks::BlockheadRaceMenuPoserInputTick();
+#endif
         DrawWorld(0);
     }
     else

@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESNPC.cpp).
 #include "Gamebryo2.0/CORELIBS/NiMain/NiDefaultAVObjectPalette.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
@@ -2346,6 +2349,9 @@ void TESNPC::FixNPCNormals(TESObjectREFR* apRef)
         return;
     // The face data is gathered from the NPC here rather than through TESRace::GetFaceGenData.
     FaceGenNpcData npcdata;
+#ifdef VIBLIVION_OBSE
+    npcdata.pNPC = this;
+#endif
     npcdata.pHair = pHair;
     npcdata.fHairLength = fHairLength;
     npcdata.pEyes = pEyeColor;
@@ -2360,13 +2366,26 @@ void TESNPC::FixNPCNormals(TESObjectREFR* apRef)
     UInt32 i = 0;
     do
     {
-        npcdata.pModel.Add(GetFormRace()->GetHeadPartModel((RACE_HEAD_PART)i));
-        npcdata.pTexture.Add(GetFormRace()->GetHeadPartTexture((RACE_HEAD_PART)i));
+        TESModel* pPartModel = GetFormRace()->GetHeadPartModel((RACE_HEAD_PART)i);
+        TESTexture* pOrigPartTex = GetFormRace()->GetHeadPartTexture((RACE_HEAD_PART)i);
+        TESTexture* pPartTex = pOrigPartTex;
+#ifdef VIBLIVION_OBSE
+        pPartModel = OBSEHooks::BlockheadGetHeadModel(GetFormRace(), this, i, pPartModel);
+        pPartTex = OBSEHooks::BlockheadGetHeadTexture(GetFormRace(), this, i, pPartTex);
+        if (i == 0 && pPartTex != pOrigPartTex && pOrigPartTex && pOrigPartTex->GetTextureName() && pOrigPartTex->GetTextureName()[0])
+            npcdata.pOrigHeadTex = pOrigPartTex->GetTextureName();
+#endif
+        npcdata.pModel.Add(pPartModel);
+        npcdata.pTexture.Add(pPartTex);
         npcdata.pHeadPartNodeName.Add(TESRace::GetHeadPartNodeName((RACE_HEAD_PART)i));
         if (TESRace::bFaceGenTexturing.uValue.b)
             npcdata.spTexBaseMod.Add(GetHeadPartModTexture((RACE_HEAD_PART)i));
         i++;
     } while (i < 9);
+#ifdef VIBLIVION_OBSE
+    npcdata.pLeftEye = npcdata.pModel.m_pBase[7];
+    npcdata.pRightEye = npcdata.pModel.m_pBase[8];
+#endif
     npcdata.bFaceGenTexturing = TESRace::bFaceGenTexturing.uValue.b;
     BSFaceGenManager::PrepareHeadForShaders((BSFaceGenNiNode*)(BSFaceGenNiNode*)spHeadBiped, npcdata);
     BSFaceGenManager::PrepareHeadForShaders((BSFaceGenNiNode*)(BSFaceGenNiNode*)spHeadSkinned, npcdata);
@@ -2477,6 +2496,9 @@ BSSimpleList<const char*>* TESNPC::BuildDefaultModelList(bool abArmor, bool abWe
         if (phairmodel && phairmodel->FillsBipedSlot(eobj, false))
             continue;
         TESModel* pmodel = GetFormRace()->GetPartModel((SEX)esex, eobj);
+#ifdef VIBLIVION_OBSE
+        pmodel = OBSEHooks::BlockheadGetBodyModel(GetFormRace(), this, esex, eobj, pmodel);
+#endif
         if (pmodel && (pfilename = pmodel->GetModel()) != 0)
             plist->AddHead(pfilename);
     }

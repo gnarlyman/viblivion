@@ -21,6 +21,12 @@ class MagicCaster;
 class MagicItem;
 class MagicTarget;
 class TESQuestStageItem;
+class TESNPC;
+class TESRace;
+class TESModel;
+class TESTexture;
+class TESHair;
+class NiPoint3;
 
 namespace OBSEHooks
 {
@@ -155,6 +161,26 @@ namespace OBSEHooks
         LoadGameScope() : bLoaded(false) {}
         ~LoadGameScope() { PostLoadGame(bLoaded); }
     };
+
+    // Native Blockhead v11.1 engine hooks.
+    TESModel* BlockheadGetHeadModel(TESRace* apRace, TESNPC* apNPC, UInt32 auiPart, TESModel* apDefault);
+    TESTexture* BlockheadGetHeadTexture(TESRace* apRace, TESNPC* apNPC, UInt32 auiPart, TESTexture* apDefault);
+    const char* BlockheadGetHairModelPath(TESHair* apHair, SInt32 aeSex);
+    const char* BlockheadGetHairTexturePath(TESHair* apHair, SInt32 aeSex);
+    bool BlockheadGetAgeDetailTexture(TESNPC* apNPC, SInt32 aeSex, SInt32 aiAge, const char* apOrigHeadTex,
+                                      const char* apCurrentHeadTex, char* apOutPath, UInt32 auiOutSize);
+    TESModel* BlockheadGetBodyModel(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot, TESModel* apDefault);
+    const char* BlockheadGetBodyTexturePath(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot, const char* apDefault);
+    const char* BlockheadGetBodyEGTPath(TESRace* apRace, TESNPC* apNPC, SInt32 aeSex, UInt32 auiBipedSlot);
+    bool BlockheadGetBodyAuxFilename(char* apOut, UInt32 auiOutSize, const char* apDiffusePath, const char* apSuffix);
+    void BlockheadRefreshSpecialAnims(TESObjectREFR* apRef, TESNPC* apNPC);
+    void BlockheadApplyInventoryIdleOverrides(void* apKfFileList);
+    TESModel* BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TESForm* apItem, SInt32 aeSex, SInt32 aeBipedObject);
+    bool BlockheadRaceMenuPoserEnabled();
+    bool BlockheadRaceMenuPoserCameraOverridden();
+    bool BlockheadHasActiveOverrides();
+    void BlockheadRaceMenuRefreshPlayer3D();
+    void BlockheadRaceMenuPoserInputTick();
 }
 
 #endif

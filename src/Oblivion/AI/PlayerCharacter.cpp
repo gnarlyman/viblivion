@@ -9178,6 +9178,9 @@ NiNode* PlayerCharacter::CloneInventory3D(bool abFlag)
                     }
                 }
             }
+#ifdef VIBLIVION_OBSE
+            OBSEHooks::BlockheadApplyInventoryIdleOverrides(pkfFiles);
+#endif
             pInventoryAnimation->Init(pkfFiles, spInventoryPC, this);
             if (BSSimpleList<NiLight*>* lightPtr = (BSSimpleList<NiLight*>*)m_Extra.GetLight())
             {
