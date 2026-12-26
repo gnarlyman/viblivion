@@ -1348,7 +1348,7 @@ bool EditClick(Menu* menu, Tile* target)
 {
 	Tile* box = nullptr;
 	for (auto [tile, kind] : widgets)
-		if (kind == 251 && tile->GetMenu() == menu && (tile == target || tile->GetParent() == target))
+		if (kind == OBSEHooks::kMenuQueWidgetTextEdit && tile->GetMenu() == menu && (tile == target || tile->GetParent() == target))
 		{
 			box = tile;
 			break;
@@ -1672,7 +1672,7 @@ void MenuQueOnTileDestroyed(Tile* tile)
 
 void MenuQueWidget(Tile* tile, int kind)
 {
-	if (kind == 251 && tile->GetType() != Tile::eText)
+	if (kind == kMenuQueWidgetTextEdit && tile->GetType() != Tile::eText)
 		return;
 	for (auto& w : widgets)
 		if (w.tile == tile)
@@ -1686,7 +1686,7 @@ void MenuQueWidget(Tile* tile, int kind)
 bool MenuQueScroll(Menu* menu, int delta)
 {
 	for (auto [tile, kind] : widgets)
-		if (kind == 249 && tile->GetMenu() == menu && tile->IsVisible() && tile->GetFloat(4098) == 2.0f)
+		if (kind == kMenuQueWidgetScroll && tile->GetMenu() == menu && tile->IsVisible() && tile->GetFloat(4098) == 2.0f)
 		{
 			tile->Set(Tile::eUser5, -delta / 120.0f);
 			tile->Set(Tile::eUser5, 0);
@@ -1699,7 +1699,8 @@ bool MenuQueDrag(Tile* target)
 {
 	for (auto [tile, kind] : widgets)
 	{
-		if (tile != target || kind < 252)
+		if (tile != target || (kind != kMenuQueWidgetDragRect
+			&& kind != kMenuQueWidgetDragHorizontal && kind != kMenuQueWidgetDragVertical))
 			continue;
 		auto parent = tile->GetParent();
 		float x = (float)Mouse(true, 2) - (parent ? parent->GetRealX() : 0);
@@ -1709,13 +1710,13 @@ bool MenuQueDrag(Tile* target)
 			if (resolution)
 				Pulse(tile, output, (coord - tile->GetFloat(offset)) / resolution);
 		};
-		if (kind == 252)
+		if (kind == kMenuQueWidgetDragRect)
 		{
 			axis(x, Tile::eUser11, Tile::eUser15, Tile::eUser13);
 			axis(y, Tile::eUser12, Tile::eUser16, Tile::eUser14);
 		}
 		else
-			axis(kind == 253 ? x : y, Tile::eUser8, Tile::eUser10, Tile::eUser9);
+			axis(kind == kMenuQueWidgetDragHorizontal ? x : y, Tile::eUser8, Tile::eUser10, Tile::eUser9);
 		return true;
 	}
 	return false;
@@ -1728,7 +1729,7 @@ bool MenuQueMouseover(Menu* menu, Tile* tile, int id)
 	Tile::RebindActive();
 	for (auto [box, kind] : widgets)
 	{
-		if (kind != 250 || box->GetMenu() != menu)
+		if (kind != kMenuQueWidgetFocusBox || box->GetMenu() != menu)
 			continue;
 		auto locus = tile;
 		while (locus && locus->GetFloat(Tile::eLocus) != 2.0f)
