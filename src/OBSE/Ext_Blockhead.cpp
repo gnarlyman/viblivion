@@ -24,6 +24,9 @@
 #include "Gamebryo2.0/CORELIBS/NiMain/NiPoint3.h"
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "Oblivion/Interface/Interface.h"
+#include "Oblivion/Interface/InterfaceManager.h"
+#include "Oblivion/Interface/Menus/RaceSexMenu.h"
+#include "Oblivion/Interface/Tile.h"
 #include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/SceneGraph.h"
 #include "TESShared/BSString.h"
@@ -101,6 +104,8 @@ namespace
 	};
 
 	static bool s_blockheadActive = false;
+	static bool s_poserCameraOverridden = false;
+	static bool s_hasActiveOverrides = false;
 	static BlockheadConfig s_cfg;
 	static PluginHandle s_pluginHandle = kPluginHandle_Invalid;
 	static const OBSEArrayVarInterface* s_arrayIntfc = nullptr;
@@ -196,6 +201,10 @@ namespace
 	{
 		std::string ini = GetBlockheadIniPath();
 		const char* p = ini.c_str();
+#ifdef _WIN32
+		if (GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES)
+			s_hasActiveOverrides = true;
+#endif
 
 		s_cfg.poserEnabled = GetPrivateProfileInt("RaceMenuPoser", "Enabled", 1, p) != 0;
 		s_cfg.poserMovementSpeed = ReadIniFloat("RaceMenuPoser", "MovementSpeed", 1.5f, p);
@@ -299,6 +308,7 @@ namespace
 		{
 			slot = std::make_unique<TESModel>();
 			slot->SetModel(relPath.c_str());
+			s_hasActiveOverrides = true;
 		}
 		TESModel* res = slot.get();
 		ReleaseSRWLockExclusive(&s_internLock);
@@ -324,6 +334,7 @@ namespace
 		{
 			slot = std::make_unique<TESTexture>();
 			OBSEAccess::TESTexture_TextureName(slot.get()).Set(relPath.c_str(), 0);
+			s_hasActiveOverrides = true;
 		}
 		TESTexture* res = slot.get();
 		ReleaseSRWLockExclusive(&s_internLock);
@@ -346,7 +357,10 @@ namespace
 		AcquireSRWLockExclusive(&s_internLock);
 		auto& slot = s_internedStrings[key];
 		if (!slot)
+		{
 			slot = std::make_unique<std::string>(relPath);
+			s_hasActiveOverrides = true;
+		}
 		const char* res = slot->c_str();
 		ReleaseSRWLockExclusive(&s_internLock);
 		return res;
@@ -650,6 +664,7 @@ namespace
 
 		if (!s_evaluatingEquipment)
 			s_equipmentHandlers.clear();
+		s_poserCameraOverridden = false;
 	}
 
 	static TESNPC* ResolveCommandTargetNPC(TESForm* explicitNPCForm, TESObjectREFR* thisObj, bool hasExplicitArg)
@@ -1700,8 +1715,31 @@ bool OBSEHooks::BlockheadRaceMenuPoserEnabled()
 	return s_blockheadActive && s_cfg.poserEnabled;
 }
 
+bool OBSEHooks::BlockheadRaceMenuPoserCameraOverridden()
+{
+	if (!s_blockheadActive || !s_cfg.poserEnabled || !Interface::IsMenuIDVisible(Interface::eRaceSexMenu, 0))
+	{
+		s_poserCameraOverridden = false;
+		return false;
+	}
+	return s_poserCameraOverridden;
+}
+
+bool OBSEHooks::BlockheadHasActiveOverrides()
+{
+	if (!s_blockheadActive)
+		return false;
+	if (s_hasActiveOverrides)
+		return true;
+	AcquireSRWLockShared(&s_overrideLock);
+	const bool hasScript = !s_scriptBodyOverrides.empty() || !s_scriptHeadOverrides.empty() || !s_scriptAgePrefixes.empty();
+	ReleaseSRWLockShared(&s_overrideLock);
+	return hasScript;
+}
+
 void OBSEHooks::BlockheadRaceMenuRefreshPlayer3D()
 {
+	s_poserCameraOverridden = false;
 	if (!s_blockheadActive || !s_cfg.poserEnabled || !pPlayer)
 		return;
 
@@ -1723,10 +1761,23 @@ void OBSEHooks::BlockheadRaceMenuRefreshPlayer3D()
 
 void OBSEHooks::BlockheadRaceMenuPoserInputTick()
 {
-	if (!s_blockheadActive || !s_cfg.poserEnabled || !g_inputGlobal)
+	if (!s_blockheadActive || !s_cfg.poserEnabled || !Interface::IsMenuIDVisible(Interface::eRaceSexMenu, 0))
+	{
+		s_poserCameraOverridden = false;
 		return;
-	if (!Interface::IsTopMenuID(Interface::eRaceSexMenu) || IsConsoleOpen())
+	}
+	if (!g_inputGlobal || !Interface::IsTopMenuID(Interface::eRaceSexMenu) || IsConsoleOpen())
 		return;
+
+	if (Tile* pMenuTile = (Tile*)Tile::GetMenuByClass(Interface::eRaceSexMenu))
+	{
+		if (RaceSexMenu* pRaceMenu = dynamic_cast<RaceSexMenu*>(pMenuTile->GetMenu()))
+		{
+			EditableTextField* pField = OBSEAccess::RaceSexMenu_pNameTextField(pRaceMenu);
+			if (pField && pField->EditingText())
+				return;
+		}
+	}
 
 	SceneGraph* pWorldRoot = OBSEAccess::Main_spWorldRoot<Main>();
 	NiAVObject* pCamNode = pWorldRoot ? pWorldRoot->GetAt(0) : nullptr;
@@ -1754,6 +1805,7 @@ void OBSEHooks::BlockheadRaceMenuPoserInputTick()
 		latCoeff = 1.0f;
 
 	const NiMatrix3 worldRot = pCamNode->GetWorldRotate();
+	bool moved = false;
 
 	if (fwdCoeff != 0.0f || latCoeff != 0.0f)
 	{
@@ -1763,6 +1815,7 @@ void OBSEHooks::BlockheadRaceMenuPoserInputTick()
 		NiPoint3 delta = (col1 * fwdCoeff + col0 * latCoeff) * s_cfg.poserMovementSpeed;
 		pCamNode->SetTranslate(pCamNode->GetTranslate() + delta);
 		pCamNode->SetWorldTranslate(pCamNode->GetWorldTranslate() + delta);
+		moved = true;
 	}
 
 	if (shiftHeld && g_inputGlobal->CurrentMouseState)
@@ -1777,9 +1830,13 @@ void OBSEHooks::BlockheadRaceMenuPoserInputTick()
 			rotZ.MakeZRotation(angleZ);
 			rotX.MakeXRotation(angleX);
 			pCamNode->SetRotate(rotZ * worldRot * rotX);
+			moved = true;
 		}
 	}
 
-	if (fwdCoeff != 0.0f || latCoeff != 0.0f || shiftHeld || tabHeld)
+	if (moved)
+		s_poserCameraOverridden = true;
+
+	if (moved || shiftHeld || tabHeld)
 		pCamNode->Update(0.0f, true);
 }
