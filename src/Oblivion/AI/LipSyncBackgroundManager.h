@@ -50,6 +50,10 @@ class LipTask : public QueuedFileEntry
 public:
     // FUNCTION PC1.2.1 0x006428F0 XB1.2.1 ? PC1.2 0x006427B0 PC1.1 - PC1.0 - XB1.0 -.
     LipTask(LipSyncBackgroundManager* apOwner, Actor* apActor, const char* apFileName);
+#ifdef VIBLIVION
+    virtual ~LipTask();
+    virtual void PostProcess();
+#endif
     // Loads the lip file.
     // Name src: EXE.
     // FUNCTION PC1.2.1 0x00642970 XB1.2.1 0x823E4C70 PC1.2 0x00642830 PC1.1 0x0062FA00 PC1.0 0x0062FC30 XB1.0 ?.
