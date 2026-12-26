@@ -2,14 +2,28 @@
 #include "OBSE/obse_prefix.h"
 #include "OBSE/Hooks_Gameplay.h"
 #include "OBSE/Hooks.h"
+#include "OBSE/GameAPI.h"
 #include "OBSE/ThreadLocal.h"
 #include "OBSE/common/ICriticalSection.h"
 #include "Oblivion/AI/PlayerCharacter.h"
 
-TESForm* g_LastEnchantedItem = nullptr;
-TESForm* g_LastCreatedSpell = nullptr;
-TESForm* g_LastCreatedPotion = nullptr;
-TESForm* g_LastUniqueCreatedPotion = nullptr;
+UInt32 g_LastEnchantedItemID = 0;
+UInt32 g_LastCreatedSpellID = 0;
+UInt32 g_LastCreatedPotionID = 0;
+UInt32 g_LastUniqueCreatedPotionID = 0;
+
+TESForm* GetLastEnchantedItem() { return g_LastEnchantedItemID ? LookupFormByID(g_LastEnchantedItemID) : nullptr; }
+TESForm* GetLastCreatedSpell() { return g_LastCreatedSpellID ? LookupFormByID(g_LastCreatedSpellID) : nullptr; }
+TESForm* GetLastCreatedPotion() { return g_LastCreatedPotionID ? LookupFormByID(g_LastCreatedPotionID) : nullptr; }
+TESForm* GetLastUniqueCreatedPotion() { return g_LastUniqueCreatedPotionID ? LookupFormByID(g_LastUniqueCreatedPotionID) : nullptr; }
+
+void ResetGameplayCaches()
+{
+	g_LastEnchantedItemID = 0;
+	g_LastCreatedSpellID = 0;
+	g_LastCreatedPotionID = 0;
+	g_LastUniqueCreatedPotionID = 0;
+}
 
 // toggle messages on or off in upper left corner of screen
 // meant to be toggled off immediately before calling a spam-generating function and toggled back on again

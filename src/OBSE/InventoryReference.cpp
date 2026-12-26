@@ -337,14 +337,17 @@ bool InventoryReference::RemoveFromContainer()
 			SetEntryCount(m_data.entry, EntryCount(m_data.entry) - m_data.count);
 		if (EntryCount(m_data.entry) <= 0 && !m_data.fromBaseContainer) {
 			InventoryChanges* changes = GetOrCreateChanges(m_containerRef);
-			ListRemove(changes->pListofChanges, m_data.entry);
-			delete m_data.entry;
+			if (changes) {
+				ListRemove(changes->pListofChanges, m_data.entry);
+				delete m_data.entry;
+			}
 		}
 	}
 	else if (m_data.count > 0) {
 		actions.push(new DeferredAction(Action_Remove, m_data, nullptr, m_data.count));
 		return true;
 	}
+	InvalidateByItemAndContainer(m_containerRef, m_data.type);
 	SetRemoved();
 	return true;
 }
@@ -411,6 +414,7 @@ bool InventoryReference::MoveToContainer(TESObjectREFR* dest)
 	}
 	else if (m_data.entry) {
 		MoveToDestContainerEntry(m_data, xChanges, destCont);
+		InvalidateByItemAndContainer(m_containerRef, m_data.type);
 	}
 	else if (m_data.count > 0) {
 		actions.push(new DeferredAction(Action_Remove, m_data, dest, m_data.count));

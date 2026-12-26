@@ -271,4 +271,5 @@ enum eTransactionType {
 bool GetLastTransactionInfo(TESForm** form, UInt32* quantity);
 const TransactionInfo* GetLastTransactionInfo(eTransactionType type, UInt32 callingScriptRefID = 0);
 bool GetLastSigilStoneInfo(TESForm** outStone, TESForm** outOldItem, TESForm** outCreatedItem);
+void ResetMenuCaches();
 

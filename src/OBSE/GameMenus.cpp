@@ -576,11 +576,26 @@ TESForm* GetInventoryItemByIndex(TESObjectREFR* refr, UInt32 itemIndex, bool bGe
 
 // ---- Transactions and sigil stones
 
-static TESForm* s_lastTransactionItem = NULL;
+static UInt32 s_lastTransactionItemID = 0;
 static UInt32 s_lastTransactionQuantity = 0;
 
 // scripts that have been told about the most recent transaction
 static std::set<UInt32> s_transactionInformedScripts[2];
+
+struct TransactionInfoIDs
+{
+	UInt32 buyerID;
+	UInt32 sellerID;
+	UInt32 itemID;
+	UInt32 quantity;
+	UInt32 price;
+};
+
+static TransactionInfoIDs s_transactionHistoryIDs[2] =
+{
+	{ 0, 0, 0, 0, 0 },
+	{ 0, 0, 0, 0, 0 }
+};
 
 static TransactionInfo s_transactionHistories[2] =
 {
@@ -591,14 +606,14 @@ static TransactionInfo s_transactionHistories[2] =
 static void DoBuySell(eTransactionType type, ContainerMenu* menu, TESForm* item, TESObjectREFR* seller, UInt32 price)
 {
 	// GetLastTransactionItem/Quantity
-	s_lastTransactionItem = item;
+	s_lastTransactionItemID = item ? item->GetFormID() : 0;
 	s_lastTransactionQuantity = ContainerMenu_GetQuantity();
 
 	TESObjectREFR* buyer = (type == kPC_Buy) ? (TESObjectREFR*)pPlayer : menu->GetContainer();
-	TransactionInfo* info = &s_transactionHistories[type];
-	info->buyer = buyer;
-	info->seller = seller;
-	info->item = item;
+	TransactionInfoIDs* info = &s_transactionHistoryIDs[type];
+	info->buyerID = buyer ? buyer->GetFormID() : 0;
+	info->sellerID = seller ? seller->GetFormID() : 0;
+	info->itemID = item ? item->GetFormID() : 0;
 	info->price = price;
 	info->quantity = ContainerMenu_GetQuantity();
 
@@ -620,7 +635,7 @@ void OBSEHooks::PlayerBought(ContainerMenu* apMenu, TESForm* apItem, TESObjectRE
 bool GetLastTransactionInfo(TESForm** form, UInt32* quantity)
 {
 	if (form)
-		*form = s_lastTransactionItem;
+		*form = s_lastTransactionItemID ? LookupFormByID(s_lastTransactionItemID) : NULL;
 	if (quantity)
 		*quantity = s_lastTransactionQuantity;
 	return true;
@@ -631,34 +646,55 @@ const TransactionInfo* GetLastTransactionInfo(eTransactionType type, UInt32 call
 	const TransactionInfo* info = NULL;
 	std::set<UInt32>& informedScripts = s_transactionInformedScripts[type];
 	if (!callingScriptRefID || !informedScripts.contains(callingScriptRefID)) {
-		info = &s_transactionHistories[type];
-		if (!info->quantity)	// no transaction yet this session
-			info = NULL;
-		else if (callingScriptRefID)
-			informedScripts.insert(callingScriptRefID);
+		TransactionInfoIDs* ids = &s_transactionHistoryIDs[type];
+		if (ids->quantity) {
+			TransactionInfo* resolved = &s_transactionHistories[type];
+			resolved->buyer = ids->buyerID ? dynamic_cast<TESObjectREFR*>(LookupFormByID(ids->buyerID)) : NULL;
+			resolved->seller = ids->sellerID ? dynamic_cast<TESObjectREFR*>(LookupFormByID(ids->sellerID)) : NULL;
+			resolved->item = ids->itemID ? LookupFormByID(ids->itemID) : NULL;
+			resolved->price = ids->price;
+			resolved->quantity = ids->quantity;
+			info = resolved;
+			if (callingScriptRefID)
+				informedScripts.insert(callingScriptRefID);
+		}
 	}
 
 	return info;
 }
 
-static TESForm* s_lastUsedSigilStone = NULL;
-static TESForm* s_lastEnchantedSigilStoneItem = NULL;
-static TESForm* s_lastCreatedSigilStoneItem = NULL;
+static UInt32 s_lastUsedSigilStoneID = 0;
+static UInt32 s_lastEnchantedSigilStoneItemID = 0;
+static UInt32 s_lastCreatedSigilStoneItemID = 0;
 
 void OBSEHooks::SigilStoneEnchant(TESForm* sigilStone, TESForm* oldItem, TESForm* createdItem)
 {
-	s_lastUsedSigilStone = sigilStone;
-	s_lastEnchantedSigilStoneItem = oldItem;
-	s_lastCreatedSigilStoneItem = createdItem;
+	s_lastUsedSigilStoneID = sigilStone ? sigilStone->GetFormID() : 0;
+	s_lastEnchantedSigilStoneItemID = oldItem ? oldItem->GetFormID() : 0;
+	s_lastCreatedSigilStoneItemID = createdItem ? createdItem->GetFormID() : 0;
 }
 
 bool GetLastSigilStoneInfo(TESForm** outStone, TESForm** outOldItem, TESForm** outCreatedItem)
 {
-	if (!s_lastUsedSigilStone)
+	TESForm* stone = s_lastUsedSigilStoneID ? LookupFormByID(s_lastUsedSigilStoneID) : NULL;
+	if (!stone)
 		return false;
 
-	*outStone = s_lastUsedSigilStone;
-	*outOldItem = s_lastEnchantedSigilStoneItem;
-	*outCreatedItem = s_lastCreatedSigilStoneItem;
+	*outStone = stone;
+	*outOldItem = s_lastEnchantedSigilStoneItemID ? LookupFormByID(s_lastEnchantedSigilStoneItemID) : NULL;
+	*outCreatedItem = s_lastCreatedSigilStoneItemID ? LookupFormByID(s_lastCreatedSigilStoneItemID) : NULL;
 	return true;
+}
+
+void ResetMenuCaches()
+{
+	s_lastTransactionItemID = 0;
+	s_lastTransactionQuantity = 0;
+	s_transactionInformedScripts[0].clear();
+	s_transactionInformedScripts[1].clear();
+	memset(s_transactionHistoryIDs, 0, sizeof(s_transactionHistoryIDs));
+	memset(s_transactionHistories, 0, sizeof(s_transactionHistories));
+	s_lastUsedSigilStoneID = 0;
+	s_lastEnchantedSigilStoneItemID = 0;
+	s_lastCreatedSigilStoneItemID = 0;
 }

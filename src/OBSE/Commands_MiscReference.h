@@ -114,3 +114,4 @@ extern CommandInfo kCommandInfo_LinkToDoor;
 
 // Deletes the refs queued by DeleteReference once no model load is pending for them; call once per frame.
 void DoDeferredDelete();
+void ClearDeferredDelete();
