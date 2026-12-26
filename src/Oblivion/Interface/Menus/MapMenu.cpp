@@ -20,6 +20,9 @@
 #endif
 #include "Oblivion/Interface/Menus/HUDMainMenu.h"
 #include "Oblivion/Interface/Menus/MapMenu.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #ifdef XENON
 #include "Oblivion/Misc/XFileCache.h"
 #endif
@@ -1447,6 +1450,9 @@ bool MapMenu::RenderLocalMap(Tile* target, int fog)
 {
     if (!target || target->GetType() != Tile::eRect || !target->GetModel() || !pPlayer || !pPlayer->GetParentCell())
         return false;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);   // the render thread updates/compacts HUD tiles while local map rebuilds target->GetModel()
+#endif
     auto oldTile = pLocalMap;
     auto oldDoors = pTeleportDoorList;
     BSSimpleList<TESObjectREFR*> doors;
@@ -1475,6 +1481,9 @@ NiNode* MapMenu::CreateLocalMap()
     NiNode* pnode = pLocalMap->GetModel();
     if (!pnode)
         return 0;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);   // the render thread compacts/culls pnode->m_kChildren and reads water/LOD/cell cull flags
+#endif
     SetDeviceThreadMode(3);
     for (UInt32 i = 0; i < pnode->GetArrayCount(); i++)
     {
@@ -1859,6 +1868,9 @@ Tile* MapMenu::UpdateWorldMap()
     Tile* pMenuTile = (Tile*)Tile::GetMenuByClass(Interface::eMapMenu);
     if (pMenuTile)
     {
+#ifdef VIBLIVION
+        RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
         MapMenu* pme = (MapMenu*)pMenuTile->GetMenu();
         if (pPlayer->GetParentCell())
         {

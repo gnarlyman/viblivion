@@ -5897,6 +5897,9 @@ NiPointer<BSRenderedTexture> TESObjectCELL::TakeExteriorLocalMapPicture()
 {
     if (cCellFlags & 1)
         return 0;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);   // mutates ShadowSceneNode, sky/weather/grass cull flags, and tree LOD before TakeLocalMapPicture
+#endif
     ShadowSceneNode* pScene = BSShaderManager::GetShadowSceneNode(0);
     NiMatrix3 kRotate;
     NiPoint3 kPos = NiPoint3::ZERO;
@@ -6015,6 +6018,9 @@ NiPointer<BSRenderedTexture> TESObjectCELL::TakeInteriorLocalMapPicture(SInt32 a
 {
     if (!GetInterior() || !(NiNode*)spCell3D)
         return 0;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);   // mutates ShadowSceneNode, cell cull flags, and fade state before TakeLocalMapPicture
+#endif
     NiNode*pscene = BSShaderManager::GetShadowSceneNode(0);
     NiPoint3 campos = NiPoint3::ZERO;
     float fHalfPi;
