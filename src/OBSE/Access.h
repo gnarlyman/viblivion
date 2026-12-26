@@ -84,6 +84,7 @@ struct OBSEAccess
 	OBSE_FIELD(PlayerCharacter_fSkillAdvancementUses, PlayerCharacter, fSkillAdvancementUses)
 	template <class C, class... A> static float MagicCaster_GetMagicEffectivenessModifier(C* o, A... a) { return o->GetMagicEffectivenessModifier(a...); }
 	template <class C> static void RaceSexMenu_UpdatePlayerBody() { C::UpdatePlayerBody(); }
+	template <class C> static auto& RaceSexMenu_pNameTextField(C* o) { return o->pNameTextField; }
 
 	// magic effects
 	OBSE_FIELD(EffectSetting_data, EffectSetting, data)
