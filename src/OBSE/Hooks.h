@@ -28,6 +28,8 @@ namespace OBSEHooks
     void Init();
     // Main::OnIdle, once a frame: temp string/array cleanup, deferred tasks, events.
     void OnFrame();
+    // Level-up, skill use and the shared damage and spell cost formulas.
+    bool IsUncapperActive();
 
     // ScriptCompiler::GetFunctionDef and GetFunction: OBSE's table (script functions and commands from 0x1400).
     SCRIPT_FUNCTION* GetFunctionDef(UInt32 auiOpcode);
