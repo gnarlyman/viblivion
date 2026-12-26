@@ -58,6 +58,9 @@ public:
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00433590 XB1.2.1 0x82149918 PC1.2 0x00433370 PC1.1 - PC1.0 - XB1.0 ?.
     void UpdateQueue();
+#ifdef VIBLIVION
+    bool HasPostProcessWork() const;
+#endif
     // Moves the queued tasks of the priorities from the new one up to a limit to the new priority.
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00433A40 XB1.2.1 0x82149E98 PC1.2 0x00433820 PC1.1 - PC1.0 - XB1.0 ?.
