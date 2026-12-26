@@ -1663,7 +1663,11 @@ void Character::EndDialogue()
         pconact->GetCurrentAIProcess()->pCurrentPackage = pconact->GetExtra()->GetPackageExtra();
         AddChangeFlagsForPackage(pconact->GetCurrentAIProcess()->pCurrentPackage);
         pconact->GetCurrentAIProcess()->iCurrentProcedureIndex = pconact->GetExtra()->GetPackageExtraIndex();
+#ifdef VIBLIVION
+        pconact->GetCurrentAIProcess()->SetTarget(pDataHandler->GetClearingData() ? 0 : this->m_Extra.GetPackageExtraTarget());
+#else
         pconact->GetCurrentAIProcess()->SetTarget(this->m_Extra.GetPackageExtraTarget());
+#endif
         pconact->SetActionComplete(m_Extra.GetPackageExtraComplete());
         pconact->GetCurrentAIProcess()->SetTargetActivated(m_Extra.GetPackageExtraActivate());
         pconact->GetExtra()->RemovePackageExtra();
@@ -1688,7 +1692,11 @@ void Character::EndDialogue()
             ptaract->GetCurrentAIProcess()->pCurrentPackage = ptaract->GetExtra()->GetPackageExtra();
             AddChangeFlagsForPackage(ptaract->GetCurrentAIProcess()->pCurrentPackage);
             ptaract->GetCurrentAIProcess()->iCurrentProcedureIndex = ptaract->GetExtra()->GetPackageExtraIndex();
+#ifdef VIBLIVION
+            ptaract->GetCurrentAIProcess()->SetTarget(pDataHandler->GetClearingData() ? 0 : ptaract->GetExtra()->GetPackageExtraTarget());
+#else
             ptaract->GetCurrentAIProcess()->SetTarget(ptaract->GetExtra()->GetPackageExtraTarget());
+#endif
             ptaract->SetActionComplete(m_Extra.GetPackageExtraComplete());
             ptaract->GetCurrentAIProcess()->SetTargetActivated(m_Extra.GetPackageExtraActivate());
             ptaract->GetExtra()->RemovePackageExtra();
