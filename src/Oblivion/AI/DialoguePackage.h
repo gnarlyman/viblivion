@@ -80,6 +80,9 @@ private:
     DialogueResponse* pCurrentResponse;                        // 58. Name src: OR PDB
     Actor* pActor;               // 5C speaker. Name src: OR PDB
     Actor* pTargetActor;                       // 60 target. Name src: OR PDB
+#ifdef VIBLIVION
+    bool* pbDeleted;
+#endif
 };
 
 #endif
