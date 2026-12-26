@@ -45,6 +45,7 @@ void ToggleUIMessages(bool enableSpam)
 
 bool OBSEHooks::QUIMessagesSuppressed()
 {
+	ScopedLock lock(s_UICritSection);
 	return s_UIToggleCount > 0;
 }
 
