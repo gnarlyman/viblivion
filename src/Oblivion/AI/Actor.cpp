@@ -7972,7 +7972,11 @@ void Actor::EndInterruptPackage()
             pCurrentProcess->pCurrentPackage = this->m_Extra.GetPackageExtra();
             AddChangeFlagsForPackage(pCurrentProcess->pCurrentPackage);
             pCurrentProcess->iCurrentProcedureIndex = m_Extra.GetPackageExtraIndex();
+#ifdef VIBLIVION
+            GetCurrentAIProcess()->SetTarget(pDataHandler->GetClearingData() ? 0 : m_Extra.GetPackageExtraTarget());
+#else
             GetCurrentAIProcess()->SetTarget(m_Extra.GetPackageExtraTarget());
+#endif
             if (ppack->GetPackType() == 0x11 && !pDataHandler->GetClearingData())
             {
                 m_Extra.RemoveTrespassPackage();
