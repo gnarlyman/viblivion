@@ -707,13 +707,31 @@ namespace MenuShortcuts
             (buttons[DEVICE_MOUSE] != Unbound && controls->GetMouseButton(buttons[DEVICE_MOUSE], TF_NORMAL));
     }
 
+    static bool QuestRunning(const char* editorID)
+    {
+        TESForm* form = TESForm::GetFormByEditorID(editorID);
+        TESQuest* quest = form ? dynamic_cast<TESQuest*>(form) : 0;
+        return quest && quest->GetEnabled();
+    }
+
+    bool Active()
+    {
+        // Defer to Toggleable Quantity Prompt (aveTQP) while active so its iDefaultAction
+        // prompt modes, bAutoGiveAway=0 guard, and custom hotkeys are not intercepted.
+        return !QuestRunning("aveTQP") && !QuestRunning("aveTQPConfig");
+    }
+
     SInt32 TransferCount(Controls* controls, SInt32 stack)
     {
+        if (!Active())
+            return -1;
         return Held(controls, TransferOne) ? 1 : Held(controls, TransferAll) ? stack : -1;
     }
 
     SInt32 DropCount(Controls* controls, SInt32 stack)
     {
+        if (!Active())
+            return -1;
         return Held(controls, DropOne) ? 1 : Held(controls, DropAll) ? stack : -1;
     }
 }
