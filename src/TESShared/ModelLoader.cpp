@@ -3001,7 +3001,11 @@ void QueuedAnimIdle::Finish()
 void QueuedHelmet::PostProcess()
 {
     Model* pModel = spQueuedHelmetModel->GetModel();
+#ifdef VIBLIVION
+    if (pModel && !GetTaskCanceled() && spClonedHelmetNode && pRef && pBipedAnim && pRef->GetBiped() == pBipedAnim)
+#else
     if (pModel && !GetTaskCanceled() && spClonedHelmetNode)
+#endif
     {
         pModel->IncRefCount();
         pBipedAnim->AttachHelmet(spHelmetFaceGenModel, spClonedHelmetNode);
@@ -4813,6 +4817,21 @@ NiPointer<QueuedHelmet> ModelLoader::QueueHelmet(BipedAnim* apBipedAnim, IO_TASK
     }
     return spqueuedHelmet;
 }
+
+#ifdef VIBLIVION
+void ModelLoader::CancelHelmet(TESObjectREFR* apRef)
+{
+    if (!apRef || !pQueuedHelmetMap)
+        return;
+    NiPointer<QueuedHelmet> spQueuedHelmet;
+    if (pQueuedHelmetMap->GetAt(apRef, spQueuedHelmet) && spQueuedHelmet)
+    {
+        if (pIOManager)
+            ((IOManager*)pIOManager)->CancelTask(spQueuedHelmet);
+        pQueuedHelmetMap->RemoveAt(apRef);
+    }
+}
+#endif
 #endif
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
@@ -5484,6 +5503,23 @@ ModelLoader::ModelLoader() : kQueuedReferencesMap(0x3E9)
 // FUNCTION PC1.2.1 0x0043EED0 XB1.2.1 0x82152030 PC1.2 0x0043F170 PC1.1 0x00435DD0 PC1.0 0x00435DD0 XB1.0 -.
 ModelLoader::~ModelLoader()
 {
+#ifdef VIBLIVION
+    if (pIOManager)
+    {
+        CancelAllFiles();
+        pIOManager->Pause();
+    }
+    delete pBackgroundCloneThread;
+    pBackgroundCloneThread = 0;
+    delete pAttachDistant3DTaskQueue;
+    pAttachDistant3DTaskQueue = 0;
+    delete pQueuedHelmetMap;
+    pQueuedHelmetMap = 0;
+    delete pQueuedAnimIdleMap;
+    pQueuedAnimIdleMap = 0;
+    delete pQueuedReferencesMap;
+    pQueuedReferencesMap = 0;
+#endif
     TESBoundObject::CleanUp();
     if (pModelMap->GetCount())
     {
