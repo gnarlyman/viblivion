@@ -2517,11 +2517,15 @@ Tile* Tile::FinalPostParse(SInt32 aiTrait, float afValue, const char* axString)
     if (aiTrait == eLocus)
         for (int trait = 4105; trait <= 4108; ++trait)
             UpdateLocus(trait);
-    if (aiTrait == eID && afValue >= 249 && afValue <= 254 && OBSEHooks::MenuQueEnabled())
+    if (aiTrait == eID && OBSEHooks::MenuQueEnabled())
     {
-        OBSEHooks::MenuQueWidget(this, (int)afValue);
-        GetValue(eID)->fValue = -1;
-        return this;
+        int widgetId = (int)afValue;
+        if (afValue == (float)widgetId && OBSEHooks::IsMenuQueWidgetId(widgetId))
+        {
+            OBSEHooks::MenuQueWidget(this, widgetId);
+            GetValue(eID)->fValue = -1;
+            return this;
+        }
     }
 #endif
     if (aiTrait == 0xFAD || aiTrait == 0xFAC || aiTrait == 0xFAB)
@@ -3733,12 +3737,12 @@ void Tile::LoadTextTable()
 #ifdef VIBLIVION_OBSE
     if (OBSEHooks::MenuQueEnabled())
     {
-        AddToTable("&Scroll;", 249);
-        AddToTable("&FocusBox;", 250);
-        AddToTable("&TextEdit;", 251);
-        AddToTable("&DragRect;", 252);
-        AddToTable("&DragHorizontal;", 253);
-        AddToTable("&DragVertical;", 254);
+        AddToTable("&Scroll;", OBSEHooks::kMenuQueWidgetScroll);
+        AddToTable("&FocusBox;", OBSEHooks::kMenuQueWidgetFocusBox);
+        AddToTable("&TextEdit;", OBSEHooks::kMenuQueWidgetTextEdit);
+        AddToTable("&DragRect;", OBSEHooks::kMenuQueWidgetDragRect);
+        AddToTable("&DragHorizontal;", OBSEHooks::kMenuQueWidgetDragHorizontal);
+        AddToTable("&DragVertical;", OBSEHooks::kMenuQueWidgetDragVertical);
         AddToTable("active", 5003);
         AddToTable("focus", 4098);
         AddToTable("focussize", 4099);

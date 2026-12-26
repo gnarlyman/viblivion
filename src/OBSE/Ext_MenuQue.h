@@ -45,6 +45,19 @@ namespace OBSEHooks
     void MenuQueLoadStrings(Tile* root);
     void MenuQueOnTileDestroyed(Tile* tile);
     void MenuQueGenericClick(Menu* menu, SInt32& id);
+    enum MenuQueWidgetId : int
+    {
+        kMenuQueWidgetScroll = -1001,
+        kMenuQueWidgetFocusBox = -1002,
+        kMenuQueWidgetTextEdit = -1003,
+        kMenuQueWidgetDragRect = -1004,
+        kMenuQueWidgetDragHorizontal = -1005,
+        kMenuQueWidgetDragVertical = -1006,
+    };
+    inline bool IsMenuQueWidgetId(int id)
+    {
+        return id <= kMenuQueWidgetScroll && id >= kMenuQueWidgetDragVertical;
+    }
     void MenuQueWidget(Tile* tile, int kind);
     void MenuQueOpen(Menu* menu);
     void MenuQueClose(Menu* menu);
