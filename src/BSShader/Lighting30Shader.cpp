@@ -1751,6 +1751,10 @@ UInt32 Lighting30Shader::UpdatePipeline(NiGeometry* apGeometry, const NiSkinInst
             ? (NiTexture*)pPPLighting->GetNormalTexture(0)
             : (NiTexture*)(NiTexture*)g_spShaderFlatNormalTexture));
         Lighting30Shader::pPSConstant[7] = NiColorA::BLACK;
+#ifdef VIBLIVION
+        if (iPassType >= BSSM_3XLIGHTING_SIMPLESHADOW && iPassType <= BSSM_3XLIGHTING_SIMPLESHADOW_VcS)
+            Lighting30Shader::pPSConstant[7].r = (float)(BSShaderManager::iShadowFilter + 1);
+#endif
         if (pLighting->GetNumberofLights() > 0 && (g_iShaderMode >= 0x14E && g_iShaderMode <= 0x151))
         {
             ShadowSceneLight* pLight = BSShaderManager::pCurrentRenderPass->ppSceneLights[0];

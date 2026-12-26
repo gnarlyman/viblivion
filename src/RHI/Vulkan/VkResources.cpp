@@ -2882,6 +2882,7 @@ void VulkanDevice::BuildShader(ShaderModule& m, bool bCount)
     char acName[48];
     sprintf(acName, "%s_%016llx", m.pixel ? "ps" : "vs", (unsigned long long)HashBytes(kCode.data(), kCode.size() * 4));
     m.info = kInfo;
+    m.altHash = kInfo.vanillaGlslHash;
     if (CompileModule(kGlsl, m.pixel, acName, m, bCount))
     {
         PrecompileShaderLibrary(m.module, m.pixel);

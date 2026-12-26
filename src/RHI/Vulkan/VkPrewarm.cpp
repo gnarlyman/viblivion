@@ -38,10 +38,18 @@ void VulkanDevice::RegisterModule(ShaderModule& m, bool bAdd)
         return;
     std::lock_guard<std::mutex> kLock(m_kModuleMapMutex);
     auto it = m_kModuleByHash.find(m.hash);
-    if (bAdd && it == m_kModuleByHash.end())
+    if (bAdd && (it == m_kModuleByHash.end() || it->second->hash != m.hash))
         m_kModuleByHash[m.hash] = &m;
     else if (!bAdd && it != m_kModuleByHash.end() && it->second == &m)
         m_kModuleByHash.erase(it);
+    if (m.altHash && m.altHash != m.hash)
+    {
+        auto itAlt = m_kModuleByHash.find(m.altHash);
+        if (bAdd && itAlt == m_kModuleByHash.end())
+            m_kModuleByHash[m.altHash] = &m;
+        else if (!bAdd && itAlt != m_kModuleByHash.end() && itAlt->second == &m)
+            m_kModuleByHash.erase(itAlt);
+    }
 }
 
 void VulkanDevice::RecordPipeline(const PipelineKey& k, const ShaderModule* vs, const ShaderModule* ps)
