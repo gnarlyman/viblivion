@@ -15,6 +15,8 @@ enum RenderThreadTouchKind
 
 // Main, before it changes state the render thread reads: waits for its frame. No-op on other threads or when idle.
 void RenderThreadTouch(RenderThreadTouchKind aeKind);
+// True when called on the main thread (or before the render thread starts).
+bool RenderThreadIsMainThread();
 // On main while the render thread draws: state it reads must be left alone or held for the next sync.
 bool RenderThreadBusyOnMain();
 // ShadowSceneNode::OnVisible: the scene is culled, main can go on.

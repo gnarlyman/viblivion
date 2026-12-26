@@ -3831,7 +3831,28 @@ void TES::AttachModel(TESObjectREFR* apRef, TESObjectCELL* apCell, NiAVObject* a
             if (apRef->IsActor())
                 ((Actor*)apRef)->HandleInvalidPosition();
             if (type == 0x1A)
+            {
                 ((TESObjectLIGH*)apRef->GetObjectReference())->FixGravity(apRef->GetAngleOnReference());
+#ifdef VIBLIVION
+                if (apObject)
+                {
+                    REFR_LIGHT* plightData = apRef->GetExtra()->GetLight();
+                    if (plightData && plightData->spLight)
+                    {
+                        RenderThreadTouch(RT_TOUCH_LIGHTS);
+                        bool bdidLock = false;
+                        if (ShadowSceneNode::bEnableSSNCrit)
+                        {
+                            ShadowSceneNode::SSNCrit.Lock();
+                            bdidLock = true;
+                        }
+                        BSShaderManager::GetShadowSceneNode(0)->AddLight(plightData->spLight, false);
+                        if (bdidLock)
+                            ShadowSceneNode::SSNCrit.Unlock();
+                    }
+                }
+#endif
+            }
             else
             {
                 bool bdidLock = false;
