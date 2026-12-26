@@ -24,6 +24,13 @@ class RaceSexMenu : public Menu
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     static SInt32 GenerateID();
 public:
+#ifdef VIBLIVION_OBSE
+    EditableTextField* MenuQueEditor(Tile*& tile) override
+    {
+        tile = pName;
+        return pNameTextField;
+    }
+#endif
     // GLOBAL PC1.2.1 0x00B14500 XB1.2.1 0x82A66AF6 PC1.2 0x00B14500 PC1.1 0x00AD4F30 PC1.0 0x00ABF940 XB1.0 ?. Name src: OR PDB
     static bool bFirstDisplay;
     // Whether every required tile was found. Name src: OR PDB

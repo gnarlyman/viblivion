@@ -14,6 +14,13 @@ class TextEditMenu : public Menu
     // GLOBAL PC1.2.1 0x00B3B738 XB1.2.1 ? PC1.2 0x00B3B738 PC1.1 0x00AFD0FC PC1.0 0x00AE3AFC XB1.0 ?. Name src: OR PDB
     static BSStringT<char> strText;
 public:
+#ifdef VIBLIVION_OBSE
+    EditableTextField* MenuQueEditor(Tile*& tile) override
+    {
+        tile = pTiles[0];
+        return &textField;
+    }
+#endif
     // Enum src: OR PDB.
     // Type location src: OR PDB.
     enum TileIndex

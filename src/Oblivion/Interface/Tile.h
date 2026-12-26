@@ -468,6 +468,12 @@ public:
     // Fades the float value with the given id. Names unknown.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00589980 XB1.2.1 0x822EE250 PC1.2 0x00589900 PC1.1 0x0057CAD0 PC1.0 0x0057CCB0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    int MenuQueFade(int trait, float start, float end, float speed, UInt8 flags);
+    void UpdateLocus(int trait);
+    static void RebindActive();
+    void ReadStringSection(const char* file);
+#endif
     void AddFadeControl(SInt32 aiTrait, float afStart, float afEnd, float afLength);
     // Sets the string value with the given id.
     // Name & args & locals src: OR PDB.
@@ -565,6 +571,9 @@ public:
         Action* ClearActions();
         // Name src: OR PDB.
         // FUNCTION PC1.2.1 0x00589770 XB1.2.1 0x822F0D88 PC1.2 0x005896F0 PC1.1 0x0057C340 PC1.0 0x0057C520 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+        bool emptyString = false;
+#endif
         bool IsString();
         // Name & args src: OR PDB.
         // FUNCTION PC1.2.1 0x0058BEE0 XB1.2.1 0x822EEF18 PC1.2 0x0058BE40 PC1.1 0x0057EFF0 PC1.0 0x0057F1A0 XB1.0 ?.
@@ -621,6 +630,11 @@ public:
         // FUNCTION PC1.2.1 0x005888E0 XB1.2.1 INLINEE PC1.2 0x005888B0 PC1.1 0x0057C080 PC1.0 0x0057C260 XB1.0 ?.
         ~Action();
 
+#ifdef VIBLIVION_OBSE
+        BSStringT<char> literal;
+        int activeTrait = 0;
+        void Bind(Value* source);
+#endif
         Action* pPrevAction;        // 00. Name src: OR PDB
         Action* pNextAction;        // 04. Name src: OR PDB
         union
@@ -714,6 +728,9 @@ public:
     // Applies the trait values of a template to the tiles made by BuildTile.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0058CF40 XB1.2.1 0x822EAEA8 PC1.2 0x0058CEA0 PC1.1 0x0057FF80 PC1.0 0x00580130 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    void ConnectTraitsToTree(TileTemplate* apTemplate, Tile* initial);
+#endif
     void ConnectTraitsToTree(TileTemplate* apTemplate);
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00588C10 XB1.2.1 ? PC1.2 0x00588BA0 PC1.1 0x0057C510 PC1.0 0x0057C6F0 XB1.0 ?.
@@ -757,7 +774,11 @@ public:
     // Adds a trait name to the lookup tables.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0058A0A0 XB1.2.1 0x822E7E68 PC1.2 0x0058A000 PC1.1 0x0057D9A0 PC1.0 0x0057DB40 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    static void AddToTable(char* apText, SInt32 aiIndex);
+#else
     void AddToTable(char* apText, SInt32 aiIndex);
+#endif
 
     // GLOBAL PC1.2.1 0x00B3AF10 XB1.2.1 ? PC1.2 0x00B3AF10 PC1.1 0x00AFACC0 PC1.0 0x00AE1770 XB1.0 ?. Name src: OR PDB
 #ifdef VIBLIVION
@@ -827,6 +848,11 @@ public:
 class Tile::TileTemplate
 {
 public:
+#ifdef VIBLIVION_OBSE
+    TileTemplateItem* pendingTile = 0;
+    BSStringT<char> inherited;
+    bool hasName = false;
+#endif
     TileTemplate(const char* apName, BuildStorage* apStorage);
     ~TileTemplate();
     // Deletes every queued template value.
@@ -844,6 +870,9 @@ public:
 class Tile::TileTemplateItem
 {
 public:
+#ifdef VIBLIVION_OBSE
+    bool namedValue = false;
+#endif
     TileTemplateItem(SInt32 aiCmd, float afValue, const char* apString, SInt32 aiTA, SInt32 aiLine);
 
     SInt32 iCmd;                 // 00. Name src: OR PDB
@@ -863,6 +892,9 @@ public:
 class Tile::BuildStorage
 {
 public:
+#ifdef VIBLIVION_OBSE
+    Menu* sourceMenu = 0;
+#endif
     BuildStorage();
     ~BuildStorage();
     // Adds a named template.

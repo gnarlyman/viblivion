@@ -95,6 +95,10 @@ bool TextEditMenu::Create(const char* apTitle, const char* apText)
         depth = Tile::GetMaximumDepth();
         tile = mgr->GetMenusRoot()->ReadFile("Data\\Menus\\Dialog\\TextEditMenu.xml");
     }
+#ifdef VIBLIVION_OBSE
+    if (!tile)
+        return false;
+#endif
     Menu* base = tile->GetMenu();
     if (!base)
         return false;

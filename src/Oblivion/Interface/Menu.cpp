@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSHavok/bhkBlendController.h"
 #ifdef VIBLIVION
 #include "RenderThread.h"
@@ -269,6 +272,10 @@ Menu::Menu()
 // FUNCTION PC1.2.1 0x00585330 XB1.2.1 0x822E1568 PC1.2 0x00585300 PC1.1 0x00578780 PC1.0 0x00578930 XB1.0 ?.
 Menu::~Menu()
 {
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueClose(this);
+    InterfaceManager::ClearTimer(this);
+#endif
     if (iIsModal)
         InterfaceManager::Instance(false, true)->PopFromEnterStack(this->iIsModal, 1);
     SetMenuByClass(iClass, 0);
@@ -680,6 +687,9 @@ void Menu::StartFadeOut()
     if (ffade == 0.0f)
         ffade = pMenu->GetFloat(Tile::eExploreFade);
     InterfaceManager::NewTimer(this, ffade);
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueClose(this);
+#endif
     xFadeState = Menu::FADING_OUT;
     if (iIsModal && pMenu->GetFloat(0x1772) == 2.0f)
     {
@@ -697,6 +707,9 @@ void Menu::StartFadeIn()
     if (ffade == 0.0f)
         ffade = pMenu->GetFloat(Tile::eExploreFade);
     InterfaceManager::NewTimer(this, ffade);
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueOpen(this);
+#endif
     xFadeState = Menu::FADING_IN;
     InterfaceManager::Instance(0, 1)->UpdateAllTimers();
 }
@@ -776,6 +789,9 @@ Tile* Menu::RenderTemplate(Tile* apParent, const char* axName, Tile* apLast)
         Tile::pBuild = new Tile::BuildStorage;
         Tile::pBuild->SetTemplate(ptemplate);
         preturn_val = apParent->BuildAndNameTree(ptemplate);
+#ifdef VIBLIVION_OBSE
+        if (preturn_val)
+#endif
         preturn_val->ConnectTraitsToTree(ptemplate);
         Tile::pBuild->pTemplate = 0;
         delete Tile::pBuild;

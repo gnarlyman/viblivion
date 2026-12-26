@@ -2107,6 +2107,8 @@ void CommandTable::Add(CommandInfo* info, CommandReturnType retnType, UInt32 par
 	info->opcode = m_curID;
 	SCRIPT_FUNCTION* slot = Slot(m_curID);
 	ToScriptFunction(*slot, info, m_curID);
+	if (parentPluginOpcodeBase)
+		m_pluginBases[m_curID] = parentPluginOpcodeBase;
 	if (retnType != kRetnType_Default)
 		m_returnTypes[m_curID] = retnType;
 	if (info->flags)
@@ -2172,6 +2174,14 @@ SCRIPT_FUNCTION* CommandTable::GetByOpcode(UInt32 opcode)
 		return NULL;
 	SCRIPT_FUNCTION* cmd = m_commands[opcode - m_baseID];
 	return (UInt32)cmd->eOutput == opcode ? cmd : NULL;
+}
+
+UInt32 CommandTable::GetPluginBase(const SCRIPT_FUNCTION* cmd) const
+{
+	if (!cmd)
+		return 0;
+	auto it = m_pluginBases.find(cmd->eOutput);
+	return it == m_pluginBases.end() ? 0 : it->second;
 }
 
 CommandReturnType CommandTable::GetReturnType(const SCRIPT_FUNCTION* cmd)

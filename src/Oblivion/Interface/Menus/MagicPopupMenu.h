@@ -53,6 +53,15 @@ public:
 
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x005B3E50 XB1.2.1 0x823295A8 PC1.2 0x005B3C60 PC1.1 0x005A5A30 PC1.0 0x005A5D50 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    void RequestVisible(bool show)
+    {
+        if (show && eSlideState != SLIDE_SHOWN)
+            eSlideState = SLIDING_OUT;
+        if (!show && eSlideState != SLIDE_HIDDEN)
+            eSlideState = SLIDING_IN;
+    }
+#endif
     static void Hide();
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x005B3E90 XB1.2.1 0x82329630 PC1.2 0x005B3CA0 PC1.1 0x005A5A70 PC1.0 0x005A5D90 XB1.0 ?.

@@ -20,6 +20,9 @@
 #endif
 #include "Oblivion/Interface/Menus/HUDMainMenu.h"
 #include "Oblivion/Interface/Menus/MapMenu.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #ifdef XENON
 #include "Oblivion/Misc/XFileCache.h"
 #endif
@@ -1442,6 +1445,36 @@ void MapMenu::MarkerSetFunc()
 // water colour is set to the distant LOD default. Returns the node the tiles are attached to.
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x005B7550 XB1.2.1 0x823321E8 PC1.2 0x005B7360 PC1.1 0x005A8D20 PC1.0 0x005A9020 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+bool MapMenu::RenderLocalMap(Tile* target, int fog)
+{
+    if (!target || target->GetType() != Tile::eRect || !target->GetModel() || !pPlayer || !pPlayer->GetParentCell())
+        return false;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);   // the render thread updates/compacts HUD tiles while local map rebuilds target->GetModel()
+#endif
+    auto oldTile = pLocalMap;
+    auto oldDoors = pTeleportDoorList;
+    BSSimpleList<TESObjectREFR*> doors;
+    bool oldFog = bFogOfWarEnabled;
+    pLocalMap = target;
+    pTeleportDoorList = &doors;
+    if (fog != -1)
+        bFogOfWarEnabled = fog != 0;
+    renderingWidget = true;
+    auto node = CreateLocalMap();
+    renderingWidget = false;
+    pLocalMap = oldTile;
+    pTeleportDoorList = oldDoors;
+    bFogOfWarEnabled = oldFog;
+    doors.RemoveAll();
+    if (!node)
+        return false;
+    UInt32 alpha = (UInt32)(int)target->GetFloat(Tile::eAlpha);
+    InterfaceManager::Instance(false, true)->RecursiveFade(node, alpha ? (float)alpha / 100 : 1.0f, 0);
+    return true;
+}
+#endif
 NiNode* MapMenu::CreateLocalMap()
 {
     pTeleportDoorList->RemoveAll();
@@ -1463,6 +1496,14 @@ NiNode* MapMenu::CreateLocalMap()
     playerloc.z = playerloc.z + 10.0;
 #endif
     SInt32 imapsize = uGridsToLoad.uValue.i;
+#ifdef VIBLIVION_OBSE
+    int gridOffset = 0;
+    if (renderingWidget)
+    {
+        gridOffset = imapsize > 3 ? (imapsize - 3) / 2 : 0;
+        imapsize = 3;
+    }
+#endif
     SInt32 iTiles = imapsize * imapsize;
     SInt32 iMapExtent = imapsize << 9;
     bool bPaper = g_bUseLocalMapShader && BSShaderManager::bImageSpaceEffects && BSShaderManager::eShaderLevel >= 2;
@@ -1496,7 +1537,11 @@ NiNode* MapMenu::CreateLocalMap()
         {
             for (SInt32 y = 0; y < imapsize; y++)
             {
+#ifdef VIBLIVION_OBSE
+                GridCell* pgc = tes->GetGridCell(x + gridOffset, y + gridOffset);
+#else
                 GridCell* pgc = tes->GetGridCell(x, y);
+#endif
                 if (!pgc || !pgc->pCell)
                     continue;
                 for (SInt32 j = 0; j < 4; j++)
@@ -1525,8 +1570,13 @@ NiNode* MapMenu::CreateLocalMap()
         double dSeenSize = fpossize;
         float fMapExtent = (float)iMapExtent;
         float fTileHeight = -0.0080000004f;
+#ifdef VIBLIVION_OBSE
+        SInt32 iColumn = iTile % imapsize;
+        SInt32 iRow = iTile / imapsize;
+#else
         SInt32 iColumn = iTile % uGridsToLoad.uValue.u;
         SInt32 iRow = iTile / uGridsToLoad.uValue.u;
+#endif
         NiPointer<NiTexture> spmaptex;
         NiPoint3 kOrigin = NiPoint3::ZERO;
         if (pPlayer->GetInterior())
@@ -1758,7 +1808,11 @@ NiNode* MapMenu::CreateLocalMap()
         {
             for (SInt32 y = 0; y < imapsize; y++)
             {
+#ifdef VIBLIVION_OBSE
+                GridCell* pgc = tes->GetGridCell(x + gridOffset, y + gridOffset);
+#else
                 GridCell* pgc = tes->GetGridCell(x, y);
+#endif
                 if (!pgc || !pgc->pCell)
                     continue;
                 for (SInt32 j = 0; j < 4; j++)
