@@ -3505,6 +3505,43 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
         if (pPlayer->GetDialogueItemTarget() == apActor)
             pPlayer->SetDialogueItemTarget(0);
     }
+#ifdef VIBLIVION
+    {
+        ExtraPackage* pPlayerExtraPack = (ExtraPackage*)pPlayer->GetExtra()->GetExtraData(EXTRA_PACKAGE);
+        if (pPlayerExtraPack && pPlayerExtraPack->pTarg == apActor)
+            pPlayerExtraPack->pTarg = 0;
+        if (BaseProcess* pPlayerProc = pPlayer->GetCurrentAIProcess())
+        {
+            if (pPlayerProc->GetCurrentFurniture() == apActor)
+            {
+                pPlayerProc->GetFurnitureMarker()->SetHeading(0.0f);
+                pPlayerProc->GetFurnitureMarker()->SetNumber(0);
+                pPlayerProc->GetFurnitureMarker()->SetPosition(NiPoint3::ZERO);
+                pPlayerProc->SetFurniture(0, 0x7F, pPlayerProc->GetFurnitureMarker());
+            }
+            if (pPlayerProc->GetProcessLevel() <= PROCESS_TYPE_MIDDLE_HIGH)
+                ((MiddleHighProcess*)pPlayerProc)->RefListChairBed.Remove(apActor);
+            if (!pPlayerProc->GetProcessLevel())
+            {
+                HighProcess* phigh = (HighProcess*)pPlayerProc;
+                if (phigh->pTeleportFadeRef == apActor)
+                    phigh->pTeleportFadeRef = 0;
+                if (phigh->pGreetActor == apActor)
+                    phigh->pGreetActor = 0;
+                if (phigh->plastDetected == apActor)
+                    phigh->plastDetected = 0;
+                phigh->TempDetectList.Remove(apActor);
+                for (SInt32 k = 0; k < 4; k++)
+                {
+                    if (phigh->pArraylastFourObjects[k] == apActor)
+                        phigh->pArraylastFourObjects[k] = 0;
+                }
+            }
+            if (apActor->IsActor() && pPlayerProc->GetCommandingActor() == (Actor*)apActor)
+                pPlayerProc->SetCommandingActor(0);
+        }
+    }
+#endif
     for (SInt32 i = 0; i < 5; i++)
     {
         BSSimpleList<MobileObject*>* plist;
@@ -3538,12 +3575,31 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
             if (apActor->IsActor())
             {
                 pactor->RemoveDispostionModifierForActor((Actor*)apActor);
+#ifdef VIBLIVION
+                pactor->GetExtra()->RemoveFollower((Actor*)apActor);
+                if (!pproc)
+                {
+                    ExtraPackage* pextrapack = (ExtraPackage*)pactor->GetExtra()->GetExtraData(EXTRA_PACKAGE);
+                    if (pextrapack && pextrapack->pTarg == apActor)
+                        pextrapack->pTarg = 0;
+                    continue;
+                }
+#else
                 if (!pproc)
                     continue;
+#endif
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
                 pproc->RemoveActorFromDeadList((Actor*)apActor);
 #endif
             }
+#ifdef VIBLIVION
+            else
+            {
+                ExtraPackage* pextrapack = (ExtraPackage*)pactor->GetExtra()->GetExtraData(EXTRA_PACKAGE);
+                if (pextrapack && pextrapack->pTarg == apActor)
+                    pextrapack->pTarg = 0;
+            }
+#endif
             if (!pproc)
                 continue;
             TESPackage* pCurrentrunning = pactor->GetCurrentAIProcess()->GetPackageThatIsRunning();
@@ -3587,6 +3643,14 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
                     ((FleePackage*)pcurrentpack)->pActorRunTo = 0;
                 pactor->RemoveFleeTarget((Actor*)apActor);
             }
+#ifdef VIBLIVION
+            CombatController* pcombat = pactor->GetCombatController();
+            if (pcombat)
+            {
+                pcombat->RemoveTarget((Actor*)apActor);
+                pcombat->CheckRemoveAlly((Actor*)apActor);
+            }
+#else
             if (pactor->IsInCombat(true))
             {
                 CombatController* pcombat = pactor->GetCombatController();
@@ -3596,6 +3660,7 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
                     pcombat->CheckRemoveAlly((Actor*)apActor);
                 }
             }
+#endif
             pactor->GetExtra()->RemoveFollower((Actor*)apActor);
             if (pproc->GetTarget() == apActor)
                 pproc->SetTarget(0);
@@ -3623,6 +3688,28 @@ void ProcessLists::ReferDestructorNullOut(TESObjectREFR* apActor)
                 pproc->GetFurnitureMarker()->SetPosition(NiPoint3::ZERO);
                 pproc->SetFurniture(0, 0x7F, pactor->GetCurrentAIProcess()->GetFurnitureMarker());
             }
+#ifdef VIBLIVION
+            if (pproc->GetProcessLevel() <= PROCESS_TYPE_MIDDLE_HIGH)
+                ((MiddleHighProcess*)pproc)->RefListChairBed.Remove(apActor);
+            if (!pproc->GetProcessLevel())
+            {
+                HighProcess* phigh = (HighProcess*)pproc;
+                if (phigh->pGreetActor == apActor)
+                    phigh->pGreetActor = 0;
+                if (phigh->plastDetected == apActor)
+                    phigh->plastDetected = 0;
+                if (phigh->pTeleportFadeRef == apActor)
+                    phigh->pTeleportFadeRef = 0;
+                phigh->TempDetectList.Remove(apActor);
+                for (SInt32 k = 0; k < 4; k++)
+                {
+                    if (phigh->pArraylastFourObjects[k] == apActor)
+                        phigh->pArraylastFourObjects[k] = 0;
+                }
+            }
+            if (apActor->IsActor() && pproc->GetCommandingActor() == (Actor*)apActor)
+                pproc->SetCommandingActor(0);
+#endif
         }
     }
     RemoveActorCloseToPlayer((Actor*)apActor);

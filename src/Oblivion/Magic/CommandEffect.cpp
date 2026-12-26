@@ -139,10 +139,16 @@ void CommandEffect::CleanupCommandedActor(Actor* apTarget, Actor* apCaster, bool
 // FUNCTION PC1.2.1 F0x00691A50 XB1.2.1 ? PC1.2 F0x006929B0 PC1.1 F0x0068C050 PC1.0 F0x0067B230 XB1.0 ?.
 bool CommandEffect::CheckDeletedCaster(MagicCaster* apCaster)
 {
+#ifdef VIBLIVION
+    if (apCaster == pCaster)
+        Dispel(true);
+    return ActiveEffect::CheckDeletedCaster(apCaster);
+#else
     bool bresult = ActiveEffect::CheckDeletedCaster(apCaster);
     if (bresult)
         Dispel(true);
     return bresult;
+#endif
 }
 
 // FUNCTION PC1.2.1 F0x0068D970 XB1.2.1 ? PC1.2 F0x0068D360 PC1.1 F0x00676E80 PC1.0 F0x00677110 XB1.0 ?.

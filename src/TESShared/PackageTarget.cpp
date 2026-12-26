@@ -141,7 +141,14 @@ void PackageTarget::InitItem(TESForm* apOwner)
     case 0:
         this->pReference = dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID(tempint));
         if (pReference)
+#ifdef VIBLIVION
+        {
+            pReference->SetTargeted(true);
             return;
+        }
+#else
+            return;
+#endif
         if (apOwner)
         {
             if (apOwner->GetFormEditorIDLength())
@@ -299,6 +306,10 @@ void PackageTarget::InitLoadGame()
     case PTT_REFERENCE:
     case PTT_OBJECT:
         pRefOrObj = TESForm::GetFormByNumericID((UInt32)(uintptr_t)pRefOrObj);
+#ifdef VIBLIVION
+        if (eTargType == PTT_REFERENCE && pReference)
+            pReference->SetTargeted(true);
+#endif
         break;
     }
 }
@@ -317,7 +328,16 @@ TESObjectREFR* PackageTarget::GetTargReference()
 void PackageTarget::SetTargReference(TESObjectREFR* apRef)
 {
     if (eTargType == 0)
+#ifdef VIBLIVION
+    {
         pReference = apRef;
+        if (apRef && !(pDataHandler && (pDataHandler->GetSaveLoad() || pDataHandler->GetClearingData()))
+            && !(pSaveLoadGame && (pSaveLoadGame->GetLoading() || pSaveLoadGame->GetSaveGameLoading())))
+            apRef->SetTargeted(true);
+    }
+#else
+        pReference = apRef;
+#endif
 }
 
 // Name src: OR PDB.

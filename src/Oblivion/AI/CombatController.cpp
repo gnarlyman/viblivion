@@ -2969,6 +2969,10 @@ inline void CombatController::ClearTargetList()
 // FUNCTION PC1.2.1 0x006162D0 XB1.2.1 0x823B5AE0 PC1.2 0x00616050 PC1.1 0x006040C0 PC1.0 0x00604190 XB1.0 ?.
 void CombatController::RemoveTarget(Actor* apActor)
 {
+#ifdef VIBLIVION
+    if (pTakeCoverTarget == apActor)
+        pTakeCoverTarget = 0;
+#endif
     bool bremoved = false;
     BSSimpleList<CombatTarget*>* plist = pTargetList;
     while (plist && (!plist->IsEmpty()))

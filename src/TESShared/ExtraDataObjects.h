@@ -253,6 +253,13 @@ public:
 
     // Actors following the reference.
     BSSimpleList<Actor*>* pActorlist; // 0C. Name src: OR PDB
+#ifdef VIBLIVION
+    ExtraFollower* pPrevFollower;
+    ExtraFollower* pNextFollower;
+    void LinkFollower();
+    void UnlinkFollower();
+    static void ClearFollower(Actor* apTarget);
+#endif
 };
 
 #endif
@@ -834,6 +841,14 @@ public:
     // Args src: OR PDB.
     // FUNCTION PC1.2.1 F0x0042AE30 XB1.2.1 ? PC1.2 F0x0042AC40 PC1.1 F0x0041C120 PC1.0 F0x0041C2B0 XB1.0 ?.
     ExtraPackage(TESPackage* package, SInt32 aiIndex, TESObjectREFR* ref, bool abComplete, bool abActivated);
+#ifdef VIBLIVION
+    virtual ~ExtraPackage();
+    ExtraPackage* pPrevPackage;
+    ExtraPackage* pNextPackage;
+    void LinkPackage();
+    void UnlinkPackage();
+    static void ClearPackageTarget(TESObjectREFR* apTarget);
+#endif
 
     TESPackage* pPack;              // 0C. Name src: OR PDB
     SInt32 iindex;                   // 10. Name src: OR PDB
