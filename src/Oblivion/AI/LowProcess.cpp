@@ -1216,8 +1216,13 @@ void LowProcess::AddToProcedureIndexRunning(Actor* apActor, SInt32 ainumb)
 // FUNCTION PC1.2.1 0x00643890 XB1.2.1 0x823F0B38 PC1.2 0x006434B0 PC1.1 0x00632AD0 PC1.0 0x00632D10 XB1.0 ?.
 void LowProcess::SetTarget(TESObjectREFR* apRef)
 {
+#ifdef VIBLIVION
+    if (apRef && !(pDataHandler && pDataHandler->GetClearingData()))
+        apRef->SetTargeted(true);
+#else
     if (apRef)
         apRef->SetTargeted(true);
+#endif
     pTarget = apRef;
 }
 
