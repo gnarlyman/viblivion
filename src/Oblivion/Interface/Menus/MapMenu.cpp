@@ -20,6 +20,9 @@
 #endif
 #include "Oblivion/Interface/Menus/HUDMainMenu.h"
 #include "Oblivion/Interface/Menus/MapMenu.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #ifdef XENON
 #include "Oblivion/Misc/XFileCache.h"
 #endif
@@ -1447,6 +1450,9 @@ bool MapMenu::RenderLocalMap(Tile* target, int fog)
 {
     if (!target || target->GetType() != Tile::eRect || !target->GetModel() || !pPlayer || !pPlayer->GetParentCell())
         return false;
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);   // the render thread updates/compacts HUD tiles while local map rebuilds target->GetModel()
+#endif
     auto oldTile = pLocalMap;
     auto oldDoors = pTeleportDoorList;
     BSSimpleList<TESObjectREFR*> doors;

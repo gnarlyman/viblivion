@@ -42,6 +42,7 @@
 #include "OBSE/Utilities.h"
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "TESShared/FileIO/FileFinder.h"
+#include "TESShared/TeleportData.h"
 #include "TESShared/TESObjectREFR.h"
 
 namespace
@@ -388,7 +389,6 @@ int Insert(const Fields& fields, int menuType, bool instantiate, bool direct)
 			return 0;
 		if (fields.count == 3 && !fields.values[2].empty())
 			tile->SetName(fields.values[2].c_str());
-		dest->UpdateChildren(false);
 		return Handle(tile);
 	}
 
@@ -416,7 +416,6 @@ int Insert(const Fields& fields, int menuType, bool instantiate, bool direct)
 		first->Release();
 		delete first;
 	}
-	dest->UpdateChildren(false);
 	return 1;
 }
 
@@ -624,14 +623,176 @@ ArrayID QuestArray(UInt8 mod, int filter, bool targets)
 	return array;
 }
 
+TESWorldSpace* ResolveFallbackWorld(MapMenu* map)
+{
+	auto usable = [](TESWorldSpace* w) -> TESWorldSpace* {
+		std::set<TESWorldSpace*> seen;
+		while (w && w->GetParentWorld() && seen.insert(w).second)
+			w = w->GetParentWorld();
+		return w && *w->GetTextureName() ? w : nullptr;
+	};
+	if (map)
+	{
+		if (auto w = usable(map->DisplayedWorld()))
+			return w;
+	}
+	if (pPlayer && pPlayer->GetParentCell() && pDataHandler)
+	{
+		NiPoint3 pos = NiPoint3::ZERO;
+		if (auto w = usable(pDataHandler->FindEntryPoint(pPlayer->GetParentCell(), pos, 0)))
+			return w;
+	}
+	if (auto w = usable(dynamic_cast<TESWorldSpace*>(TESForm::GetFormByNumericID(0x3C))))
+		return w;
+	if (pDataHandler && pDataHandler->GetWorldSpaceList())
+	{
+		if (auto w = usable(pDataHandler->GetWorldSpaceList()->m_item))
+			return w;
+		return pDataHandler->GetWorldSpaceList()->m_item;
+	}
+	return nullptr;
+}
+
+bool ExtractMapIntArg(const UInt8*& p, Script* scriptObj, ScriptEventList* eventList, int& out)
+{
+	ScriptEventList* ev = eventList;
+	if (*p == 'r')
+	{
+		UInt16 idx = *(const UInt16*)(p + 1);
+		p += 3;
+		Script::RefVariable* rv = scriptObj ? scriptObj->GetReferencedObject(idx, ev) : nullptr;
+		if (!rv || !rv->pForm)
+			return false;
+		if (rv->pForm->GetFormType() == QUST_ID)
+			ev = static_cast<TESQuest*>(rv->pForm)->GetScriptLocals();
+		else if (auto ref = dynamic_cast<TESObjectREFR*>(rv->pForm))
+			ev = ref->GetExtra()->GetScriptLocals();
+		else
+			ev = nullptr;
+		if (!ev)
+			return false;
+	}
+	switch (*p)
+	{
+	case 'n':
+		out = (int)(*(const UInt32*)(p + 1));
+		p += 5;
+		return true;
+	case 'z':
+	{
+		double d = 0;
+		memcpy(&d, p + 1, sizeof(double));
+		p += 9;
+		out = (int)d;
+		return true;
+	}
+	case 's':
+	case 'f':
+	{
+		UInt16 idx = *(const UInt16*)(p + 1);
+		p += 3;
+		SCRIPT_LOCAL* lv = ev ? ev->GetVariable(idx) : nullptr;
+		if (!lv)
+			return false;
+		out = (int)lv->fValue;
+		return true;
+	}
+	case 'G':
+	{
+		UInt16 idx = *(const UInt16*)(p + 1);
+		p += 3;
+		Script::RefVariable* gv = scriptObj ? scriptObj->GetVariable(idx) : nullptr;
+		TESGlobal* global = gv ? OBLIVION_CAST(gv->pForm, TESForm, TESGlobal) : nullptr;
+		if (!global)
+			return false;
+		out = (int)global->GetValue();
+		return true;
+	}
+	default:
+		return false;
+	}
+}
+
+bool ExtractNullableWorldArg(const UInt8*& p, Script* scriptObj, ScriptEventList* eventList, TESWorldSpace*& out)
+{
+	TESForm* form = nullptr;
+	if (*p == 'r')
+	{
+		UInt16 idx = *(const UInt16*)(p + 1);
+		p += 3;
+		Script::RefVariable* rv = scriptObj ? scriptObj->GetReferencedObject(idx, eventList) : nullptr;
+		if (!rv)
+			return false;
+		form = rv->pForm;
+	}
+	else if (*p == 'f')
+	{
+		UInt16 idx = *(const UInt16*)(p + 1);
+		p += 3;
+		SCRIPT_LOCAL* lv = eventList ? eventList->GetVariable(idx) : nullptr;
+		if (!lv)
+			return false;
+		UInt32 fid = 0;
+		Script::GetNumericIDFromDouble(fid, lv->fValue);
+		form = fid ? TESForm::GetFormByNumericID(fid) : nullptr;
+	}
+	else
+		return false;
+	if (form)
+	{
+		if (form->GetFormType() != WRLD_ID)
+			return false;
+		out = static_cast<TESWorldSpace*>(form);
+	}
+	else
+		out = nullptr;
+	return true;
+}
+
+bool ExtractMapWorldAndInt(bool worldFirst, COMMAND_ARGS, TESWorldSpace*& world, int& value)
+{
+	const UInt8* base = (const UInt8*)arg1 + opcodeOffset;
+	SInt16 numArgs = *(const SInt16*)base;
+	if (numArgs < 0)
+	{
+		TESForm* form = nullptr;
+		bool ok = worldFirst
+			? ExtractArgsEx(paramInfo, arg1, opcodeOffset, scriptObj, eventList, &form, &value)
+			: ExtractArgsEx(paramInfo, arg1, opcodeOffset, scriptObj, eventList, &value, &form);
+		if (!ok)
+			return false;
+		if (form)
+		{
+			if (form->GetFormType() != WRLD_ID)
+				return false;
+			world = static_cast<TESWorldSpace*>(form);
+		}
+		else
+			world = nullptr;
+		return true;
+	}
+	const UInt8* p = base + 2;
+	if (worldFirst)
+	{
+		if (numArgs >= 1 && !ExtractNullableWorldArg(p, scriptObj, eventList, world))
+			return false;
+		if (numArgs >= 2 && !ExtractMapIntArg(p, scriptObj, eventList, value))
+			return false;
+	}
+	else
+	{
+		if (numArgs >= 1 && !ExtractMapIntArg(p, scriptObj, eventList, value))
+			return false;
+		if (numArgs >= 2 && !ExtractNullableWorldArg(p, scriptObj, eventList, world))
+			return false;
+	}
+	return true;
+}
+
 TESObjectREFR* WorldDoor(MapMenu* map, TESWorldSpace* world, TESObjectREFR* ref, int flags)
 {
-	if (!world && map)
-	{
-		if (!map->DisplayedWorld())
-			map->RefreshWorld();
-		world = map->DisplayedWorld();
-	}
+	if (!world)
+		world = ResolveFallbackWorld(map);
 	if (!world || !pPlayer || !pPlayer->GetParentCell())
 		return nullptr;
 	auto cell = pPlayer->GetParentCell();
@@ -660,6 +821,25 @@ TESObjectREFR* WorldDoor(MapMenu* map, TESWorldSpace* world, TESObjectREFR* ref,
 	AStarWorld::SetIgnoringLocks(locks);
 	AStarWorld::SetAllowDisabledDoors(disabled);
 	AStarWorld::SetIgnoreMinimalUse(minimal);
+	if (!ref && door && door->GetTeleport())
+	{
+		if (TESObjectREFR* linked = door->GetTeleport()->GetLinkedDoor())
+		{
+			auto spaceWorld = [](TESObjectREFR* r) -> TESWorldSpace* {
+				TESForm* sp = r ? r->GetSpace() : nullptr;
+				if (auto w = dynamic_cast<TESWorldSpace*>(sp))
+					return w;
+				if (auto sub = dynamic_cast<TESObjectREFR*>(sp))
+					return sub->GetWorldSpace();
+				return nullptr;
+			};
+			auto inTarget = [world](TESWorldSpace* w) {
+				return w && (w == world || w->GetParent() == world);
+			};
+			if (inTarget(spaceWorld(door)) && !inTarget(spaceWorld(linked)))
+				door = linked;
+		}
+	}
 	return door;
 }
 
@@ -695,15 +875,20 @@ bool MapCommand(UInt32 op, UInt16 count, COMMAND_ARGS)
 	}
 	if (op == 0x26C0)
 	{
-		if (ExtractArgs(PASS_EXTRACT_ARGS, &flags, &world))
+		if (ExtractMapWorldAndInt(false, PASS_COMMAND_ARGS, world, flags))
 			ReturnForm(result, WorldDoor(map, world, thisObj, flags));
 		return true;
 	}
 	bool write = op == 0x26BF;
 	if (!write)
 		result = array = g_ArrayMap.Create(kDataType_String, false, scriptObj->GetModIndex());
-	if (!(write ? ExtractArgs(PASS_EXTRACT_ARGS, &array, &world) : ExtractArgs(PASS_EXTRACT_ARGS, &world, &flags)))
+	int intArg = 0;
+	if (!ExtractMapWorldAndInt(!write, PASS_COMMAND_ARGS, world, intArg))
 		return true;
+	if (write)
+		array = (ArrayID)intArg;
+	else
+		flags = intArg;
 	if (!world && pPlayer)
 		world = pPlayer->GetWorldSpace();
 	std::set<TESWorldSpace*> seen;
@@ -713,10 +898,14 @@ bool MapCommand(UInt32 op, UInt16 count, COMMAND_ARGS)
 			return true;
 		world = world->GetParentWorld();
 	}
-	if (flags && map && (!world || !*world->GetTextureName()))
-		world = map->DisplayedWorld();
+	if (flags && (!world || !*world->GetTextureName()))
+		world = ResolveFallbackWorld(map);
 	if (!world || !world->GetWorldMapData())
+	{
+		if (!write)
+			g_ArrayMap.SetElementFormID(array, "Worldspace", world ? world->GetFormID() : 0);
 		return true;
+	}
 	auto& data = *world->GetWorldMapData();
 	if (write)
 	{
