@@ -3249,6 +3249,9 @@ TESObjectREFR::~TESObjectREFR()
             if (GetTargeted())
                 g_processManager.ReferDestructorNullOut(this);
             g_processManager.FinishMagicHitEffect(this);
+#ifdef VIBLIVION
+            pDataHandler->ClearBarterReference(this);
+#endif
         }
         if (IsRecentPCDrop())
             pPlayer->ClearDroppedReference(this);

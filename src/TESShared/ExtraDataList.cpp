@@ -35,6 +35,9 @@
 #include "TESShared/TESActorBase.h"
 #include "TESShared/TESClimate.h"
 #include "TESShared/TESDataHandler.h"
+#ifdef VIBLIVION
+#include "TESShared/InventoryChanges.h"
+#endif
 #include "TESShared/TESFile.h"
 #include "TESShared/TESForm.h"
 #include "TESShared/TESGlobal.h"
@@ -197,6 +200,9 @@ EXTRA_TLS_INLINE void BaseExtraList::SetLastExtra(BaseExtraList* apList, BSExtra
 // FUNCTION PC1.2.1 0x00422F00 XB1.2.1 ? PC1.2 0x00422D10 PC1.1 0x0041FC20 PC1.0 0x0041FD90 XB1.0 ?.
 BaseExtraList::~BaseExtraList()
 {
+#ifdef VIBLIVION
+    InventoryChanges::UnregisterBarterOwnedExtra((ExtraDataList*)this);
+#endif
     RemoveAll(true);
 }
 

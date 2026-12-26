@@ -727,6 +727,10 @@ class ShadowSceneNode;
 // FUNCTION PC1.2.1 0x004491D0 XB1.2.1 0x82164550 PC1.2 0x004493B0 PC1.1 0x004435B0 PC1.0 0x004436D0 XB1.0 ?.
 TESDataHandler::~TESDataHandler()
 {
+#ifdef VIBLIVION
+    if (pBarterContainer)
+        pBarterContainer->ClearAllChangeItems();
+#endif
     delete pBarterContainer;
     ClearFileList();
     delete pObjectList;
@@ -740,6 +744,26 @@ TESDataHandler::~TESDataHandler()
 #endif
     TESForm::allForms.RemoveAll();
 }
+
+#ifdef VIBLIVION
+void TESDataHandler::ClearBarterReference(TESObjectREFR* apRef)
+{
+    if (!apRef || !pBarterContainer)
+        return;
+    for (BSSimpleList<ItemChange*>* pNode = pBarterContainer->pListofChanges; pNode && !pNode->IsEmpty(); pNode = pNode->m_pkNext)
+    {
+        ItemChange* pItem = pNode->m_item;
+        if (!pItem || !pItem->pExtraObjectList)
+            continue;
+        for (BSSimpleList<ExtraDataList*>* pExtraNode = pItem->pExtraObjectList; pExtraNode && !pExtraNode->IsEmpty(); pExtraNode = pExtraNode->m_pkNext)
+        {
+            ExtraDataList* pExtra = pExtraNode->m_item;
+            if (pExtra && pExtra->GetOriginalReference() == apRef)
+                pExtra->RemoveOriginalReferenceExtra();
+        }
+    }
+}
+#endif
 
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
@@ -4335,7 +4359,12 @@ void TESDataHandler::RemoveItemBarterContainer(ItemChange* apitem, SInt32 aiNumb
                         {
                             pitem->pExtraObjectList->Remove(pextra);
                             plist = pitem->pExtraObjectList;
+#ifdef VIBLIVION
+                            if (InventoryChanges::ConsumeBarterOwnedExtra(pextra))
+                                delete pextra;
+#else
                             delete pextra;
+#endif
                         }
                         else if (pextra->GetCount() <= 1 || pextra->ItemsInList() >= 2)
                             pextra->ItemsInList();
