@@ -2205,6 +2205,10 @@ bool Interface::ShowText(const char* apString, TESGameSoundHandle* apHandle, SIn
 // FUNCTION PC1.2.1 0x0057ADD0 XB1.2.1 0x822D65F8 PC1.2 0x0057ACD0 PC1.1 0x0056E0A0 PC1.0 0x0056E2A0 XB1.0 ?.
 bool Interface::ShowNotify(const char* apString, float afShowSeconds, const char* apIconFilename, const char* apSoundName)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::QUIMessagesSuppressed())  // OBSE's ToggleUIMessages
+        return false;
+#endif
     float fTempDisplayTime;
     float fDisplayTime = (afShowSeconds <= 0.0f)
         ? (fTempDisplayTime = strlen(apString) * fNoticeTextTimePerCharacter.uValue.f,
