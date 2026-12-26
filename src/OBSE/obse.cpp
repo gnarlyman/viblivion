@@ -15,6 +15,8 @@
 #include "OBSE/Hooks_Gameplay.h"
 #include "OBSE/InventoryReference.h"
 #include "OBSE/Commands_MiscReference.h"
+#include "OBSE/Loops.h"
+#include "OBSE/Hooks_Script.h"
 #include "TESShared/TESScriptShared.h"
 #include "OBSE/ScriptUtils.h"
 
@@ -67,6 +69,18 @@ void OBSEHooks::OnFrame()
 		InventoryReference::Clean();
 
 	EventManager::Tick();
+}
+
+OBSEHooks::ScriptRunGuard::ScriptRunGuard()
+	: loopDepth(LoopManager::GetSingleton()->GetLoopCount()),
+	  ctxDepth(ExtractArgsOverride::GetContextDepthForCurrentThread())
+{
+}
+
+OBSEHooks::ScriptRunGuard::~ScriptRunGuard()
+{
+	LoopManager::GetSingleton()->UnwindTo(loopDepth);
+	ExtractArgsOverride::UnwindContextsTo(ctxDepth);
 }
 
 SCRIPT_FUNCTION* OBSEHooks::GetFunctionDef(UInt32 auiOpcode)

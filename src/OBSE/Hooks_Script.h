@@ -71,6 +71,9 @@ namespace ExtractArgsOverride
 	// get the topmost execution context for the current thread.
 	ExecutingScriptContext* GetCurrentContext();
 
+	UInt32 GetContextDepthForCurrentThread();
+	void UnwindContextsTo(UInt32 targetDepth);
+
 	// Extract arguments compiled with override.
 	// bConvertTESForms is true if called from ExtractArgs(), false from ExtractArgsEx()
 	// numArgs are the # of args as extracted from script data, will be negative 16-bit value, one of CompilerOverride::Mode

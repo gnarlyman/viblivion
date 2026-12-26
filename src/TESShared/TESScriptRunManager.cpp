@@ -130,6 +130,10 @@ bool ScriptRunner::Run(Script* apScript, TESObjectREFR* apOwnerObject, ScriptLoc
     UInt32 iSkipLines = 0;
     bool bbadscript = false;
     UInt32 iCurrentLine = 0;
+#ifdef VIBLIVION_OBSE
+    {
+        OBSEHooks::ScriptRunGuard kObseScriptRunGuard;
+#endif
     while (uiDataOffset < apScript->GetHeader()->dataSize)
     {
         iCurrentLine++;
@@ -165,6 +169,7 @@ bool ScriptRunner::Run(Script* apScript, TESObjectREFR* apOwnerObject, ScriptLoc
 #endif
     }
 #ifdef VIBLIVION_OBSE
+    }
     s_pActive = pPrevActive;
 #endif
     if (!abIsPartialScript && !bbadscript)
