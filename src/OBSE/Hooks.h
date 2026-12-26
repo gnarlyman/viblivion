@@ -177,6 +177,8 @@ namespace OBSEHooks
     void BlockheadApplyInventoryIdleOverrides(void* apKfFileList);
     TESModel* BlockheadEvalEquipmentOverride(TESObjectREFR* apWearer, TESForm* apItem, SInt32 aeSex, SInt32 aeBipedObject);
     bool BlockheadRaceMenuPoserEnabled();
+    bool BlockheadRaceMenuPoserCameraOverridden();
+    bool BlockheadHasActiveOverrides();
     void BlockheadRaceMenuRefreshPlayer3D();
     void BlockheadRaceMenuPoserInputTick();
 }

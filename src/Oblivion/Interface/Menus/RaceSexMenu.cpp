@@ -180,7 +180,7 @@ void RaceSexMenu::DoIdle()
     SliderRelease();
     pPlayer->Actor::Update(0.0f);
 #ifdef VIBLIVION_OBSE
-    if (!OBSEHooks::BlockheadRaceMenuPoserEnabled())
+    if (!OBSEHooks::BlockheadRaceMenuPoserCameraOverridden())
 #endif
         UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
 #ifdef XENON
@@ -2300,7 +2300,7 @@ bool RaceSexMenu::UpdateLimits(bool abOnCreate)
     SetSliderValue(pTile, fHairLength);
 
 #ifdef VIBLIVION_OBSE
-    if (OBSEHooks::BlockheadRaceMenuPoserEnabled())
+    if (!abOnCreate && OBSEHooks::BlockheadRaceMenuPoserEnabled() && OBSEHooks::BlockheadHasActiveOverrides())
     {
         OBSEHooks::BlockheadRaceMenuRefreshPlayer3D();
         UpdateCamera(1.0f, (float)(fHeadRotStart / 5.0f));
