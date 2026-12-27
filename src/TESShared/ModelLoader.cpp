@@ -2310,6 +2310,13 @@ void ModelLoader::CancelReferencesForCell(TESObjectCELL* apCell)
 #endif
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
+#ifdef VIBLIVION
+// Leaf locks protecting check-and-mutate operations on pQueuedHelmetMap and
+// pQueuedAnimIdleMap. Never held across CancelTask(), QueueMe(), or any other lock.
+static BSCriticalSection s_QueuedHelmetMapCrit;
+static BSCriticalSection s_QueuedAnimIdleMapCrit;
+#endif
+
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00439DC0 XB1.2.1 0x82153F50 PC1.2 0x00439C40 PC1.1 - PC1.0 - XB1.0 -.
 void ModelLoader::CancelReference(TESObjectREFR* apRef)
@@ -2317,9 +2324,13 @@ void ModelLoader::CancelReference(TESObjectREFR* apRef)
     NiPointer<QueuedReference> spqueuedReference;
     if (pQueuedReferencesMap->GetAt(apRef, spqueuedReference))
         ((IOManager*)::pIOManager)->CancelTask(spqueuedReference);
+#ifdef VIBLIVION
+    CancelHelmet(apRef);
+#else
     NiPointer<QueuedHelmet> spqueuedHelmet;
     if (pQueuedHelmetMap->GetAt(apRef, spqueuedHelmet))
         ((IOManager*)::pIOManager)->CancelTask(spqueuedHelmet);
+#endif
 }
 #else
 // Name src: inferred.
@@ -2697,7 +2708,11 @@ void QueuedMagicItem::CheckFinished()
 void QueuedAnimIdle::Cancel(bool abFinished)
 {
     QueuedFile::Cancel(abFinished);
+#ifdef VIBLIVION
+    pModelLoader->RemoveAnimIdleFromMap(pAnimIdle, this);
+#else
     pModelLoader->RemoveAnimIdleFromMap(pAnimIdle);
+#endif
 }
 
 // Name & args src: OR PDB.
@@ -2705,7 +2720,11 @@ void QueuedAnimIdle::Cancel(bool abFinished)
 void QueuedHelmet::Cancel(bool abFinished)
 {
     QueuedFile::Cancel(abFinished);
+#ifdef VIBLIVION
+    pModelLoader->RemoveHelmetFromMap(pRef, this);
+#else
     pModelLoader->RemoveHelmetFromMap(pRef);
+#endif
 }
 
 // Name & args src: OR PDB.
@@ -2723,9 +2742,24 @@ void QueuedReference::Cancel(bool abFinished)
 // FUNCTION PC1.2.1 0x00439D20 XB1.2.1 ? PC1.2 0x00439BA0 PC1.1 0x004355C0 PC1.0 0x004355C0 XB1.0 -.
 void ModelLoader::CancelAnimIdle(AnimIdle* apAnimIdle)
 {
+#ifdef VIBLIVION
+    if (!apAnimIdle || !pQueuedAnimIdleMap)
+        return;
+    NiPointer<QueuedAnimIdle> spqueuedAnimIdle;
+    s_QueuedAnimIdleMapCrit.Enter("ModelLoader::CancelAnimIdle");
+    bool bFound = pQueuedAnimIdleMap->GetAt(apAnimIdle, spqueuedAnimIdle) && spqueuedAnimIdle;
+    s_QueuedAnimIdleMapCrit.Leave();
+    if (bFound)
+    {
+        if (pIOManager)
+            ((IOManager*)pIOManager)->CancelTask(spqueuedAnimIdle);
+        RemoveAnimIdleFromMap(apAnimIdle, spqueuedAnimIdle);
+    }
+#else
     NiPointer<QueuedAnimIdle> spqueuedAnimIdle;
     if (pQueuedAnimIdleMap->GetAt(apAnimIdle, spqueuedAnimIdle))
         ((IOManager*)pIOManager)->CancelTask(spqueuedAnimIdle);
+#endif
 }
 #else
 // Name & args src: OR PDB.
@@ -3000,17 +3034,29 @@ void QueuedAnimIdle::Finish()
 // FUNCTION PC1.2.1 0x00437B60 XB1.2.1 0x82150818 PC1.2 0x004378F0 PC1.1 - PC1.0 - XB1.0 ?.
 void QueuedHelmet::PostProcess()
 {
-    Model* pModel = spQueuedHelmetModel->GetModel();
 #ifdef VIBLIVION
-    if (pModel && !GetTaskCanceled() && spClonedHelmetNode && pRef && pBipedAnim && pRef->GetBiped() == pBipedAnim)
+    Model* pModel = spQueuedHelmetModel ? spQueuedHelmetModel->GetModel() : 0;
+    if (pModel && !GetTaskCanceled() && spClonedHelmetNode && pRef && pBipedAnim && pRef->GetBiped() == pBipedAnim
+        && pBipedAnim->GetRoot())
+    {
+        BIPOBJECT* pHelmetSlot = pBipedAnim->GetBipObject(BO_HAIR);
+        if (pHelmetSlot && pHelmetParent && pHelmetSlot->pParent == pHelmetParent && pHelmetSlot->pPart == pHelmetModel
+            && !pHelmetSlot->pPartClone)
+        {
+            pModel->IncRefCount();
+            pBipedAnim->AttachHelmet(spHelmetFaceGenModel, spClonedHelmetNode);
+        }
+    }
+    pModelLoader->RemoveHelmetFromMap(pRef, this);
 #else
+    Model* pModel = spQueuedHelmetModel->GetModel();
     if (pModel && !GetTaskCanceled() && spClonedHelmetNode)
-#endif
     {
         pModel->IncRefCount();
         pBipedAnim->AttachHelmet(spHelmetFaceGenModel, spClonedHelmetNode);
     }
     pModelLoader->RemoveHelmetFromMap(pRef);
+#endif
 }
 
 // Name src: OR PDB.
@@ -3344,7 +3390,11 @@ void QueuedAnimIdle::PostProcess()
 {
     if (spKFModel && !GetTaskCanceled())
         pAnimIdle->Loaded(spKFModel);
+#ifdef VIBLIVION
+    pModelLoader->RemoveAnimIdleFromMap(pAnimIdle, this);
+#else
     pModelLoader->RemoveAnimIdleFromMap(pAnimIdle);
+#endif
 }
 
 // Name src: OR PDB.
@@ -3398,9 +3448,18 @@ static inline BIPOBJECT* QH_GetSlot(BipedAnim* apBiped, UInt32 auiSlot)
 // FUNCTION PC1.2.1 0x0043C8C0 XB1.2.1 0x821501D8 PC1.2 0x0043CA40 PC1.1 - PC1.0 - XB1.0 ?.
 void QueuedHelmet::QueueMe()
 {
+#ifdef VIBLIVION
+    if (GetTaskCanceled() || !pHelmetModel || pHelmetModel == (TESModel*)-1)
+        return;
+    spQueuedHelmetModel = pModelLoader->QueueModel(
+        pHelmetModel, GetIOTaskPriority(), this, NiBSLODNode::LOD_MULT_ACTORS, 0, true, 0);
+    if (!GetTaskCanceled())
+        ((BSTaskManager<__int64 >*)pIOManager)->AddTask(this);
+#else
     spQueuedHelmetModel = pModelLoader->QueueModel(
         QH_GetSlot(pBipedAnim, 1)->pPart, GetIOTaskPriority(), this, NiBSLODNode::LOD_MULT_ACTORS, 0, true, 0);
     ((BSTaskManager<__int64 >*)pIOManager)->AddTask(this);
+#endif
 }
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
@@ -3607,8 +3666,13 @@ void QueuedKF::Run()
 // FUNCTION PC1.2.1 0x00437B40 XB1.2.1 0x82150278 PC1.2 0x004378D0 PC1.1 - PC1.0 - XB1.0 ?.
 void QueuedHelmet::Run()
 {
+#ifdef VIBLIVION
+    if (!GetTaskCanceled() && cHelmetModelPath[0])
+        spHelmetFaceGenModel = BipedAnim::LoadHelmetFaceGen(cHelmetModelPath);
+#else
     if (!GetTaskCanceled())
         spHelmetFaceGenModel = pBipedAnim->LoadHelmetFaceGen();
+#endif
 }
 
 // Name & args src: OR PDB.
@@ -4011,6 +4075,60 @@ void QueuedHelmet::CheckFinished()
 {
     if (eState >= BS_TASK_STATE_FINISHED && (bool)GetAllChildrenFinished() && !GetTaskCanceled())
     {
+#ifdef VIBLIVION
+        if (!bIsPlayer && spQueuedHelmetModel && spQueuedHelmetModel->GetModel() && spQueuedHelmetModel->GetModel()->GetModel())
+        {
+            spClonedHelmetNode = BipedAnim::CloneHelmetNode(
+                (BSFaceGenModel*)spHelmetFaceGenModel, spQueuedHelmetModel->GetModel()->GetModel());
+            if (spClonedHelmetNode)
+            {
+                SInt32 i;
+                bool bSkinned = false;
+                for (i = 0; i < spClonedHelmetNode->GetArrayCount(); i++)
+                {
+                    NiAVObject* pobj = spClonedHelmetNode->GetAt(i);
+                    if (pobj && pobj->IsGeometry() && ((NiGeometry*)pobj)->GetSkinInstance())
+                    {
+                        bSkinned = true;
+                        break;
+                    }
+                }
+                if (!bSkinned)
+                {
+                    NiPointer<BSFaceGenModel> spFallbackFaceGen;
+                    BSFaceGenModel* pfgmodel = spHelmetFaceGenModel;
+                    if (!pfgmodel && cHelmetModelPath[0])
+                    {
+                        spFallbackFaceGen = BipedAnim::LoadHelmetFaceGen(cHelmetModelPath);
+                        pfgmodel = spFallbackFaceGen;
+                    }
+                    if (pfgmodel && pNPC)
+                    {
+                        for (i = 0; i < spClonedHelmetNode->GetArrayCount(); i++)
+                        {
+                            NiTriBasedGeom* pGeometry = (NiTriBasedGeom*)spClonedHelmetNode->GetAt(i);
+                            if (!pGeometry || !pGeometry->GetModelData())
+                                continue;
+                            FR2MatrixVTC<float> fgcoord[2][2];
+                            NiPointer<NiGeometryData> spdata = (NiGeometryData*)(NiObject*)pGeometry->GetModelData()->CreateDeepCopy();
+                            pGeometry->SetModelData(spdata);
+                            pNPC->GetFaceCoord(fgcoord);
+                            BSFaceGenModelMap::DeleteCrit.Enter("QueuedHelmet::CheckFinished()");
+                            if (!BSFaceGenManager::GetUseFaceGenHeads() || pfgmodel->ApplyCoordinateToExistingMesh((FaceGenData*)fgcoord, pGeometry, 1.0f, 0))
+                            {
+                                NiMatrix3 matrot;
+                                matrot.MakeYRotation(g_fNegHalfPi);
+                                pGeometry->SetRotate(pGeometry->GetRotate() * matrot);
+                            }
+                            BSFaceGenModelMap::DeleteCrit.Leave();
+                        }
+                    }
+                }
+            }
+        }
+        if (!spParent && !GetTaskCanceled())
+            AddToPostProcessQueue();
+#else
         if (pRef != pPlayer && spQueuedHelmetModel && spQueuedHelmetModel->GetModel() && spQueuedHelmetModel->GetModel()->GetModel())
         {
             spClonedHelmetNode = pBipedAnim->CloneHelmet(
@@ -4063,6 +4181,7 @@ void QueuedHelmet::CheckFinished()
         }
         if (!spParent)
             AddToPostProcessQueue();
+#endif
     }
     QueuedFile::CheckFinished();
 }
@@ -4364,10 +4483,24 @@ KFModel* ModelLoader::QueueAnimIdle(const char* apFilename, AnimIdle* apAnimIdle
     if (pKFModelMap->GetAt(apFilename, pkfModel))
         return pkfModel;
     NiPointer<QueuedAnimIdle> spqueuedAnimIdle(new QueuedAnimIdle(apFilename, aePriority, apAnimIdle, apQueuedForRef));
+#ifdef VIBLIVION
+    bool bInserted = false;
+    if (pQueuedAnimIdleMap)
+    {
+        s_QueuedAnimIdleMapCrit.Enter("ModelLoader::QueueAnimIdle");
+        bInserted = pQueuedAnimIdleMap->SetAt(apAnimIdle, spqueuedAnimIdle, false);
+        s_QueuedAnimIdleMapCrit.Leave();
+    }
+    if (bInserted)
+        spqueuedAnimIdle->QueueMe();
+    else
+        spqueuedAnimIdle = 0;
+#else
     if (pQueuedAnimIdleMap->SetAt(apAnimIdle, spqueuedAnimIdle, false))
         spqueuedAnimIdle->QueueMe();
     else
         spqueuedAnimIdle = 0;
+#endif
     return NULL;
 }
 #else
@@ -4805,6 +4938,51 @@ void ModelLoader::LoadFlameNodes(TESObjectREFR* apRef, NiNode* apNode)
 // FUNCTION PC1.2.1 0x0043BAF0 XB1.2.1 0x82153A68 PC1.2 0x0043B9F0 PC1.1 - PC1.0 - XB1.0 -.
 NiPointer<QueuedHelmet> ModelLoader::QueueHelmet(BipedAnim* apBipedAnim, IO_TASK_PRIORITY aePriority, QueuedFile* apParent)
 {
+#ifdef VIBLIVION
+    if (!apBipedAnim || !pQueuedHelmetMap)
+        return NULL;
+    TESObjectREFR* pRef = (TESObjectREFR*)apBipedAnim->GetRequester();
+    BIPOBJECT* pHelmetSlot = apBipedAnim->GetBipObject(BO_HAIR);
+    if (!pRef || !pHelmetSlot || !pHelmetSlot->pPart || pHelmetSlot->pPart == (TESModel*)-1)
+        return NULL;
+    NiPointer<QueuedHelmet> spqueuedHelmet(new QueuedHelmet(apBipedAnim, aePriority));
+    for (;;)
+    {
+        NiPointer<QueuedHelmet> spExisting;
+        bool bInserted = false;
+        s_QueuedHelmetMapCrit.Enter("ModelLoader::QueueHelmet");
+        if (pQueuedHelmetMap->GetAt(pRef, spExisting) && spExisting)
+        {
+            if (!spExisting->GetTaskCanceled()
+                && spExisting->Matches(apBipedAnim, pHelmetSlot->pParent, pHelmetSlot->pPart))
+            {
+                s_QueuedHelmetMapCrit.Leave();
+                return NULL;
+            }
+        }
+        else
+        {
+            bInserted = pQueuedHelmetMap->SetAt(pRef, spqueuedHelmet, false);
+        }
+        s_QueuedHelmetMapCrit.Leave();
+        if (bInserted)
+        {
+            spqueuedHelmet->SetParent(apParent);
+            spqueuedHelmet->QueueMe();
+            return spqueuedHelmet;
+        }
+        if (spExisting)
+        {
+            if (pIOManager)
+                ((IOManager*)pIOManager)->CancelTask(spExisting);
+            RemoveHelmetFromMap(pRef, spExisting);
+        }
+        else
+        {
+            return NULL;
+        }
+    }
+#else
     NiPointer<QueuedHelmet> spqueuedHelmet(new QueuedHelmet(apBipedAnim, aePriority));
     if (pQueuedHelmetMap->SetAt((TESObjectREFR*)apBipedAnim->GetRequester(), spqueuedHelmet, false))
     {
@@ -4816,19 +4994,27 @@ NiPointer<QueuedHelmet> ModelLoader::QueueHelmet(BipedAnim* apBipedAnim, IO_TASK
         spqueuedHelmet = NULL;
     }
     return spqueuedHelmet;
+#endif
 }
 
 #ifdef VIBLIVION
-void ModelLoader::CancelHelmet(TESObjectREFR* apRef)
+void ModelLoader::CancelHelmet(TESObjectREFR* apRef, BipedAnim* apBipedAnim)
 {
     if (!apRef || !pQueuedHelmetMap)
         return;
-    NiPointer<QueuedHelmet> spQueuedHelmet;
-    if (pQueuedHelmetMap->GetAt(apRef, spQueuedHelmet) && spQueuedHelmet)
+    for (;;)
     {
+        NiPointer<QueuedHelmet> spQueuedHelmet;
+        s_QueuedHelmetMapCrit.Enter("ModelLoader::CancelHelmet");
+        bool bFound = pQueuedHelmetMap->GetAt(apRef, spQueuedHelmet) && spQueuedHelmet;
+        if (bFound && apBipedAnim && spQueuedHelmet->GetBipedAnim() != apBipedAnim)
+            bFound = false;
+        s_QueuedHelmetMapCrit.Leave();
+        if (!bFound)
+            return;
         if (pIOManager)
             ((IOManager*)pIOManager)->CancelTask(spQueuedHelmet);
-        pQueuedHelmetMap->RemoveAt(apRef);
+        RemoveHelmetFromMap(apRef, spQueuedHelmet);
     }
 }
 #endif
@@ -4868,6 +5054,30 @@ QueuedHelmet::QueuedHelmet(BipedAnim* apBipedAnim, IO_TASK_PRIORITY aePriority)
     : QueuedFile(aePriority), pBipedAnim(apBipedAnim), spQueuedHelmetModel(0), spHelmetFaceGenModel(0), spClonedHelmetNode(0)
 {
     pRef = (TESObjectREFR*)pBipedAnim->GetRequester();
+#ifdef VIBLIVION
+    pHelmetParent = 0;
+    pHelmetModel = 0;
+    pNPC = 0;
+    bIsPlayer = (pRef == pPlayer);
+    cHelmetModelPath[0] = 0;
+    BIPOBJECT* pHelmetSlot = apBipedAnim ? apBipedAnim->GetBipObject(BO_HAIR) : 0;
+    if (pHelmetSlot)
+    {
+        pHelmetParent = pHelmetSlot->pParent;
+        pHelmetModel = pHelmetSlot->pPart;
+        if (pHelmetModel && pHelmetModel != (TESModel*)-1)
+        {
+            const char* pModelPath = pHelmetModel->GetModel();
+            if (pModelPath && pModelPath[0])
+            {
+                strncpy(cHelmetModelPath, pModelPath, sizeof(cHelmetModelPath) - 1);
+                cHelmetModelPath[sizeof(cHelmetModelPath) - 1] = 0;
+            }
+        }
+    }
+    if (pRef && pRef->GetObjectReference() && pRef->GetObjectReference()->GetFormType() == NPC__ID)
+        pNPC = (TESNPC*)pRef->GetObjectReference();
+#endif
 }
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
@@ -7296,6 +7506,18 @@ void ModelLoader::RemoveAnimIdleFromMap(AnimIdle* apAnimIdle)
 {
     pQueuedAnimIdleMap->RemoveAt(apAnimIdle);
 }
+#ifdef VIBLIVION
+void ModelLoader::RemoveAnimIdleFromMap(AnimIdle* apAnimIdle, QueuedAnimIdle* apTask)
+{
+    if (!apAnimIdle || !pQueuedAnimIdleMap)
+        return;
+    s_QueuedAnimIdleMapCrit.Enter("ModelLoader::RemoveAnimIdleFromMap");
+    NiPointer<QueuedAnimIdle> spCurrent;
+    if (pQueuedAnimIdleMap->GetAt(apAnimIdle, spCurrent) && (!apTask || spCurrent == apTask))
+        pQueuedAnimIdleMap->RemoveAt(apAnimIdle);
+    s_QueuedAnimIdleMapCrit.Leave();
+}
+#endif
 #endif
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
@@ -7305,6 +7527,18 @@ void ModelLoader::RemoveHelmetFromMap(TESObjectREFR* apRef)
 {
     pQueuedHelmetMap->RemoveAt(apRef);
 }
+#ifdef VIBLIVION
+void ModelLoader::RemoveHelmetFromMap(TESObjectREFR* apRef, QueuedHelmet* apTask)
+{
+    if (!apRef || !pQueuedHelmetMap)
+        return;
+    s_QueuedHelmetMapCrit.Enter("ModelLoader::RemoveHelmetFromMap");
+    NiPointer<QueuedHelmet> spCurrent;
+    if (pQueuedHelmetMap->GetAt(apRef, spCurrent) && (!apTask || spCurrent == apTask))
+        pQueuedHelmetMap->RemoveAt(apRef);
+    s_QueuedHelmetMapCrit.Leave();
+}
+#endif
 #endif
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
