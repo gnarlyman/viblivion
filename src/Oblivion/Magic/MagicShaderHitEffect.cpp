@@ -26,6 +26,9 @@
 #include "TESShared/Magic/EffectSetting.h"
 #include "TESShared/Magic/MagicItem.h"
 #include "TESShared/TES.h"
+#ifdef VIBLIVION
+#include "TESShared/TESDataHandler.h"
+#endif
 #include "TESShared/TESEffectShader.h"
 #include "TESShared/TESForm.h"
 #include "TESShared/TESObject.h"
@@ -168,6 +171,61 @@ void MagicShaderHitEffect::SaveGame()
 // FUNCTION PC1.2.1 0x006A0AC0 XB1.2.1 0x8245C690 PC1.2 0x006A06A0 PC1.1 0x00688EB0 PC1.0 0x006891E0 XB1.0 ?.
 MagicShaderHitEffect::~MagicShaderHitEffect()
 {
+#ifdef VIBLIVION
+    // pEffectData is a non-owning pointer to a TESEffectShader form freed by
+    // TESDataHandler::ClearData(). If this destructor runs after ClearData() or
+    // shutdown (for example during static CRT teardown on an early-exit path),
+    // skip dereferencing freed forms and torn-down globals.
+    TESEffectShader* pShader = (pDataHandler && !pDataHandler->GetClearingData()) ? pEffectData : 0;
+    if (this->spTexEffectData)
+    {
+        if (pShader)
+        {
+            NiNode* node = 0;
+            if (pPlayer && (PlayerCharacter*)pTarget == pPlayer)
+            {
+                node = (NiNode*)pPlayer->Get3D(true);
+                if (node)
+                    pShader->StopTextureShader(node, this->spTexEffectData);
+                node = (NiNode*)pPlayer->Get3D(false);
+            }
+            else if (pTarget)
+            {
+                node = (NiNode*)((TESObjectREFR*)pTarget)->Get3D();
+            }
+            if (node)
+                pShader->StopTextureShader(node, this->spTexEffectData);
+        }
+    }
+    if (this->spParticleNode && pShader)
+        pShader->StopParticleShader(this->spParticleNode, this->spParticleProperty);
+    this->spParticleProperty = 0;
+    if (this->spParticleNode)
+        ((NiAVObject*)(NiObject*)this->spParticleNode)->AttachParent(0);
+    this->spParticleNode = 0;
+    this->spTexEffectData = 0;
+
+    if (pShader)
+    {
+        AudioManager* paudioManager = appMain ? appMain->GetAudioManager() : 0;
+        if (pTarget && paudioManager && (pShader->GetFormID() == 0x852FE || pShader->GetFormID() == 0x84A51))
+            paudioManager->StopMovingSounds((TESObjectREFR*)pTarget, 1.0f);
+
+        if (tes)
+        {
+            char path[260];
+            sprintf(path, "%s\\%s", "Textures", pShader->particleTexture.GetTextureName() ? pShader->particleTexture.GetTextureName() : "");
+            tes->RemoveTextureImage(path, 0);
+
+            if (pShader->fillTexture.GetTextureNameLength() > 0)
+            {
+                const char* name = pShader->fillTexture.GetTextureName();
+                sprintf(path, "%s\\%s", "Textures", name ? name : "");
+                tes->RemoveTextureImage(path, 0);
+            }
+        }
+    }
+#else
     if (this->spTexEffectData)
     {
         NiNode* node = 0;
@@ -210,6 +268,7 @@ MagicShaderHitEffect::~MagicShaderHitEffect()
             tes->RemoveTextureImage(path, 0);
         }
     }
+#endif
 }
 
 // Name src: OR PDB.
@@ -498,6 +557,35 @@ void MagicShaderHitEffect::UpdatePosition()
 // FUNCTION PC1.2.1 0x006A1590 XB1.2.1 0x8245DC20 PC1.2 0x006A1170 PC1.1 0x006899E0 PC1.0 0x00689D10 XB1.0 ?.
 void MagicShaderHitEffect::ClearTarget()
 {
+#ifdef VIBLIVION
+    TESEffectShader* pShader = (pDataHandler && !pDataHandler->GetClearingData()) ? pEffectData : 0;
+    if (pTarget && pShader && (pShader->GetFormID() == 0x852FE || pShader->GetFormID() == 0x84A51))
+    {
+        AudioManager* paudioManager = appMain ? appMain->GetAudioManager() : 0;
+        if (paudioManager)
+            paudioManager->StopMovingSounds((TESObjectREFR*)pTarget, 1.0f);
+    }
+    if (spTexEffectData && pShader)
+    {
+        if (pPlayer && (PlayerCharacter*)pTarget == pPlayer)
+        {
+            NiNode* node = (NiNode*)pPlayer->Get3D(true);
+            if (node)
+                pShader->StopTextureShader(node, this->spTexEffectData);
+            node = (NiNode*)pPlayer->Get3D(false);
+            if (node)
+                pShader->StopTextureShader(node, this->spTexEffectData);
+        }
+        else if (pTarget)
+        {
+            NiNode* node = (NiNode*)((TESObjectREFR*)pTarget)->Get3D();
+            if (node)
+                pShader->StopTextureShader(node, this->spTexEffectData);
+        }
+    }
+    if (spParticleNode && pShader)
+        pShader->StopParticleShader(this->spParticleNode, spParticleProperty);
+#else
     if (pTarget && pEffectData && (pEffectData->GetFormID() == 0x852FE || pEffectData->GetFormID() == 0x84A51))
     {
         AudioManager* paudioManager = appMain->GetAudioManager();
@@ -524,6 +612,7 @@ void MagicShaderHitEffect::ClearTarget()
     }
     if (spParticleNode)
         pEffectData->StopParticleShader(this->spParticleNode, spParticleProperty);
+#endif
     this->spParticleProperty = 0;
     if (this->spParticleNode)
         ((NiAVObject*)(NiObject*)this->spParticleNode)->AttachParent(0);

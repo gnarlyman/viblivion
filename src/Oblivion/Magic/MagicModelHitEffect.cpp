@@ -179,7 +179,10 @@ MagicModelHitEffect::~MagicModelHitEffect()
     spTarget = 0;
     if (this->pFilename && *this->pFilename)
     {
-        pModelLoader->ReleaseModel(this->pFilename, 0, 1);
+#ifdef VIBLIVION
+        if (pModelLoader)
+#endif
+            pModelLoader->ReleaseModel(this->pFilename, 0, 1);
         if (bOwnPath)
             delete pFilename;
     }
