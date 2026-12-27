@@ -207,6 +207,9 @@ public:
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00485660 XB1.2.1 0x821B2EA0 PC1.2 0x00485490 PC1.1 0x0047EB30 PC1.0 0x0047ECC0 XB1.0 ?.
     UInt16 GetSaveSize();
+#ifdef VIBLIVION
+    UInt32 GetSaveSize32();
+#endif
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00485730 XB1.2.1 0x821B2F88 PC1.2 0x00485560 PC1.1 0x0047EBF0 PC1.0 0x0047ED80 XB1.0 ?.
     void SaveGame();
@@ -420,6 +423,9 @@ public:
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00488580 XB1.2.1 0x821C3FB0 PC1.2 0x004883B0 PC1.1 0x004850D0 PC1.0 0x00485260 XB1.0 ?.
     UInt16 GetSaveSize();
+#ifdef VIBLIVION
+    UInt32 GetSaveSize32();
+#endif
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00488650 XB1.2.1 0x821C4098 PC1.2 0x00488480 PC1.1 0x00485190 PC1.0 0x00485320 XB1.0 ?.
     void SaveGame();

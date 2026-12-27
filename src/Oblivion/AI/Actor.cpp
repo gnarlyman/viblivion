@@ -2521,7 +2521,11 @@ void Actor::AddObjecttoContainer(TESBoundObject* apObj, ExtraDataList* apExtra, 
         ItemChange* pitem = GetBestWeapon(WEAPON_NONE);
         if (pitem)
         {
+#ifdef VIBLIVION
+            if (this != pPlayer && !pPlayer->binBarter && !pitem->GetWorn(false))
+#else
             if (this != pPlayer && !pPlayer->binBarter)
+#endif
             {
                 EquipObject(pitem->GetContainerObject(), 1, 0, 1, 0);
                 if (IsInCombat(true) && apObj->GetFormType() == WEAP_ID)
