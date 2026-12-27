@@ -279,6 +279,10 @@ BSCriticalSection MessageHandler::LoadingStreamCritical;
 #endif
 
 #ifndef XENON
+#if defined(VIBLIVION) && defined(VIBLIVION_SDL)
+void ExitTrace(const char* apText);
+namespace port { void AudioCloseForExit(); }
+#endif
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x00494390 XB1.2.1 - PC1.2 0x004941C0 PC1.1 0x0048D040 PC1.0 0x0048D180 XB1.0 -.
 void MessageHandler::Error(const char* apMessage)
@@ -288,6 +292,10 @@ void MessageHandler::Error(const char* apMessage)
     WriteFile(GetWarningFileName(), apMessage, false);
     OutputDebugStringA(apMessage);
     DoMessageBox(apMessage, "Error", 0x2010);
+#endif
+#if defined(VIBLIVION) && defined(VIBLIVION_SDL)
+    ExitTrace("MessageHandler::Error");
+    port::AudioCloseForExit();
 #endif
     ExitProcess(0);
 }

@@ -18,6 +18,7 @@
 #include <AL/alext.h>
 #include <SDL.h>
 #include <atomic>
+#include <mutex>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +27,7 @@ void ExitTrace(const char* apText);   // Main.cpp
 namespace port
 {
     static ALCdevice* s_pDevice;
-    static ALCcontext* s_pContext;
+    static std::atomic<ALCcontext*> s_pContext;
     static LPALBUFFERCALLBACKSOFT s_pfnBufferCallback;
     static int s_iResampler = -1;
     static float s_fRolloff = 1.0f;
@@ -35,8 +36,43 @@ namespace port
     static std::atomic<UInt32> s_uiErrors;
     void AudioCloseForExit();
 
+    // Immortal mutex so console-control, atexit, and normal teardown never touch a destroyed static mutex.
+    static std::mutex& DeviceMutex()
+    {
+        static std::mutex* s_pMutex = new std::mutex();
+        return *s_pMutex;
+    }
+
+    static bool CloseDeviceLocked(const char* apCaller)
+    {
+        ALCcontext* pContext = s_pContext.load(std::memory_order_relaxed);
+        if (!pContext)
+            return false;
+        ALCdevice* pDevice = s_pDevice;
+        MusicShutdown();
+        s_pContext.store(0, std::memory_order_release);
+        s_pDevice = 0;
+        alcMakeContextCurrent(0);
+        alcDestroyContext(pContext);
+        alcCloseDevice(pDevice);
+        PortLog("OpenAL: device closed (%s)\n", apCaller);
+        return true;
+    }
+
+#ifdef _WIN32
+    static BOOL WINAPI AudioConsoleCtrlHandler(DWORD auiCtrlType)
+    {
+        (void)auiCtrlType;
+        ExitTrace("console ctrl");
+        AudioCloseForExit();
+        return FALSE;
+    }
+#endif
+
     bool AudioCheck(const char* apWhere)
     {
+        if (!s_pContext.load(std::memory_order_acquire))
+            return true;
         ALenum eError = alGetError();
         if (eError == AL_NO_ERROR)
             return true;
@@ -221,7 +257,7 @@ namespace port
                     pNext3D->pPrev3D = pPrev3D;
                 SDL_AtomicUnlock(&s_iListLock);
             }
-            if (s_pContext)
+            if (s_pContext.load(std::memory_order_acquire))
             {
                 // Stopping waits out the mixer, so the callback no longer reads pData.
                 if (uiSource)
@@ -278,6 +314,9 @@ namespace port
         static HRESULT Create(LPCDSBUFFERDESC apDesc, SoundBuffer** appOut)
         {
             *appOut = 0;
+            LPALBUFFERCALLBACKSOFT pfnCallback = s_pfnBufferCallback;
+            if (!s_pContext.load(std::memory_order_acquire) || !pfnCallback)
+                return DSERR_UNINITIALIZED;
             const WAVEFORMATEX* pFormat = apDesc->lpwfxFormat;
             if (!pFormat || pFormat->wFormatTag != WAVE_FORMAT_PCM || (pFormat->nChannels != 1 && pFormat->nChannels != 2)
                 || (pFormat->wBitsPerSample != 8 && pFormat->wBitsPerSample != 16) || !pFormat->nSamplesPerSec
@@ -310,7 +349,7 @@ namespace port
                 return DSERR_OUTOFMEMORY;
             }
             alGenBuffers(1, &p->uiBuffer);
-            s_pfnBufferCallback(p->uiBuffer, eFormat, (ALsizei)pFormat->nSamplesPerSec, Callback, p);
+            pfnCallback(p->uiBuffer, eFormat, (ALsizei)pFormat->nSamplesPerSec, Callback, p);
             alSourcei(p->uiSource, AL_BUFFER, (ALint)p->uiBuffer);
             if (s_iResampler >= 0)
                 alSourcei(p->uiSource, AL_SOURCE_RESAMPLER_SOFT, s_iResampler);
@@ -653,15 +692,11 @@ namespace port
         STDMETHOD_(ULONG, AddRef)() { return (ULONG)++iRef; }
         STDMETHOD_(ULONG, Release)()
         {
-            LONG i = --iRef;
-            if (i == 0 && s_pContext)
+            LONG i = DecrementPositive(iRef);
+            if (i == 0)
             {
-                MusicShutdown();
-                alcMakeContextCurrent(0);
-                alcDestroyContext(s_pContext);
-                alcCloseDevice(s_pDevice);
-                s_pContext = 0;
-                s_pDevice = 0;
+                std::lock_guard<std::mutex> kLock(DeviceMutex());
+                CloseDeviceLocked("Device::Release");
             }
             return i > 0 ? (ULONG)i : 0;
         }
@@ -703,32 +738,34 @@ namespace port
     long AudioCreateDevice(IDirectSound8** appDevice)
     {
         *appDevice = 0;
-        if (!s_pContext)
+        std::lock_guard<std::mutex> kLock(DeviceMutex());
+        if (!s_pContext.load(std::memory_order_relaxed))
         {
-            s_pDevice = alcOpenDevice(0);
-            if (!s_pDevice)
+            ALCdevice* pDevice = alcOpenDevice(0);
+            if (!pDevice)
             {
                 PortLog("OpenAL: no output device\n");
                 return DSERR_NODRIVER;
             }
             // No HRTF (CPU, and DirectSound had none); room for every sound object the game keeps.
             const ALCint aiAttrs[] = { ALC_HRTF_SOFT, ALC_FALSE, ALC_MONO_SOURCES, 1024, ALC_STEREO_SOURCES, 256, 0 };
-            s_pContext = alcCreateContext(s_pDevice, aiAttrs);
-            if (!s_pContext || !alcMakeContextCurrent(s_pContext)
-                || !alIsExtensionPresent("AL_SOFT_callback_buffer")
-                || !(s_pfnBufferCallback = (LPALBUFFERCALLBACKSOFT)alGetProcAddress("alBufferCallbackSOFT")))
+            ALCcontext* pContext = alcCreateContext(pDevice, aiAttrs);
+            LPALBUFFERCALLBACKSOFT pfnCallback = 0;
+            if (!pContext || !alcMakeContextCurrent(pContext) || !alIsExtensionPresent("AL_SOFT_callback_buffer") ||
+                !(pfnCallback = (LPALBUFFERCALLBACKSOFT)alGetProcAddress("alBufferCallbackSOFT")))
             {
                 PortLog("OpenAL: context or AL_SOFT_callback_buffer unavailable\n");
-                if (s_pContext)
+                if (pContext)
                 {
                     alcMakeContextCurrent(0);
-                    alcDestroyContext(s_pContext);
+                    alcDestroyContext(pContext);
                 }
-                alcCloseDevice(s_pDevice);
-                s_pContext = 0;
-                s_pDevice = 0;
+                alcCloseDevice(pDevice);
                 return DSERR_NODRIVER;
             }
+            s_pDevice = pDevice;
+            s_pfnBufferCallback = pfnCallback;
+            s_pContext.store(pContext, std::memory_order_release);
             alDistanceModel(AL_INVERSE_DISTANCE_CLAMPED);
             alDopplerFactor(0.0f);
             if (alIsExtensionPresent("AL_SOFT_source_resampler"))
@@ -743,35 +780,35 @@ namespace port
                 }
             }
             ALCint iRate = 0;
-            alcGetIntegerv(s_pDevice, ALC_FREQUENCY, 1, &iRate);
-            PortLog("OpenAL: %s, %d Hz, linear resampler %d\n", alcGetString(s_pDevice, ALC_ALL_DEVICES_SPECIFIER), iRate,
-                s_iResampler);
+            alcGetIntegerv(pDevice, ALC_FREQUENCY, 1, &iRate);
+            PortLog("OpenAL: %s, %d Hz, linear resampler %d\n", alcGetString(pDevice, ALC_ALL_DEVICES_SPECIFIER), iRate,
+                    s_iResampler);
             AudioCheck("device setup");
             MusicInit();
             static bool s_bAtExit;
-            if (!s_bAtExit)  // exit() paths skip ShutdownPlatform
+            if (!s_bAtExit)  // exit() and console-ctrl paths skip ShutdownPlatform
             {
                 s_bAtExit = true;
                 atexit([] { AudioCloseForExit(); });
+#ifdef _WIN32
+                SetConsoleCtrlHandler(AudioConsoleCtrlHandler, TRUE);
+#endif
             }
         }
         ++s_kDevice.iRef;
         *appDevice = &s_kDevice;
         return DS_OK;
     }
-    // At exit, whether or not the game let go of its DirectSound device: an open device keeps SDL's audio thread
-    // running, and on the Switch that thread then runs in memory the next program owns (Atmosphere fatal).
+    // At exit, whether or not the game let go of its DirectSound device: an open device keeps OpenAL's worker threads
+    // parked on its static waiter pool (aborting in DLL_PROCESS_DETACH on Windows) and keeps SDL's audio thread alive
+    // on the Switch (Atmosphere fatal).
     void AudioCloseForExit()
     {
-        ExitTrace(s_pContext ? "audio close (open)" : "audio close (already closed)");
-        if (!s_pContext)
-            return;
-        MusicShutdown();
-        alcMakeContextCurrent(0);
-        alcDestroyContext(s_pContext);
-        alcCloseDevice(s_pDevice);
-        s_pContext = 0;
-        s_pDevice = 0;
+        std::lock_guard<std::mutex> kLock(DeviceMutex());
+        bool bOpen = s_pContext.load(std::memory_order_relaxed) != 0;
+        ExitTrace(bOpen ? "audio close (open)" : "audio close (already closed)");
+        if (bOpen)
+            CloseDeviceLocked("AudioCloseForExit");
     }
 }
 

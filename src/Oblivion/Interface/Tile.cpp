@@ -3,6 +3,10 @@
 #ifdef VIBLIVION
 #include "Port/PortLog.h"
 #include "RenderThread.h"
+#ifdef VIBLIVION_SDL
+void ExitTrace(const char* apText);
+namespace port { void AudioCloseForExit(); }
+#endif
 #endif
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
@@ -2554,6 +2558,10 @@ Tile::BuildStorage* Tile::ParseFile(const char* apName, char* apData, UInt32 apS
                      apName ? apName : "<unknown>");
             // A fatal startup failure has to report failure; exit code 0 reads as a clean shutdown.
             MessageBoxA(0, acBuffer, "Oblivion", MB_OK | MB_ICONERROR);
+#ifdef VIBLIVION_SDL
+            ExitTrace("Tile::ReadXML failed");
+            port::AudioCloseForExit();
+#endif
             ExitProcess(1);
         }
 #endif
