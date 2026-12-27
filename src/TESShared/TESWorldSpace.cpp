@@ -35,6 +35,7 @@
 #include <float.h>
 #ifdef VIBLIVION
 #include <mutex>
+#include <unordered_set>
 #endif
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiControllerManager.h"
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiControllerSequence.h"
@@ -108,6 +109,10 @@
 #include "Oblivion/AI/MobileObject.h"
 #include "BSHavok/bhkRefObject.h"
 #include "Oblivion/AI/PlayerCharacter.h"
+#ifdef VIBLIVION
+#include "Oblivion/Misc/Main.h"
+#include "RenderThread.h"
+#endif
 #include "Oblivion/Interface/DebugText.h"
 #include "Oblivion/Interface/Font.h"
 #include "Oblivion/Interface/InterfaceManager.h"
@@ -259,6 +264,14 @@
 static std::mutex s_kCellMapMutex;
 // Serializes LoadCell state (pLastLoadedWorld/Cell, loading flags, duplicate-coord creation) without blocking per-frame cell lookups.
 static std::mutex s_kLoadCellMutex;
+// Leaf lock tracking exterior cells whose mobile/active persistent ref assignment was deferred off-main-thread.
+static std::mutex s_kDeferredPersistentCellsMutex;
+static std::unordered_set<TESObjectCELL*> s_kDeferredPersistentAssignCells;
+
+static bool IsMainThread()
+{
+    return !appMain || GetCurrentThreadId() == appMain->GetThread();
+}
 
 struct ScopedCellMapLock
 {
@@ -2454,6 +2467,9 @@ void DistantLODLoader::Release()
 // FUNCTION PC1.2.1 0x004F03F0 XB1.2.1 0x82234C78 PC1.2 0x004F0460 PC1.1 0x004E5FD0 PC1.0 0x004E6390 XB1.0 ?.
 void TESWorldSpace::AssignPersistentRefsToCell(TESObjectCELL* apCell)
 {
+#ifdef VIBLIVION
+    AssignPersistentRefsToCellInternal(apCell, false);
+#else
     if (!apCell)
         return;
     TESWorldSpace::PersistentDataCritSection.Enter("na");
@@ -2484,7 +2500,101 @@ void TESWorldSpace::AssignPersistentRefsToCell(TESObjectCELL* apCell)
         }
     }
     TESWorldSpace::PersistentDataCritSection.Leave();
+#endif
 }
+
+#ifdef VIBLIVION
+void TESWorldSpace::AssignPersistentRefsToCellInternal(TESObjectCELL* apCell, bool abSkipAlreadyAssigned)
+{
+    if (!apCell)
+        return;
+    const bool bMainThread = IsMainThread();
+    bool bDeferredAny = false;
+    TESWorldSpace::PersistentDataCritSection.Enter("na");
+    SInt32 key = GetKeyForCellCoord(apCell->GetDataX(), apCell->GetDataY());
+    BSSimpleList<TESObjectREFR*>* plist = 0;
+    FixedPersistentRefMap.GetAt(key, plist);
+    for (BSSimpleList<TESObjectREFR*>* pNode = plist; pNode; pNode = pNode->m_pkNext)
+    {
+        if (pNode->IsEmpty())
+            break;
+        TESObjectREFR* pRef = (TESObjectREFR*)pNode->m_item;
+        if (abSkipAlreadyAssigned && pRef->GetParentCell() == apCell)
+            continue;
+        if (!bMainThread)
+        {
+            if (pRef->GetParentCell() == apCell)
+                continue;
+            // Only assign unloaded, unparented, non-actor, non-lit fixed refs (including VWD temp 3D)
+            // off the main thread; anything touching scene graph, lights, or live cells is deferred.
+            const bool bSafeOffMain = (apCell->GetState() < TESObjectCELL::CS_LOADING)
+                && !pRef->GetParentCell()
+                && (!pRef->Get3D() || pRef->HasTemp3D())
+                && !pRef->IsActor()
+                && !pRef->GetExtra()->GetLight();
+            if (!bSafeOffMain)
+            {
+                bDeferredAny = true;
+                continue;
+            }
+        }
+        BS_ASSERT_LINE(!pRef->GetParentCell() || pRef->GetParentCell() == apCell, "C:\\Projects\\tes4\\TES Shared\\TESWorldSpace.cpp", 2639);
+        apCell->AddReference(pRef);
+    }
+    if (!bMainThread)
+    {
+        // Always defer mobile persistent refs (actors & movable persistent items) to the main thread so
+        // ExteriorCellLoaderTask::Run never detaches 3D, mutates ShadowSceneNode/RenderThread scene graphs,
+        // updates ProcessLists, or calls bhkWorld::Remove concurrently with bhkWorld::Update / RenderThread.
+        bDeferredAny = true;
+    }
+    else
+    {
+        BSSimpleList<TESObjectREFR*>* pOther = &MobilePersistentRefList;
+        if (pOther)
+        {
+            for (; pOther; pOther = pOther->m_pkNext)
+            {
+                if (pOther->IsEmpty())
+                    break;
+                TESObjectREFR* pRef = (TESObjectREFR*)pOther->m_item;
+                if (pRef->GetParentCell() != apCell && apCell->IsPointInCellExterior(*((NiPoint3*)&pRef->GetLocationOnReference())))
+                {
+                    BS_ASSERT_LINE(!pRef->GetParentCell(), "C:\\Projects\\tes4\\TES Shared\\TESWorldSpace.cpp", 2656);
+                    apCell->AddReference(pRef);
+                }
+            }
+        }
+    }
+    TESWorldSpace::PersistentDataCritSection.Leave();
+    if (!bMainThread && bDeferredAny)
+    {
+        std::lock_guard<std::mutex> kLock(s_kDeferredPersistentCellsMutex);
+        s_kDeferredPersistentAssignCells.insert(apCell);
+    }
+}
+
+void TESWorldSpace::FlushDeferredPersistentRefs(TESObjectCELL* apCell)
+{
+    if (!apCell || !IsMainThread())
+        return;
+    {
+        std::lock_guard<std::mutex> kLock(s_kDeferredPersistentCellsMutex);
+        if (s_kDeferredPersistentAssignCells.erase(apCell) == 0)
+            return;
+    }
+    RenderThreadTouch(RT_TOUCH_LOADS);
+    AssignPersistentRefsToCellInternal(apCell, true);
+}
+
+void TESWorldSpace::ClearDeferredPersistentRefs(TESObjectCELL* apCell)
+{
+    if (!apCell)
+        return;
+    std::lock_guard<std::mutex> kLock(s_kDeferredPersistentCellsMutex);
+    s_kDeferredPersistentAssignCells.erase(apCell);
+}
+#endif
 
 // Name src: inferred.
 // FUNCTION PC1.2.1 0x00A1C070 XB1.2.1 ? PC1.2 0x00A1BD90 PC1.1 0x009F20A0 PC1.0 0x009E0A20 XB1.0 ?.
@@ -2539,13 +2649,24 @@ void TESWorldSpace::LoadDistant3DForCell(SInt32 aiX, SInt32 aiY, NiTPointerMap<T
 TESObjectCELL* TESWorldSpace::LoadCell(SInt32 aiX, SInt32 aiY)
 {
 #ifdef VIBLIVION
-    std::lock_guard<std::mutex> kLoadCellLock(s_kLoadCellMutex);
-#endif
+    TESObjectCELL* pretcell = 0;
+    {
+        std::lock_guard<std::mutex> kLoadCellLock(s_kLoadCellMutex);
+        bool bsuccess = true;
+        pretcell = GetCellFromCellCoord(aiX, aiY);
+#else
     bool bsuccess = true;
     TESObjectCELL* pretcell = GetCellFromCellCoord(aiX, aiY);
+#endif
     pLastLoadedWorld = this;
     if (pretcell && pretcell->GetHasTempData())
+    {
+#ifdef VIBLIVION
+        goto done;
+#else
         return pretcell;
+#endif
+    }
     UInt32 uiFiles = pSourceFiles.ItemsInList();
     for (UInt32 i = 0; i < uiFiles; i++)
     {
@@ -2578,6 +2699,13 @@ TESObjectCELL* TESWorldSpace::LoadCell(SInt32 aiX, SInt32 aiY)
     }
     if (!bsuccess)
         Warning("Failed to load temporary data for cell (%i, %i) in worldspace '%s' (%08X).", aiX, aiY, GetFormEditorID(), GetFormID());
+#ifdef VIBLIVION
+done:
+        ;
+    }
+    if (pretcell && IsMainThread())
+        FlushDeferredPersistentRefs(pretcell);
+#endif
     return pretcell;
 }
 

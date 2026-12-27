@@ -603,7 +603,12 @@ void TESObjectCELL::QueueReferences()
         if (pref->Get3D() && !pref->HasTemp3D())
         {
             if (pref->GetDisabled() || pref->GetDelete())
+            {
+#ifdef VIBLIVION
+                if (!appMain || GetCurrentThreadId() == appMain->GetThread())
+#endif
                 pref->Set3D(0);
+            }
         }
         else if (!pref->GetDisabled() && !pref->GetDelete())
 #endif
@@ -1708,6 +1713,9 @@ void TESObjectCELL::UnLoadAllTempData()
         }
     }
     cCellFlags &= ~0x10;
+#ifdef VIBLIVION
+    TESWorldSpace::ClearDeferredPersistentRefs(this);
+#endif
 }
 
 // Name src: OR PDB.
@@ -2954,6 +2962,9 @@ inline void TESObjectCELL::ClearOptimizationDataForCell(TESObjectCELL* apCell)
 // FUNCTION PC1.2.1 0x004D32C0 XB1.2.1 0x82200720 PC1.2 0x004D3330 PC1.1 0x004CA2D0 PC1.0 0x004CA430 XB1.0 ?.
 TESObjectCELL::~TESObjectCELL()
 {
+#ifdef VIBLIVION
+    TESWorldSpace::ClearDeferredPersistentRefs(this);
+#endif
     if (!GetTemporary())
     {
         ClearRefList();
@@ -3594,6 +3605,10 @@ float GetDistanceBetweenPoints(float afX1, float afY1, float afX2, float afY2)
 // FUNCTION PC1.2.1 0x004D63A0 XB1.2.1 0x8220C978 PC1.2 0x004D6410 PC1.1 0x004CC9B0 PC1.0 0x004CCB40 XB1.0 ?.
 void TESObjectCELL::AttachToWorld(NiNode* apRoot)
 {
+#ifdef VIBLIVION
+    if (pWorldSpace)
+        pWorldSpace->FlushDeferredPersistentRefs(this);
+#endif
     NiNode* proot = Load3D();
     SetState((CELL_STATE)5);
     apRoot->AttachChild(proot, true);

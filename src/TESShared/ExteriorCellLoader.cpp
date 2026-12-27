@@ -477,7 +477,13 @@ void ExteriorCellLoaderTask::PostProcess()
     {
         TESObjectCELL* pCell = pCellData->pCell;
         if (pCell && pCellData->bDone && pCell->Get3D())
+        {
+#ifdef VIBLIVION
+            if (pCellData->pWorld)
+                pCellData->pWorld->FlushDeferredPersistentRefs(pCell);
+#endif
             tes->AddToBuffer(pCell);
+        }
     }
     pCellData->bDone = false;
     EXTERIOR_CELL_DATA* pData = pCellData;
