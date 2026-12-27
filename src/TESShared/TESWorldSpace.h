@@ -159,6 +159,9 @@ public:
 protected:
     // GLOBAL PC1.2.1 0x00B36100 XB1.2.1 0x82AF2300 PC1.2 0x00B36100 PC1.1 0x00AF3C80 PC1.0 0x00ADB780 XB1.0 ?. Name src: OR PDB
     static BSCriticalSection PersistentDataCritSection;
+#ifdef VIBLIVION
+    void AssignPersistentRefsToCellInternal(TESObjectCELL* apCell, bool abSkipAlreadyAssigned);
+#endif
 public:
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004F00C0 XB1.2.1 0x82234778 PC1.2 0x004F0130 PC1.1 0x004E52F0 PC1.0 0x004E55C0 XB1.0 ?.
@@ -271,6 +274,10 @@ public:
     // Name src: OR PDB. Args src: FNV PDB.
     // FUNCTION PC1.2.1 0x004F03F0 XB1.2.1 0x82234C78 PC1.2 0x004F0460 PC1.1 0x004E5FD0 PC1.0 0x004E6390 XB1.0 ?.
     void AssignPersistentRefsToCell(TESObjectCELL* apCell);
+#ifdef VIBLIVION
+    void FlushDeferredPersistentRefs(TESObjectCELL* apCell);
+    static void ClearDeferredPersistentRefs(TESObjectCELL* apCell);
+#endif
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004F01F0 XB1.2.1 0x82234998 PC1.2 0x004F0260 PC1.1 0x004E5DF0 PC1.0 0x004E61B0 XB1.0 ?.
     void RemoveFromPersistentRefData(TESObjectREFR* apRef);

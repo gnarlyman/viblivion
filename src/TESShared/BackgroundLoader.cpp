@@ -4,14 +4,57 @@
 #include "SDK/BSMemory/CriticalSection.h"
 #include "TESShared/BackgroundLoader.h"
 #ifdef VIBLIVION
+#include <hkbase/basesystem/hkBaseSystem.h>
+#include <hkbase/memory/hkMemory.h>
+#include <hkbase/memory/hkThreadMemory.h>
 #include <algorithm>
 #include <mutex>
+#include <new>
 #include <stdio.h>
 #include <vector>
 
 // Live loader threads, so StopAll reaches them (their loop never returns otherwise).
 static std::mutex s_kLoaderThreadsLock;
 static std::vector<BackgroundLoaderThread*> s_kLoaderThreads;
+
+struct ScopedLoaderHavokThreadMemory
+{
+    static constexpr int kWorkerStackSize = 64 * 1024;
+    alignas(hkThreadMemory) unsigned char acStorage[sizeof(hkThreadMemory)];
+    hkThreadMemory* pMem;
+    void* pStackBuffer;
+    bool bInitialized;
+
+    ScopedLoaderHavokThreadMemory() : pMem(0), pStackBuffer(0), bInitialized(false)
+    {
+        if (!hkBaseSystemIsInitialized)
+            return;
+        pMem = new (acStorage) hkThreadMemory(&hkMemory::getInstance(), 0);
+        hkBaseSystem::initThread(pMem);
+        pStackBuffer = hkMemory::getInstance().alignedAllocate(16, kWorkerStackSize, HK_MEMORY_CLASS_BASE);
+        if (pStackBuffer)
+            pMem->setStackArea(pStackBuffer, kWorkerStackSize);
+        bInitialized = true;
+    }
+
+    ~ScopedLoaderHavokThreadMemory()
+    {
+        if (!bInitialized)
+            return;
+        if (hkBaseSystemIsInitialized)
+        {
+            pMem->setStackArea(HK_NULL, 0);
+            if (pStackBuffer)
+                hkMemory::getInstance().alignedDeallocate(pStackBuffer);
+            hkBaseSystem::clearThreadResources();
+            pMem->~hkThreadMemory();
+        }
+        else
+        {
+            hkThreadMemory::s_instance = HK_NULL;
+        }
+    }
+};
 #endif
 
 // Args src: FNV PDB.
@@ -85,6 +128,9 @@ void BackgroundLoaderThread::StopAll()
 // FUNCTION PC1.2.1 0x0042FAD0 XB1.2.1 0x821466F8 PC1.2 0x0042F830 PC1.1 0x0042E260 PC1.0 0x0042E310 XB1.0 ?.
 UInt32 __stdcall BackgroundLoaderThread::BSThreadProc(void* lpParameter)
 {
+#ifdef VIBLIVION
+    ScopedLoaderHavokThreadMemory kHavokThreadMemory;
+#endif
     BackgroundLoaderThread* self = this;
     for (;;)
     {
