@@ -4959,6 +4959,14 @@ TES::~TES()
 	pObjLight = 0;
 	pSky = 0;
 	g_processManager.UnloadAllActorPermanentMagic();
+#ifdef VIBLIVION
+	// Drain all global and magic temp effects while appMain, AudioManager, tes,
+	// pDataHandler (TESEffectShader forms), and pModelLoader are still alive.
+	// UnloadCell() only clears effects whose pCell is buffered; any effect left in
+	// g_processManager.MagicEffectList or GlobalTempEffectList would otherwise run
+	// at CRT exit inside ProcessLists::~ProcessLists after those globals are gone.
+	g_processManager.RevertTempEffects();
+#endif
 	FreeWater();
 	listLastLoadedExteriors.RemoveAll();
 	DetachGridCells();
@@ -4981,11 +4989,21 @@ TES::~TES()
 	BSTreeManager::ClearModelCache(0);
 	CleanupTemporaryParticleCache();
 	UnloadTemporaryParticleEffects();
+#ifdef VIBLIVION
+	// Drain again right before ClearData() in case cell unloads created new temp effects.
+	g_processManager.RevertTempEffects();
+#endif
 	pDataHandler->ClearData();
 	pDataHandler->SetClearingData(true);
 	delete pModelLoader;
 	pModelLoader = 0;
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 change: the IO manager is owned by TES.
+#ifdef VIBLIVION
+	// Cancel any pending lip-sync IO tasks before deleting pIOManager so
+	// LipSyncBackgroundManager::~LipSyncBackgroundManager at CRT exit never
+	// dereferences a nulled pIOManager.
+	g_processManager.LipBackgroundManager.CancelAllLipFiles();
+#endif
 	delete (IOManager*)pIOManager;
 	pIOManager = 0;
 #endif
