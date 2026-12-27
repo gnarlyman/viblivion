@@ -37,6 +37,9 @@ public:
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004792F0 XB1.2.1 0x821A69D0 PC1.2 0x00479130 PC1.1 - PC1.0 - XB1.0 ?.
     NiNode* CloneHelmet(class BSFaceGenModel* apfgModel, NiNode* apNode);
+#ifdef VIBLIVION
+    static NiNode* CloneHelmetNode(class BSFaceGenModel* apfgModel, NiNode* apNode);
+#endif
     // Returns the node of a body part slot.
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x00477EC0 XB1.2.1 ? PC1.2 0x00477DD0 PC1.1 0x00470DC0 PC1.0 0x00470E80 XB1.0 ?.
@@ -182,6 +185,9 @@ public:
     // Name & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00478A40 XB1.2.1 0x821A6680 PC1.2 0x00478880 PC1.1 0x00471DA0 PC1.0 0x00471E60 XB1.0 ?.
     BSFaceGenModel* LoadHelmetFaceGen();
+#ifdef VIBLIVION
+    static BSFaceGenModel* LoadHelmetFaceGen(const char* apModelPath);
+#endif
     // Rebuilds the models of the worn parts.
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x0047BC40 XB1.2.1 0x821A4E78 PC1.2 0x0047BA80 PC1.1 0x00474C50 PC1.0 0x00474CE0 XB1.0 ?.
