@@ -124,6 +124,9 @@ public:
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x00642B40 XB1.2.1 0x823E5038 PC1.2 0x00642B20 PC1.1 0x0062FA70 PC1.0 0x0062FCB0 XB1.0 -.
     void CancelLipFile(Actor* apActor);
+#ifdef VIBLIVION
+    void CancelAllLipFiles();
+#endif
 
 private:
     friend class LipTask;

@@ -60,7 +60,11 @@ BSTempEffectParticle::BSTempEffectParticle()
 // FUNCTION PC1.2.1 0x005707A0 XB1.2.1 0x822CA898 PC1.2 0x005706C0 PC1.1 0x00563D70 PC1.0 0x00563F10 XB1.0 ?.
 BSTempEffectParticle::~BSTempEffectParticle()
 {
+#ifdef VIBLIVION
+    if (pFilename && pModelLoader)
+#else
     if (pFilename)
+#endif
         pModelLoader->ReleaseModel(this->pFilename, 0, 1);
     if (spParticleObject && ((NiAVObject*)(NiObject*)spParticleObject)->GetParent())
         ((NiAVObject*)(NiObject*)this->spParticleObject)->GetParent()->DetachChild((NiAVObject*)(NiObject*)this->spParticleObject);

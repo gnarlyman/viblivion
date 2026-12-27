@@ -6075,6 +6075,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     NiObjectGarbage::ClearAll();
 #endif
     delete tes;
+#ifdef VIBLIVION
+    tes = 0;
+#endif
     appMain->FreeAudioManager();
 #if defined(VIBLIVION) && defined(VIBLIVION_SDL)
     // whatever still holds the sound device: its SDL thread must not outlive the game (Switch: fatal after exit)
@@ -6896,6 +6899,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     appMain->GetAudioManager()->KillAllOfType((UInt32)-1);
     NiObjectGarbage::ClearAll();
     delete tes;
+#ifdef VIBLIVION
+    tes = 0;
+#endif
     appMain->FreeAudioManager();
 #if defined(VIBLIVION) && defined(VIBLIVION_SDL)
     // whatever still holds the sound device: its SDL thread must not outlive the game (Switch: fatal after exit)
