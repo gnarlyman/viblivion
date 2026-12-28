@@ -74,8 +74,8 @@ namespace port
         if (HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll"))
         {
             s_pRtlExit = reinterpret_cast<const void*>(GetProcAddress(hNtdll, "RtlExitUserProcess"));
-            s_pfnNtQueryInformationThread = reinterpret_cast<PFN_NtQueryInformationThread>(
-                GetProcAddress(hNtdll, "NtQueryInformationThread"));
+            s_pfnNtQueryInformationThread =
+                reinterpret_cast<PFN_NtQueryInformationThread>(GetProcAddress(hNtdll, "NtQueryInformationThread"));
         }
         if (HMODULE hK32 = GetModuleHandleW(L"kernel32.dll"))
         {
