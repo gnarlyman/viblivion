@@ -243,10 +243,31 @@ LipSyncBackgroundManager::~LipSyncBackgroundManager()
         {
             LipTask* pTask = sptask;
             RemoveTask(pKey);
-            ((IOManager*)pIOManager)->CancelTask(pTask);
+#ifdef VIBLIVION
+            if (pIOManager)
+#endif
+                ((IOManager*)pIOManager)->CancelTask(pTask);
         }
     } while (!(iterator.cFlags & 2));
 }
+#ifdef VIBLIVION
+void LipSyncBackgroundManager::CancelAllLipFiles()
+{
+    LockFreeMap<Actor*, NiPointer<LipTask> >::LockFreeMapIterator iterator;
+    do
+    {
+        Actor* pKey = 0;
+        NiPointer<LipTask> sptask = 0;
+        if (LipMap.GetNext(iterator, pKey, sptask, true))
+        {
+            LipTask* pTask = sptask;
+            RemoveTask(pKey);
+            if (pIOManager)
+                ((IOManager*)pIOManager)->CancelTask(pTask);
+        }
+    } while (!(iterator.cFlags & 2));
+}
+#endif
 #endif
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
@@ -355,7 +376,10 @@ void LipSyncBackgroundManager::CancelLipFile(Actor* apActor)
     if (LipMap.GetAt(apActor, sptask))
     {
         RemoveTask(apActor);
-        ((IOManager*)pIOManager)->CancelTask(sptask);
+#ifdef VIBLIVION
+        if (pIOManager)
+#endif
+            ((IOManager*)pIOManager)->CancelTask(sptask);
     }
 }
 #endif

@@ -92,9 +92,18 @@ BSTempEffectGeometryDecal::~BSTempEffectGeometryDecal()
             ((NiAVObject*)(NiObject*)spDecalGeometry)->GetParent()->DetachChild((NiAVObject*)(NiObject*)spDecalGeometry);
         spDecalGeometry = 0;
     }
+#ifdef VIBLIVION
+    if (pDecalData)
+    {
+        if (pDecalData->spShaderProp)
+            ((BSShaderLightingProperty*)(BSShaderProperty*)pDecalData->spShaderProp)->RemoveDecal(pDecalData);
+        pDecalData->spShaderProp = 0;
+    }
+#else
     if (pDecalData->spShaderProp)
         ((BSShaderLightingProperty*)(BSShaderProperty*)pDecalData->spShaderProp)->RemoveDecal(pDecalData);
     pDecalData->spShaderProp = 0;
+#endif
     if (pOldIndex)
         delete this->pOldIndex;
     delete pDecalData;

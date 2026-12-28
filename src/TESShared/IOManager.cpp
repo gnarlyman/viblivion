@@ -581,7 +581,11 @@ LockFreeMap<__int64, NiPointer<BSTask<__int64> > >::LockFreeMap(UInt32 auiMaxThr
     iCount = 0;
     iNumBuckets = auiNumBuckets;
     pBuckets = (MarkedPointer<HashListNode>*)new Bucket[auiNumBuckets];
+#ifdef VIBLIVION
+    pReferencedNodes = (HashListNode**)new void*[auiMaxThreads * 3]();
+#else
     pReferencedNodes = (HashListNode**)new void*[auiMaxThreads * 3];
+#endif
     iDeleteBatchSize = auiDeleteBatchSize;
     pInterfaceManager = new ThreadSpecificInterfaceManager(auiMaxThreads);
 }
@@ -1011,6 +1015,15 @@ bool IOManager::AddTask(BSTask<__int64 >* apTask)
 extern SettingT<INISettingCollection> iPostProcessMilliseconds;
 // GLOBAL PC1.2.1 0x00B048EC XB1.2.1 ? PC1.2 0x00B048EC PC1.1 - PC1.0 - XB1.0 ?. Name src: OR PDB
 extern SettingT<INISettingCollection> iPostProcessMillisecondsLoadingQueuedPriority;
+
+#ifdef VIBLIVION
+bool IOManager::HasPostProcessWork() const
+{
+    return (pPostProcessQueue && pPostProcessQueue->GetCount() != 0)
+        || (pModelLoader && pModelLoader->pAttachDistant3DTaskQueue
+            && pModelLoader->pAttachDistant3DTaskQueue->GetCount() != 0);
+}
+#endif
 
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00433590 XB1.2.1 0x82149918 PC1.2 0x00433370 PC1.1 - PC1.0 - XB1.0 ?.

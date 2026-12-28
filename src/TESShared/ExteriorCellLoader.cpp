@@ -446,7 +446,11 @@ LockFreeMap<unsigned int, NiPointer<ExteriorCellLoaderTask> >::LockFreeMap(UInt3
     iCount = 0;
     iNumBuckets = auiNumBuckets;
     pBuckets = (MarkedPointer<HashListNode>*)new Bucket[auiNumBuckets];
+#ifdef VIBLIVION
+    pReferencedNodes = (void**)new void*[auiMaxThreads * 3]();
+#else
     pReferencedNodes = (void**)new void*[auiMaxThreads * 3];
+#endif
     iDeleteBatchSize = auiDeleteBatchSize;
     pInterfaceManager = new ThreadSpecificInterfaceManager(auiMaxThreads);
 }
@@ -477,7 +481,13 @@ void ExteriorCellLoaderTask::PostProcess()
     {
         TESObjectCELL* pCell = pCellData->pCell;
         if (pCell && pCellData->bDone && pCell->Get3D())
+        {
+#ifdef VIBLIVION
+            if (pCellData->pWorld)
+                pCellData->pWorld->FlushDeferredPersistentRefs(pCell);
+#endif
             tes->AddToBuffer(pCell);
+        }
     }
     pCellData->bDone = false;
     EXTERIOR_CELL_DATA* pData = pCellData;

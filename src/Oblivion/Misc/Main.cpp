@@ -1271,6 +1271,10 @@ void Main::InitRenderer()
     {
         sprintf(acBuffer, "Failed to initialize renderer.\n%s", Renderer::QReason());
         MessageBoxA(0, acBuffer, "Oblivion", 0);
+#if defined(VIBLIVION) && defined(VIBLIVION_SDL)
+        ExitTrace("InitRenderer failed");
+        port::AudioCloseForExit();
+#endif
         ExitProcess(0);
     }
 }
@@ -2680,8 +2684,9 @@ inline NiCamera* Main::WorldRootCamera()
 // With the render thread idle, before Swap (RenderThread.h).
 static void RunHeldFrameWork()
 {
-    if (g_bIOPostProcessDeferred)
-        ((IOManager*)pIOManager)->UpdateQueue();  // clears the flag
+    IOManager* pIO = (IOManager*)pIOManager;
+    if (g_bIOPostProcessDeferred || (FpsUnlock::bOptRenderThread && pIO && pIO->HasPostProcessWork()))
+        pIO->UpdateQueue();  // clears the flag
     GrassRunDeferredUpdate();
 }
 #endif
@@ -5330,7 +5335,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     }
 
     // Shutdown.
-#if defined(VIBLIVION) && defined(__SWITCH__)
+#if defined(VIBLIVION) && (defined(__SWITCH__) || defined(VIBLIVION_SDL))
     ExitTrace("shutdown start");
 #endif
     Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
@@ -5360,6 +5365,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     NiObjectGarbage::ClearAll();
 #endif
     delete tes;
+#ifdef VIBLIVION
+    tes = 0;
+#endif
     appMain->FreeAudioManager();
 #if defined(VIBLIVION) && defined(VIBLIVION_SDL)
     // whatever still holds the sound device: its SDL thread must not outlive the game (Switch: fatal after exit)
@@ -6154,7 +6162,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     }
 
     // Shutdown.
-#if defined(VIBLIVION) && defined(__SWITCH__)
+#if defined(VIBLIVION) && (defined(__SWITCH__) || defined(VIBLIVION_SDL))
     ExitTrace("shutdown start");
 #endif
     Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
@@ -6178,6 +6186,9 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     appMain->GetAudioManager()->KillAllOfType((UInt32)-1);
     NiObjectGarbage::ClearAll();
     delete tes;
+#ifdef VIBLIVION
+    tes = 0;
+#endif
     appMain->FreeAudioManager();
 #if defined(VIBLIVION) && defined(VIBLIVION_SDL)
     // whatever still holds the sound device: its SDL thread must not outlive the game (Switch: fatal after exit)
