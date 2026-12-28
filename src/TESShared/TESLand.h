@@ -194,6 +194,9 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x004C2300 XB1.2.1 0x821F82D0 PC1.2 0x004C2310 PC1.1 - PC1.0 - XB1.0 ?.
     void InitLandscapeLODTexturing();
+#ifdef VIBLIVION
+    static void Shutdown();
+#endif
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004E4D00 XB1.2.1 0x821F7EF0 PC1.2 0x004C0070 PC1.1 0x004B6410 PC1.0 0x004B6540 XB1.0 ?.
     virtual bool SavesBefore(FORM* apGroupFORM);
