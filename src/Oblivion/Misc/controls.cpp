@@ -1,5 +1,6 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Misc/controls.cpp).
 #ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
 #include "OBSE/Hooks_Input.h"
 #endif
 #include "BSHavok/bhkBlendController.h"
@@ -534,6 +535,10 @@ static UInt8 ConsoleKey()
 // Escape, console, screenshot and the fixed number and function keys.
 static bool ReservedControlKey(UInt8 key)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueExtendKeys())
+        return key == 1 || key == 0x29 || (key >= 0x3B && key <= 0x3E) || key == 0xB7;
+#endif
     return (key >= 1 && key <= 9) || key == ConsoleKey() ||
         key == 0xB7 || (key >= 0x3B && key <= 0x3E);
 }
@@ -707,13 +712,31 @@ namespace MenuShortcuts
             (buttons[DEVICE_MOUSE] != Unbound && controls->GetMouseButton(buttons[DEVICE_MOUSE], TF_NORMAL));
     }
 
+    static bool QuestRunning(const char* editorID)
+    {
+        TESForm* form = TESForm::GetFormByEditorID(editorID);
+        TESQuest* quest = form ? dynamic_cast<TESQuest*>(form) : 0;
+        return quest && quest->GetEnabled();
+    }
+
+    bool Active()
+    {
+        // Defer to Toggleable Quantity Prompt (aveTQP) while active so its iDefaultAction
+        // prompt modes, bAutoGiveAway=0 guard, and custom hotkeys are not intercepted.
+        return !QuestRunning("aveTQP") && !QuestRunning("aveTQPConfig");
+    }
+
     SInt32 TransferCount(Controls* controls, SInt32 stack)
     {
+        if (!Active())
+            return -1;
         return Held(controls, TransferOne) ? 1 : Held(controls, TransferAll) ? stack : -1;
     }
 
     SInt32 DropCount(Controls* controls, SInt32 stack)
     {
+        if (!Active())
+            return -1;
         return Held(controls, DropOne) ? 1 : Held(controls, DropAll) ? stack : -1;
     }
 }
@@ -912,6 +935,10 @@ SInt32 Controls::GetPadUserAction(USERACTIONS aeAction, TOGGLE_FLAGS aeToggleFla
 #endif
 {
     // menus read the menu control map; in game each action picks the pad toggle it reacts to
+#ifdef VIBLIVION_OBSE
+    if ((UInt32)aeAction < 0x1D && OBSEHooks::ControlDisabled((UInt32)aeAction))
+        return 0;
+#endif
     if (Interface::GetMenuMode())
     {
         if ((UInt32)aeAction <= UACTN_MENUMODE)
@@ -1032,6 +1059,10 @@ SInt32 Controls::GetUserAction(USERACTIONS aeAction, TOGGLE_FLAGS aeToggleFlags)
 {
     if (aeAction < 0x1D)
     {
+#ifdef VIBLIVION_OBSE
+        if (OBSEHooks::ControlDisabled((UInt32)aeAction))
+            return 0;
+#endif
         SInt32 iretVal = 0;
 #ifdef VIBLIVION_SDL
         for (SInt32 n = 0; n <= DEVICE_JOYRAW; n++)   // the raw column reads its pad, not the controller's
@@ -1161,6 +1192,10 @@ SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 // FUNCTION PC1.2.1 0x00403C90 XB1.2.1 - PC1.2 0x00403CA0 PC1.1 0x004030B0 PC1.0 0x00403010 XB1.0 -.
 SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 {
+#ifdef VIBLIVION_OBSE
+    if (SInt32 iFake = OBSEHooks::InputFakeBufferedKey(pKey))  // MenuTapKey and friends
+        return iFake;
+#endif
 #ifdef VIBLIVION_SDL
     bool bDown;
     if (!port::InputNextKey(*pKey, bDown))
@@ -1169,10 +1204,6 @@ SInt32 Controls::GetBufferedKeyStateChange(UInt32* pKey)
 #else
     if (!pKeyboardDevice)
         return 0;
-#ifdef VIBLIVION_OBSE
-    if (SInt32 iFake = OBSEHooks::InputFakeBufferedKey(pKey))  // MenuTapKey and friends
-        return iFake;
-#endif
     DIDEVICEOBJECTDATA kData;
     DWORD uiCount = 1;
     if (pKeyboardDevice->GetDeviceData(sizeof(kData), &kData, &uiCount, 0) || !uiCount)

@@ -285,6 +285,7 @@ ArchiveFile* Archive::GetFileByFileEntry(BSFileEntry* apFileEntry, UInt32 aiBuff
 
 #ifdef VIBLIVION
 int LooseFileExists(const char* apPath);  // FileFinder.cpp
+UInt32 InvalidateLooseFilesInArchive(Archive* apArchive);  // FileFinder.cpp
 #endif
 
 // Name & args & locals src: OR PDB.
@@ -308,8 +309,10 @@ bool Archive::CheckInvalidateFile(BSFileEntry* apFile, const char* apFileName)
             LARGE_INTEGER archiveTime;
             archiveTime.QuadPart = ArchiveFileTime;
 #ifdef VIBLIVION
-            if (LooseFileExists(pfilename) && _stat(pfilename, &stats) != -1 &&
-                stats.st_mtime > archiveTime.QuadPart)
+            int iLoose = LooseFileExists(pfilename);
+            if (iLoose && (ArchiveManager::bLooseFilesOverrideArchives.uValue.b
+                ? (iLoose > 0 || _stat(pfilename, &stats) != -1)
+                : (_stat(pfilename, &stats) != -1 && stats.st_mtime > archiveTime.QuadPart)))
 #else
             if (_stat(pfilename, &stats) != -1 &&
                 stats.st_mtime > archiveTime.QuadPart)
@@ -1942,10 +1945,14 @@ bool Archive::FindFileInDirectory(UInt32 aiDirectoryIndex,
 UInt32 Archive::FindNewerAndInvalidate()
 {
     UInt32 inumInvalidated = 0;
+#ifdef VIBLIVION
+    if (ArchiveManager::bLooseFilesOverrideArchives.uValue.b)
+        inumInvalidated += InvalidateLooseFilesInArchive(this);
+#endif
     if (!ArchiveManager::pInvalidateDirectoryHashes &&
         !ArchiveManager::pInvalidateFileNameHashes)
     {
-        return 0;
+        return inumInvalidated;
     }
 
     if (QDirStrings() && QFileStrings())
@@ -2081,8 +2088,14 @@ UInt32 Archive::InvalidateOlderFilesByPath(const char* apBasePath,
             bcontinue += InvalidateOlderFilesByPath(apBasePath,
                 ppath, apArchiveTime);
         }
+#ifdef VIBLIVION
+        else if (bdirectoryFound &&
+            (ArchiveManager::bLooseFilesOverrideArchives.uValue.b ||
+             CompareFileTime(&findData.ftLastWriteTime, apArchiveTime) > 0))
+#else
         else if (bdirectoryFound &&
             CompareFileTime(&findData.ftLastWriteTime, apArchiveTime) > 0)
+#endif
         {
             BSHash filenameHash(findData.cFileName, BSHash::HASH_FILENAME);
             if (InvalidateFile(idirectoryIndex, filenameHash, 0))
@@ -2225,6 +2238,9 @@ SettingT<INISettingCollection> ArchiveManager::sMasterArchiveList("sArchiveList:
 // DEST PC1.2.1 0x00A17B30 XB1.2.1 ? PC1.2 0x00A17850 PC1.1 0x009EFC60 PC1.0 0x009DE610 XB1.0 ?.
 // GLOBAL PC1.2.1 0x00B04460 XB1.2.1 ? PC1.2 0x00B04460 PC1.1 0x00AEBBC8 PC1.0 0x00AD5D30 XB1.0 ?. Name src: OR PDB
 SettingT<INISettingCollection> ArchiveManager::bInvalidateOlderFiles("bInvalidateOlderFiles:Archive", true);
+#ifdef VIBLIVION
+SettingT<INISettingCollection> ArchiveManager::bLooseFilesOverrideArchives("bLooseFilesOverrideArchives:Archive", true);
+#endif
 
 // GLOBAL PC1.2.1 0x00B338E0 XB1.2.1 0x82AF11D0 PC1.2 0x00B338E0 PC1.1 0x00AEBB08 PC1.0 0x00AD5CB0 XB1.0 ?. Name src: OR PDB
 BSSimpleList<Archive*>* ArchiveManager::pArchiveList;

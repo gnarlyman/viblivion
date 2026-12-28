@@ -29,6 +29,13 @@ class EnchantmentMenu : public Menu
     void ApplyName();
 #endif
 public:
+#ifdef VIBLIVION_OBSE
+    EditableTextField* MenuQueEditor(Tile*& tile) override
+    {
+        tile = pEnchantmentName;
+        return pNameTextField;
+    }
+#endif
     // Enum src: OR PDB.
     // Type location src: OR PDB.
     enum enumIDs

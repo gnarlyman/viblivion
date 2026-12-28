@@ -2107,10 +2107,14 @@ void CommandTable::Add(CommandInfo* info, CommandReturnType retnType, UInt32 par
 	info->opcode = m_curID;
 	SCRIPT_FUNCTION* slot = Slot(m_curID);
 	ToScriptFunction(*slot, info, m_curID);
+	if (parentPluginOpcodeBase)
+		m_pluginBases[m_curID] = parentPluginOpcodeBase;
 	if (retnType != kRetnType_Default)
 		m_returnTypes[m_curID] = retnType;
 	if (info->flags)
 		m_flags[m_curID] = info->flags;
+	if (parentPluginOpcodeBase)
+		m_parentPlugins[m_curID] = parentPluginOpcodeBase;
 	m_curID++;
 }
 
@@ -2174,6 +2178,14 @@ SCRIPT_FUNCTION* CommandTable::GetByOpcode(UInt32 opcode)
 	return (UInt32)cmd->eOutput == opcode ? cmd : NULL;
 }
 
+UInt32 CommandTable::GetPluginBase(const SCRIPT_FUNCTION* cmd) const
+{
+	if (!cmd)
+		return 0;
+	auto it = m_pluginBases.find(cmd->eOutput);
+	return it == m_pluginBases.end() ? 0 : it->second;
+}
+
 CommandReturnType CommandTable::GetReturnType(const SCRIPT_FUNCTION* cmd)
 {
 	OpcodeReturnTypeMap::iterator iter = m_returnTypes.find(cmd->eOutput);
@@ -2215,6 +2227,14 @@ UInt32 CommandTable::GetRequiredOBSEVersion(const SCRIPT_FUNCTION* cmd)
 	}
 
 	return ver;
+}
+
+PluginInfo* CommandTable::GetParentPlugin(const SCRIPT_FUNCTION* cmd)
+{
+	if (!cmd)
+		return NULL;
+	std::map<UInt32, UInt32>::const_iterator iter = m_parentPlugins.find(cmd->eOutput);
+	return (iter != m_parentPlugins.end()) ? g_pluginManager.GetInfoFromBase(iter->second) : NULL;
 }
 
 bool CommandTable::IsDeprecated(const SCRIPT_FUNCTION* cmd)

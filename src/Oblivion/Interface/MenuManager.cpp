@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/MenuManager.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSHavok/bhkBlendController.h"
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
@@ -441,6 +444,10 @@ Menu* MenuManager::CreateMenuByClass(SInt32 aiMenuClass)
 // FUNCTION PC1.2.1 0x00587550 XB1.2.1 0x822E71D8 PC1.2 0x00587520 PC1.1 0x0057A980 PC1.0 0x0057AB50 XB1.0 ?.
 Tile* MenuManager::ReloadMenu(SInt32 aiMenuClass)
 {
+#ifdef VIBLIVION_OBSE
+    if (auto root = Tile::GetMenuByClass(aiMenuClass))
+        OBSEHooks::MenuQueReload(root->GetMenu());
+#endif
     Menu* pMenu = (Menu*)Tile::GetMenuByClass(aiMenuClass);
     if (pMenu)
         delete pMenu;

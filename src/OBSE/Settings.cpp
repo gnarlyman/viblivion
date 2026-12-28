@@ -17,6 +17,10 @@ bool InitializeSettings() {
 	if (!runtimePath.empty())
 	{
 		s_configPath = runtimePath;
+#ifndef _WIN32
+		if (s_configPath.back() != '/' && s_configPath.back() != '\\')
+			s_configPath.push_back('/');
+#endif
 		s_configPath += OBSEINI;
 
 		_MESSAGE("config path = %s", s_configPath.c_str());

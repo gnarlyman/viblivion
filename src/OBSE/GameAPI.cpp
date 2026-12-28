@@ -291,29 +291,10 @@ static const char* ResolveStringArgument(ScriptEventList* eventList, const char*
 
 	if (stringArg && stringArg[0] == '$' && eventList && eventList->m_pMasterScript)
 	{
-		Script::VariableInfo* varInfo = eventList->m_pMasterScript->GetVariableByName(stringArg + 1);
-		if (varInfo)
-		{
-			SCRIPT_LOCAL* var = eventList->GetVariable(varInfo->data.uiID);
-			if (var)
-				result = StringFromStringVar(var->fValue);
-		}
-	}
-
-	return result;
-}
-
-// Script::ParseParameters, string args: "$var" is replaced by the string_var's text (OBSE's ExtractStringHook)
-void OBSEHooks::ResolveStringArg(char* dest, UInt32 dataLen, ScriptLocals* eventList)
-{
-	if (dataLen && dest[0] == '$' && eventList && eventList->m_pMasterScript)
-	{
-		// local var or quest var?
-		std::string varname(dest + 1);
+		std::string varname(stringArg + 1);
 		std::string::size_type dotPos = varname.find('.');
 		if (dotPos != std::string::npos)
 		{
-			// quest var: look up the quest and its event list
 			TESForm* form = TESForm::GetFormByEditorID(varname.substr(0, dotPos).c_str());
 			TESQuest* quest = OBLIVION_CAST(form, TESForm, TESQuest);
 			if (quest && quest->GetScriptLocals())
@@ -328,19 +309,25 @@ void OBSEHooks::ResolveStringArg(char* dest, UInt32 dataLen, ScriptLocals* event
 		{
 			SCRIPT_LOCAL* var = eventList->GetVariable(varInfo->data.uiID);
 			if (var)
-			{
-				StringVar* strVar = g_StringMap.Get(var->fValue);
-				if (strVar)
-				{
-					auto [string, len] = strVar->GetCString();
-					if (len < 0x100)	// the game's string buffers are 0x200 bytes
-						strcpy_s(dest, len + 1, string);
-				}
-			}
+				result = StringFromStringVar(var->fValue);
 		}
 	}
-	else if (dataLen == 2 && dest[0] == '%' && toupper(dest[1]) == 'E')	// "%e" becomes an empty string
-		dest[0] = 0;
+	else if (stringArg && stringArg[0] == '%' && toupper((unsigned char)stringArg[1]) == 'E' && stringArg[2] == '\0')
+	{
+		result = "";
+	}
+
+	return result;
+}
+
+// Script::ParseParameters, string args: "$var" is replaced by the string_var's text (OBSE's ExtractStringHook)
+void OBSEHooks::ResolveStringArg(char* dest, UInt32 dataLen, ScriptLocals* eventList)
+{
+	if (!dest || !dataLen)
+		return;
+	const char* resolved = ResolveStringArgument(eventList, dest);
+	if (resolved != dest)
+		strncpy_s(dest, 0x100, resolved, _TRUNCATE);
 }
 
 static bool v_ExtractArgsEx(SInt16 numArgs, const ParamInfo * paramInfo, UInt8* &scriptData, Script * scriptObj, ScriptEventList * eventList, va_list args)
@@ -374,18 +361,15 @@ static bool v_ExtractArgsEx(SInt16 numArgs, const ParamInfo * paramInfo, UInt8* 
 				UInt16	len = *((UInt16 *)scriptData);
 				scriptData += 2;
 
-				memcpy(out, scriptData, len);
+				UInt16	copyLen = (len < 0x100) ? len : 0xFF;
+				memcpy(out, scriptData, copyLen);
 				scriptData += len;
 
-				out[len] = 0;
+				out[copyLen] = 0;
 
 				const char* resolved = ResolveStringArgument(eventList, out);
 				if (resolved != out)
-				{
-					UInt32 resolvedLen = strlen(resolved);
-					memcpy(out, resolved, resolvedLen);
-					out[resolvedLen] = 0;
-				}
+					strncpy_s(out, 0x100, resolved, _TRUNCATE);
 			}
 			break;
 
@@ -645,6 +629,11 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 	//extract args
 	while ((strIdx = fmtString.find('%', strIdx)) != -1)
 	{
+		if (strIdx + 1 >= fmtString.length())
+		{
+			fmtString.insert(strIdx, 1, '%');
+			break;
+		}
 		char argType = fmtString.at(strIdx+1);
 		switch (argType)
 		{
@@ -662,7 +651,12 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 				const char* toInsert = StringFromStringVar(strID);
 
 				if (toInsert && toInsert[0])
-					fmtString.insert(strIdx, toInsert);
+				{
+					std::string strVal(toInsert);
+					ConvertLiteralPercents(&strVal);
+					fmtString.insert(strIdx, strVal);
+					strIdx += strVal.length();
+				}
 			}
 			break;
 		case 'r':										//newline
@@ -688,7 +682,18 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 				fmtString.erase(strIdx, 2);
 				double fCharCode = 0;
 				if (args.Arg(args.kArgType_Float, &fCharCode))
-					fmtString.insert(strIdx, 1, (char)fCharCode);
+				{
+					char ch = (char)fCharCode;
+					if (ch == '%')
+					{
+						fmtString.insert(strIdx, "%%");
+						strIdx += 2;
+					}
+					else
+					{
+						fmtString.insert(strIdx, 1, ch);
+					}
+				}
 				else
 					return false;
 			}
@@ -891,32 +896,55 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 				if (!args.Arg(args.kArgType_Float, &data))
 					return false;
 
-				UInt64* hexArg = (UInt64*)(&f[argIdx++]);
-				*hexArg = data;
+				UInt64 hexVal = (UInt64)data;
 				fmtString.erase(strIdx, 2);
 				char width = 0;
 				if (strIdx < fmtString.length())
 				{
-					if (isdigit(fmtString[strIdx]))	//single-digit width specifier optionally follows %x
+					if (isdigit((unsigned char)fmtString[strIdx]))	//single-digit width specifier optionally follows %x
 					{
 						width = fmtString[strIdx];
 						fmtString.erase(strIdx, 1);
 					}
 				}
-				fmtString.insert(strIdx, "%0llX");
+				char hexBuf[32];
 				if (width)
-					fmtString.insert(strIdx + 2, 1, width);
-				strIdx++;
+					snprintf(hexBuf, sizeof(hexBuf), "%0*llX", width - '0', hexVal);
+				else
+					snprintf(hexBuf, sizeof(hexBuf), "%0llX", hexVal);
+				fmtString.insert(strIdx, hexBuf);
+				strIdx += strlen(hexBuf);
 			}
 			break;
 		default:											//float
 			{
-				double data = 0;
-				if (!args.Arg(args.kArgType_Float, &data))
-					return false;
+				size_t specIdx = strIdx + 1;
+				while (specIdx < fmtString.length() && strchr("-+ #0", fmtString[specIdx]))
+					specIdx++;
+				while (specIdx < fmtString.length() && isdigit((unsigned char)fmtString[specIdx]))
+					specIdx++;
+				if (specIdx < fmtString.length() && fmtString[specIdx] == '.')
+				{
+					specIdx++;
+					while (specIdx < fmtString.length() && isdigit((unsigned char)fmtString[specIdx]))
+						specIdx++;
+				}
+				if (specIdx < fmtString.length() && strchr("eEfFgG", fmtString[specIdx]))
+				{
+					double data = 0;
+					if (!args.Arg(args.kArgType_Float, &data))
+						return false;
 
-				f[argIdx++] = data;
-				strIdx++;
+					if (argIdx >= maxArgs)
+						return false;
+					f[argIdx++] = data;
+					strIdx = specIdx + 1;
+				}
+				else
+				{
+					fmtString.insert(strIdx, 1, '%');
+					strIdx += 2;
+				}
 			}
 		}
 	}
@@ -926,7 +954,7 @@ bool ExtractFormattedString(FormatStringArgs& args, char* buffer)
 		buffer[0] = '\0';
 		return true;
 	}
-	else if (sprintf(buffer, fmtString.c_str(), f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18], f[19]) > 0)
+	else if (snprintf(buffer, kMaxMessageLength, fmtString.c_str(), f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14], f[15], f[16], f[17], f[18], f[19]) > 0)
 	{
 		return true;
 	}
@@ -966,7 +994,13 @@ bool ExtractFormatStringArgs(UInt32 fmtStringPos, char* buffer, const ParamInfo 
 		if (!bResult) {
 			DEBUG_PRINT("ExtractFormatStringArgs returns false");
 		}
+		va_end(args);
 		return bResult;
+	}
+
+	if ((UInt16)numArgs <= fmtStringPos) {
+		va_end(args);
+		return false;
 	}
 
 	numArgs -= fmtStringPos + 1;
@@ -976,7 +1010,10 @@ bool ExtractFormatStringArgs(UInt32 fmtStringPos, char* buffer, const ParamInfo 
 	{
 		bExtracted = v_ExtractArgsEx(fmtStringPos, paramInfo, scriptData, scriptObj, eventList, args);
 		if (!bExtracted)
+		{
+			va_end(args);
 			return false;
+		}
 	}
 
 	ScriptFormatStringArgs scriptArgs(numArgs, scriptData, scriptObj, eventList);
@@ -1202,8 +1239,8 @@ void ShowCompilerError(ScriptLineBuffer* lineBuf, const char * fmt, ...)
 	vsprintf_s(errorMsg, 0x200, fmt, args);
 
 	strcat_s(errorHeader, 0x400, errorMsg);
-	Console_Print(errorHeader);
-	_MESSAGE(errorHeader);
+	Console_Print("%s", errorHeader);
+	_MESSAGE("%s", errorHeader);
 
 	va_end(args);
 }

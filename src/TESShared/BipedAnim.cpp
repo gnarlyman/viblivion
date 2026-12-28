@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/BipedAnim.cpp).
 #include "BSHavok/bhkBlendController.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 #include "BSHavok/bhkCharacterController.h"
 #include "BSHavok/bhkCollisionObject.h"
 #include "BSHavok/bhkEntityListener.h"
@@ -1059,7 +1062,15 @@ void BipedAnim::InitNaked(TESRace* apRace, SEX aeSex)
     {
         SInt32 iSlot = objToBone[g_aiRaceBodyPartSlots[j]];
         if (iSlot == -1 || (bone[iSlot].cFlags & 1))
-            SetBipedPart(apRace, apRace->GetPartModel(aeSex, (BIPED_OBJECT)g_aiRaceBodyPartSlots[j]), (BIPED_OBJECT)g_aiRaceBodyPartSlots[j]);
+        {
+            BIPED_OBJECT eBodySlot = (BIPED_OBJECT)g_aiRaceBodyPartSlots[j];
+            TESModel* pPartModel = apRace->GetPartModel(aeSex, eBodySlot);
+#ifdef VIBLIVION_OBSE
+            TESNPC* pNPC = m_pRequester ? dynamic_cast<TESNPC*>(m_pRequester->GetObjectReference()) : 0;
+            pPartModel = OBSEHooks::BlockheadGetBodyModel(apRace, pNPC, aeSex, eBodySlot, pPartModel);
+#endif
+            SetBipedPart(apRace, pPartModel, eBodySlot);
+        }
     }
 }
 
@@ -1555,7 +1566,12 @@ void BipedAnim::AdjustSkinComplexion(NiAVObject* apObj)
                 const char* pSrcName = 0;
                 if (pSource)
                     pSrcName = pSource->GetPlatformSpecificFilename();
+#ifdef VIBLIVION_OBSE
+                if (!OBSEHooks::BlockheadGetBodyAuxFilename(pfilename, sizeof(pfilename), pSrcName, "_n"))
+                    BSShaderManager::GetModifiedTextureFilename(pfilename, pSrcName, "_n");
+#else
                 BSShaderManager::GetModifiedTextureFilename(pfilename, pSrcName, "_n");
+#endif
                 if (pfilename[0])
                 {
                     NiPointer<NiTexture> spMap = BSShaderManager::GetTexture(pfilename, 1, 1);

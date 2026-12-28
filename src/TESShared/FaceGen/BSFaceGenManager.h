@@ -27,6 +27,7 @@ class TESHair;
 class TESEyes;
 class TESModel;
 class TESTexture;
+class TESNPC;
 class BSCriticalSection;
 class NiCamera;
 
@@ -140,6 +141,10 @@ struct FaceGenNpcData
     TESModel* pLeftEye;                            // B8. Name src: OR PDB
     TESModel* pRightEye;                           // BC. Name src: OR PDB
     BS_FACEGEN_LOD eLod;                             // C0. Name src: OR PDB
+#ifdef VIBLIVION_OBSE
+    TESNPC* pNPC;
+    const char* pOrigHeadTex;
+#endif
 };
 
 class NiObjectNET;
@@ -391,6 +396,10 @@ inline FaceGenNpcData::FaceGenNpcData()
     pHeadPartNodeName.RemoveAll();
     bFaceGenTexturing = false;
     eLod = BS_FACEGEN_LOD_NONE;
+#ifdef VIBLIVION_OBSE
+    pNPC = 0;
+    pOrigHeadTex = 0;
+#endif
 }
 
 // Name src: OR PDB.

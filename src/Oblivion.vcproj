@@ -2269,6 +2269,22 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\Ext_Uncapper.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\Ext_Uncapper.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\Commands_AI.cpp"
 				>
 				<FileConfiguration
@@ -2365,6 +2381,22 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\Ext_ConScribe.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\Ext_ConScribe.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\Commands_Creature.cpp"
 				>
 				<FileConfiguration
@@ -2458,6 +2490,22 @@
 			</File>
 			<File
 				RelativePath="OBSE\Commands_Inventory.h"
+				>
+			</File>
+			<File
+				RelativePath="OBSE\Ext_MenuQue.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\Ext_MenuQue.h"
 				>
 			</File>
 			<File
@@ -2909,6 +2957,22 @@
 				>
 			</File>
 			<File
+				RelativePath="OBSE\Ext_Blockhead.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
+			</File>
+			<File
+				RelativePath="OBSE\Ext_Blockhead.h"
+				>
+			</File>
+			<File
 				RelativePath="OBSE\FunctionScripts.cpp"
 				>
 				<FileConfiguration
@@ -3127,6 +3191,18 @@
 			<File
 				RelativePath="OBSE\ParamInfos.h"
 				>
+			</File>
+			<File
+				RelativePath="OBSE\Ext_Builtin.cpp"
+				>
+				<FileConfiguration
+					Name="Release GOG|Win32"
+					>
+					<Tool
+						Name="VCCLCompilerTool"
+						AdditionalOptions="/std:c++20 /permissive"
+					/>
+				</FileConfiguration>
 			</File>
 			<File
 				RelativePath="OBSE\PluginAPI.h"

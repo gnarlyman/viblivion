@@ -33,7 +33,7 @@ static UInt32 AttenCodeForString(const char* str)
 static bool Cmd_GetSoundAttenuation_Execute(COMMAND_ARGS)
 {
 	TESSound* sound = NULL;
-	char whichStr[0x20] = { 0 };
+	char whichStr[0x100] = { 0 };
 	result = -1.0;
 
 	if (ExtractArgs(PASS_EXTRACT_ARGS, &sound, whichStr) && sound) {
@@ -61,7 +61,7 @@ static bool Cmd_GetSoundAttenuation_Execute(COMMAND_ARGS)
 static bool Cmd_SetSoundAttenuation_Execute(COMMAND_ARGS)
 {
 	TESSound* sound = NULL;
-	char whichStr[0x20] = { 0 };
+	char whichStr[0x100] = { 0 };
 	float newAtten = 0.0;
 	result = 0.0;
 

@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/TileImage.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "TESShared/FileIO/FileFinder.h"
 #ifdef XENON
 #include "Oblivion/Misc/XFileCache.h"
@@ -47,6 +50,26 @@ void TileImage::ConvertToActualFilename(const char* apFilename, float& afScale, 
         return;
     char pmessage[0x100] = "";
     strncpy(pfilestring, apFilename, 0x103);
+#ifdef VIBLIVION_OBSE
+    pfilestring[sizeof(pfilestring) - 1] = 0;
+    bool fix = OBSEHooks::MenuQueFixTextureCase();
+    if (fix)
+        for (char* p = pfilestring; *p; ++p)
+            if (*p == '/')
+                *p = '\\';
+    auto starts = [&](const char* prefix) {
+        return !(fix ? _strnicmp(pfilestring, prefix, strlen(prefix)) : strncmp(pfilestring, prefix, strlen(prefix)));
+    };
+    const char* base = starts("Data") ? "" : starts("\\Textures") ? "Data" : starts("Textures") ? "Data\\" :
+        starts("\\Menus") ? "Data\\Textures" : starts("Menus") ? "Data\\Textures\\" :
+        starts("\\") ? "Data\\Textures\\Menus" : "Data\\Textures\\Menus\\";
+    snprintf(pmessage, sizeof(pmessage), "%s%s", base, pfilestring);
+    char* pname = pmessage;
+    while (*pname && (fix ? _strnicmp(pname, "\\Menus\\", 7) : strncmp(pname, "\\Menus\\", 7)))
+        ++pname;
+    if (!*pname)
+        pname = 0;
+#else
     if (strstr(pfilestring, "Data") == pfilestring)
         sprintf(pmessage, "%s", apFilename);
     else if (strstr(pfilestring, "\\Textures") == pfilestring)
@@ -62,6 +85,7 @@ void TileImage::ConvertToActualFilename(const char* apFilename, float& afScale, 
     else
         sprintf(pmessage, "Data\\Textures\\Menus\\%s", apFilename);
     char* pname = strstr(pmessage, "\\Menus\\");
+#endif
     if (pname && (pname += 7) != 0)
     {
         sprintf(pname80, "Data\\Textures\\Menus80\\%s", pname);

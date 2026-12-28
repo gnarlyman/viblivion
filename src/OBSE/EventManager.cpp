@@ -1,5 +1,6 @@
 #include "OBSE/obse_prefix.h"
 #include <list>
+#include <set>
 #include <stdarg.h>
 #include "OBSE/EventManager.h"
 #include "OBSE/ArrayVar.h"
@@ -319,9 +320,36 @@ UInt32 EventManager::EventIDForString(const char* eventStr)
 	return kEventID_INVALID;
 }
 
+void EventCallback::BindFormFilters(bool isInputEvent)
+{
+	scriptFormID = script ? script->GetFormID() : 0;
+	if (isInputEvent) {
+		flags &= ~kFlag_FormFilters;
+		sourceFormID = 0;
+		objectFormID = 0;
+		callingObjFormID = callingObj ? callingObj->GetFormID() : 0;
+	}
+	else {
+		flags |= kFlag_FormFilters;
+		sourceFormID = source ? source->GetFormID() : 0;
+		objectFormID = object ? object->GetFormID() : 0;
+		callingObjFormID = callingObj ? callingObj->GetFormID() : 0;
+	}
+}
+
 bool EventCallback::Equals(const EventCallback& rhs) const
 {
+	if (HasFormFilters() || rhs.HasFormFilters()) {
+		UInt32 lhsScript = scriptFormID ? scriptFormID : (script ? script->GetFormID() : 0);
+		UInt32 rhsScript = rhs.scriptFormID ? rhs.scriptFormID : (rhs.script ? rhs.script->GetFormID() : 0);
+		return (lhsScript == rhsScript &&
+			eventFunction == rhs.eventFunction &&
+			objectFormID == rhs.objectFormID &&
+			sourceFormID == rhs.sourceFormID &&
+			callingObjFormID == rhs.callingObjFormID);
+	}
 	return (script == rhs.script &&
+		eventFunction == rhs.eventFunction &&
 		object == rhs.object &&
 		source == rhs.source &&
 		callingObj == rhs.callingObj);
@@ -389,8 +417,43 @@ struct DeferredCallback
 
 std::list<DeferredCallback> s_deferredCallbacks;
 
+static void PruneDynamicEventCallbacks(bool clearAllDynamicFilters)
+{
+	auto isInvalidDynamicID = [clearAllDynamicFilters](UInt32 formID) -> bool {
+		if (!formID || (formID >> 24) != 0xFF)
+			return false;
+		return clearAllDynamicFilters || LookupFormByID(formID) == NULL;
+	};
+
+	for (UInt32 i = 0; i < s_eventInfos.size(); ++i) {
+		EventInfo* info = s_eventInfos[i];
+		if (!info || !info->callbacks)
+			continue;
+		for (CallbackList::iterator iter = info->callbacks->begin(); iter != info->callbacks->end(); ) {
+			bool stale = (iter->scriptFormID && (LookupFormByID(iter->scriptFormID) == NULL || isInvalidDynamicID(iter->scriptFormID))) ||
+				(iter->HasFormFilters() && (isInvalidDynamicID(iter->sourceFormID) || isInvalidDynamicID(iter->objectFormID) || isInvalidDynamicID(iter->callingObjFormID)));
+			if (stale) {
+				if (iter->IsInUse()) {
+					iter->SetRemoved(true);
+					++iter;
+				}
+				else {
+					iter = info->callbacks->erase(iter);
+				}
+			}
+			else {
+				++iter;
+			}
+		}
+	}
+}
+
 void __stdcall HandleEventForCallingObject(UInt32 id, TESObjectREFR* callingObj, void* arg0, void* arg1)
 {
+	if (id == kEventID_OnNewGame) {
+		ScopedLock lock(s_criticalSection);
+		PruneDynamicEventCallbacks(true);
+	}
 	// nothing registered: the common case, no lock taken
 	if (id >= s_eventInfos.size() || !s_eventInfos[id]->callbacks || s_eventInfos[id]->callbacks->empty())
 		return;
@@ -417,39 +480,52 @@ void __stdcall HandleEventForCallingObject(UInt32 id, TESObjectREFR* callingObj,
 				}
 			}
 			else {
-				// Check filters
-				if (iter->source) {
+				// Check filters by FormID so destroyed forms never dereference dangling vtables
+				if (iter->sourceFormID) {
 					// special-case - check the source filter against the second arg, the attacker
 					if (id == kEventID_OnHealthDamage) {
-						if ((TESObjectREFR*)arg1 != iter->source) {
+						TESObjectREFR* attacker = (TESObjectREFR*)arg1;
+						if (!attacker || attacker->GetFormID() != iter->sourceFormID) {
 							++iter;
 							continue;
 						}
 					}
-					else if (!((TESObjectREFR*)arg0 == iter->source)) {
-						++iter;
-						continue;
+					else {
+						TESObjectREFR* srcRef = (TESObjectREFR*)arg0;
+						if (!srcRef || srcRef->GetFormID() != iter->sourceFormID) {
+							++iter;
+							continue;
+						}
 					}
 				}
 
-				if (iter->callingObj && !(callingObj == iter->callingObj)) {
+				if (iter->callingObjFormID && (!callingObj || callingObj->GetFormID() != iter->callingObjFormID)) {
 					++iter;
 					continue;
 				}
 
-				if (iter->object) {
+				if (iter->objectFormID) {
 					if (id == kEventID_OnMagicEffectHit) {
-						EffectSetting* setting = OBLIVION_CAST(iter->object, TESForm, EffectSetting);
-						if (setting && (UInt32)setting->GetEffectID() != (UInt32)(uintptr_t)arg1) {
+						TESForm* objForm = LookupFormByID(iter->objectFormID);
+						EffectSetting* setting = OBLIVION_CAST(objForm, TESForm, EffectSetting);
+						if (!setting || (UInt32)setting->GetEffectID() != (UInt32)(uintptr_t)arg1) {
 							++iter;
 							continue;
 						}
 					}
-					else if (!(iter->object == (TESForm*)arg1)) {
-						++iter;
-						continue;
+					else {
+						TESForm* argForm = (TESForm*)arg1;
+						if (!argForm || argForm->GetFormID() != iter->objectFormID) {
+							++iter;
+							continue;
+						}
 					}
 				}
+			}
+			Script* handlerScript = iter->scriptFormID ? OBLIVION_CAST(LookupFormByID(iter->scriptFormID), TESForm, Script) : iter->script;
+			if (!handlerScript && !iter->eventFunction) {
+				++iter;
+				continue;
 			}
 			if (GetCurrentThreadId() != g_mainThreadID) {
 				// avoid potential issues with invoking handlers outside of main thread by deferring event handling
@@ -464,8 +540,8 @@ void __stdcall HandleEventForCallingObject(UInt32 id, TESObjectREFR* callingObj,
 				bool bWasInUse = iter->IsInUse();
 				iter->SetInUse(true);
 				s_eventStack.push(eventInfo->name);
-				if (iter->script) {
-					ScriptToken* result = UserFunctionManager::Call(EventHandlerCaller(iter->script, eventInfo, arg0, arg1, callingObj, ignoreNull));
+				if (handlerScript) {
+					ScriptToken* result = UserFunctionManager::Call(EventHandlerCaller(handlerScript, eventInfo, arg0, arg1, callingObj, ignoreNull));
 					// result is unused
 					delete result;
 				}
@@ -521,6 +597,7 @@ bool SetHandler(const char* eventName, EventCallback& handler)
 	}
 
 	if (id < s_eventInfos.size()) {
+		handler.BindFormFilters(id == kEventID_EventKey || id == kEventID_EventControl);
 		EventInfo* info = s_eventInfos[id];
 		// is hook installed for this event type?
 		if (info->installHook) {
@@ -560,6 +637,7 @@ bool EventHandlerExist(const char*  ev, EventCallback& handler){
 	UInt32 eventType = EventIDForString(ev);
 	bool found = false;
 	if (eventType < s_eventInfos.size() && s_eventInfos[eventType]->callbacks) {
+		handler.BindFormFilters(eventType == kEventID_EventKey || eventType == kEventID_EventControl);
 		CallbackList* callbacks = s_eventInfos[eventType]->callbacks;
 		for (CallbackList::iterator iter = callbacks->begin(); iter != callbacks->end(); ++iter ) {
 			if (iter->Equals(handler)) {
@@ -579,9 +657,13 @@ bool RemoveHandler(const char* id, EventCallback& handler)
 	UInt32 eventType = EventIDForString(id);
 	bool bRemovedAtLeastOne = false;
 	if (eventType < s_eventInfos.size() && s_eventInfos[eventType]->callbacks) {
+		handler.BindFormFilters(eventType == kEventID_EventKey || eventType == kEventID_EventControl);
 		CallbackList* callbacks = s_eventInfos[eventType]->callbacks;
 		for (CallbackList::iterator iter = callbacks->begin(); iter != callbacks->end(); ) {
-			if (iter->script == handler.script) {
+			bool scriptMatch = (iter->scriptFormID || handler.scriptFormID)
+				? (iter->scriptFormID == handler.scriptFormID && iter->eventFunction == handler.eventFunction)
+				: (iter->script == handler.script && iter->eventFunction == handler.eventFunction);
+			if (scriptMatch) {
 				bool bMatches = true;
 				if (eventType == kEventID_EventControl || eventType == kEventID_EventKey) {
 					if (handler.object != (TESObjectREFR*)-1 && handler.object != iter->object) {
@@ -594,15 +676,15 @@ bool RemoveHandler(const char* id, EventCallback& handler)
 				}
 				else {
 					if (eventType == kEventID_OnHealthDamage) {
-						if (handler.callingObj && handler.callingObj != iter->object) {	// OnHealthDamage special-casing
+						if (handler.callingObjFormID && handler.callingObjFormID != iter->callingObjFormID) {
 							bMatches = false;
 						}
 					}
-					else if (handler.object && handler.object != iter->object) {
+					else if (handler.objectFormID && handler.objectFormID != iter->objectFormID) {
 						bMatches = false;
 					}
 
-					if (handler.source && handler.source != iter->source) {
+					if (handler.sourceFormID && handler.sourceFormID != iter->sourceFormID) {
 						bMatches = false;
 					}
 				}
@@ -708,6 +790,10 @@ void __stdcall HandleGameEvent(UInt32 eventMask, TESObjectREFR* source, TESForm*
 
 void HandleOBSEMessage(UInt32 msgID, void* data)
 {
+	if (msgID == OBSEMessagingInterface::kMessage_LoadGame) {
+		ScopedLock lock(s_criticalSection);
+		PruneDynamicEventCallbacks(false);
+	}
 	UInt32 eventID = EventIDForMessage(msgID);
 	if (eventID != kEventID_INVALID)
 		HandleEvent(eventID, data, NULL);
@@ -763,42 +849,45 @@ void Tick()
 {
 	ScopedLock lock(s_criticalSection);
 
-	// handle deferred events, Verify used or not used?
+	// handle deferred events
 	if (s_deferredCallbacks.size()) {
-		std::list< std::list<DeferredCallback>::iterator > s_removedCallbacks;
+		std::set<EventInfo*> touchedInfos;
 
-		std::list<DeferredCallback>::iterator iter = s_deferredCallbacks.begin();
-		while (iter != s_deferredCallbacks.end()) {
+		for (std::list<DeferredCallback>::iterator iter = s_deferredCallbacks.begin(); iter != s_deferredCallbacks.end(); ++iter) {
+			touchedInfos.insert(iter->eventInfo);
 			if (!iter->iterator->IsRemoved()) {
 				s_eventStack.push(iter->eventInfo->name);
-				if (iter->iterator->script) {
+				Script* handlerScript = iter->iterator->scriptFormID
+					? OBLIVION_CAST(LookupFormByID(iter->iterator->scriptFormID), TESForm, Script)
+					: iter->iterator->script;
+				if (handlerScript) {
 					ScriptToken* result = UserFunctionManager::Call(
-						EventHandlerCaller(iter->iterator->script, iter->eventInfo, iter->arg0, iter->arg1, iter->callingObj));
+						EventHandlerCaller(handlerScript, iter->eventInfo, iter->arg0, iter->arg1, iter->callingObj));
 					// result is unused
 					delete result;
 				}
-				else {
-					iter->iterator->eventFunction(iter->arg0, iter->arg1, iter->callingObj); //TODO param validation
+				else if (iter->iterator->eventFunction) {
+					iter->iterator->eventFunction(iter->arg0, iter->arg1, iter->callingObj);
 				}
 				s_eventStack.pop();
-
-				if (iter->iterator->IsRemoved()) {
-					s_removedCallbacks.push_back(iter);
-					++iter;
-				}
-				else {
-					iter = s_deferredCallbacks.erase(iter);
-				}
 			}
-		}
-
-		// get rid of any handlers removed during processing above
-		while (s_removedCallbacks.size()) {
-			(*s_removedCallbacks.begin())->eventInfo->callbacks->erase(iter->iterator);
-			s_removedCallbacks.pop_front();
+			iter->iterator->SetInUse(false);
 		}
 
 		s_deferredCallbacks.clear();
+
+		// get rid of any handlers marked removed during deferred processing
+		for (std::set<EventInfo*>::iterator infoIter = touchedInfos.begin(); infoIter != touchedInfos.end(); ++infoIter) {
+			EventInfo* info = *infoIter;
+			if (info && info->callbacks) {
+				for (CallbackList::iterator cbIter = info->callbacks->begin(); cbIter != info->callbacks->end(); ) {
+					if (cbIter->IsRemoved() && !cbIter->IsInUse())
+						cbIter = info->callbacks->erase(cbIter);
+					else
+						++cbIter;
+				}
+			}
+		}
 	}
 
 

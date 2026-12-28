@@ -244,8 +244,15 @@ AssignableStringVarToken::AssignableStringVarToken(UInt32 _id, UInt32 lbound, UI
 {
 	StringVar* strVar = g_StringMap.Get(value.arrID);
 	if (strVar) {
-		upper = (upper > strVar->GetLength()) ? strVar->GetLength() - 1 : upper;
-		substring = strVar->SubString(lower, upper - lower + 1);
+		UInt32 len = strVar->GetLength();
+		if (len > 0 && lower < len) {
+			upper = (upper >= len) ? len - 1 : upper;
+			substring = strVar->SubString(lower, upper - lower + 1);
+		}
+		else {
+			upper = 0;
+			lower = 1;
+		}
 	}
 }
 
@@ -254,8 +261,15 @@ AssignableStringArrayElementToken::AssignableStringArrayElementToken(UInt32 _id,
 {
 	std::string elemStr;
 	if (g_ArrayMap.GetElementString(value.arrID, key, elemStr)) {
-		upper = (upper > elemStr.length()) ? elemStr.length() - 1 : upper;
-		substring = elemStr.substr(lbound, ubound - lbound + 1);
+		UInt32 len = (UInt32)elemStr.length();
+		if (len > 0 && lower < len) {
+			upper = (upper >= len) ? len - 1 : upper;
+			substring = elemStr.substr(lower, upper - lower + 1);
+		}
+		else {
+			upper = 0;
+			lower = 1;
+		}
 	}
 }
 
@@ -399,15 +413,16 @@ bool ScriptToken::GetBool() const
 	case kTokenType_Form:
 		return value.formID ? true : false;
 	case kTokenType_Global:
-		return value.global->GetValue() ? true : false;
+		return (value.global && value.global->GetValue()) ? true : false;
 #if OBLIVION
 	case kTokenType_Array:
 		return value.arrID ? true : false;
 	case kTokenType_NumericVar:
 	case kTokenType_StringVar:
 	case kTokenType_ArrayVar:
+		return (value.var && value.var->fValue) ? true : false;
 	case kTokenType_RefVar:
-		return value.var->fValue ? true : false;
+		return (value.var && *((UInt32*)&value.var->fValue)) ? true : false;
 #endif
 	default:
 		return false;

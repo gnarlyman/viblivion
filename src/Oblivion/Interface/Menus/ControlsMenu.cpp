@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/ControlsMenu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include <mbstring.h>
 #include "Oblivion/AI/PlayerCharacter.h"
 #include "Oblivion/Interface/GamepadUI.h"
@@ -780,6 +783,10 @@ void ControlsMenu::DoIdle()
 // FUNCTION PC1.2.1 0x0059B670 XB1.2.1 ? PC1.2 0x0059B590 PC1.1 0x0058E110 PC1.0 0x0058E310 XB1.0 ?.
 UInt32 ControlsMenu::IsRemappableControl(UInt32 auiControl)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueExtendKeys())
+        return auiControl <= 16 || (auiControl >= 18 && auiControl <= 28);
+#endif
     if (auiControl == 0 || auiControl == 1 || auiControl == 2 || auiControl == 3 || auiControl == 4
         || auiControl == 5 || auiControl == 6 || auiControl == 7 || auiControl == 8 || auiControl == 9
         || auiControl == 10 || auiControl == 11 || auiControl == 12 || auiControl == 13 || auiControl == 14
@@ -1718,6 +1725,10 @@ static const char* GetDetectedControllerType()
 // The hotkeys keep their keys (Controls::SetControl refuses 1-8 and F1-F4): their keyboard cells only show them.
 static bool IsHotkeyAction(SInt32 aiAction)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::MenuQueExtendKeys())
+        return aiAction == 17;
+#endif
     return aiAction >= UACTN_QUICKMENU && aiAction <= UACTN_QUICK8;
 }
 

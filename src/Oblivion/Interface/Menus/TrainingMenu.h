@@ -70,6 +70,12 @@ public:
     virtual void DoIdle();
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x005DD4B0 XB1.2.1 0x82363008 PC1.2 0x005DD2A0 PC1.1 0x005CEFE0 PC1.0 0x005CF160 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
+    static Tile* Create(Actor* actor, TESSkill* skill, int level, int cost);
+    TESSkill* TrainingSkill() const { return pSkill; }
+    int TrainingLevel() const { return iMaxTrain; }
+    int TrainingCost() const { return iCost; }
+#endif
     static Tile* Create(Actor* apActor);
 };
 

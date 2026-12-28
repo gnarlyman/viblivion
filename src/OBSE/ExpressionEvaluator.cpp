@@ -65,9 +65,10 @@ void ExpressionEvaluator::Error(const char* fmt, Operator* tok, ...)
 
 	char	errorMsg[0x400];
 	vsprintf_s(errorMsg, 0x400, fmt, args);
+	va_end(args);
 	char	errorMsgTok[0x400];
 	if (tok != nullptr) {
-		sprintf_s(errorMsgTok, 0x400, "Operator %s", tok->symbol);
+		sprintf_s(errorMsgTok, 0x400, "Operator %s", tok->symbol ? tok->symbol : "<unknown>");
 	}
 	else {
 		sprintf_s(errorMsgTok, 0x400, "<unknow>");
@@ -88,6 +89,7 @@ void ExpressionEvaluator::Error(const char* fmt, ScriptToken* tok, ...)
 
 	char	errorMsg[0x400];
 	vsprintf_s(errorMsg, 0x400, fmt, args);
+	va_end(args);
 	char	errorMsgTok[0x400];
 	SCRIPT_FUNCTION*  cmd = nullptr;
 	if(tok != nullptr){
@@ -98,10 +100,13 @@ void ExpressionEvaluator::Error(const char* fmt, ScriptToken* tok, ...)
 			sprintf_s(errorMsgTok, 0x400, "Evaluating Form %s : %08X", edid ? edid : "<No EDID>", form ? form->GetFormID() : NULL );
 		}
 		else if (tok->Type() == Token_Type::kTokenType_Ref ){
-			sprintf_s(errorMsgTok, 0x400, "Evaluating Reference %08X  %s", tok->GetFormID(), tok->GetRefVariable()->cEditorID.m_data);
+			Script::RefVariable* refVar = tok->GetRefVariable();
+			const char* refEdid = (refVar && refVar->cEditorID.m_data) ? refVar->cEditorID.m_data : "<No EDID>";
+			sprintf_s(errorMsgTok, 0x400, "Evaluating Reference %08X  %s", tok->GetFormID(), refEdid);
 		}
 		else if(tok->Type() == kTokenType_Operator){
-			sprintf_s(errorMsgTok, 0x400, "Operator %s", tok->GetOperator()->symbol);			
+			Operator* op = tok->GetOperator();
+			sprintf_s(errorMsgTok, 0x400, "Operator %s", (op && op->symbol) ? op->symbol : "<unknown>");
 		}
 		else {
 			sprintf_s(errorMsgTok, 0x400, "<unknow>");
@@ -131,8 +136,8 @@ void ExpressionEvaluator::PrintStackTrace() {
 	while (eval) {
 		sprintf_s(output, sizeof(output), "  %s @%04X script %08X", CommandNameAt(eval->script, eval->m_baseOffset),
 			eval->m_baseOffset, eval->script ? eval->script->GetFormID() : 0);
-		_MESSAGE(output);
-		Console_Print(output);
+		_MESSAGE("%s", output);
+		Console_Print("%s", output);
 
 		eval = eval->m_parent;
 	}
@@ -154,35 +159,40 @@ SInt8 ExpressionEvaluator::ReadSignedByte()
 
 UInt16 ExpressionEvaluator::Read16()
 {
-	UInt16 data = *((UInt16*)m_data);
+	UInt16 data;
+	memcpy(&data, m_data, sizeof(data));
 	m_data += 2;
 	return data;
 }
 
 SInt16 ExpressionEvaluator::ReadSigned16()
 {
-	SInt16 data = *((SInt16*)m_data);
+	SInt16 data;
+	memcpy(&data, m_data, sizeof(data));
 	m_data += 2;
 	return data;
 }
 
 UInt32 ExpressionEvaluator::Read32()
 {
-	UInt32 data = *((UInt32*)m_data);
+	UInt32 data;
+	memcpy(&data, m_data, sizeof(data));
 	m_data += 4;
 	return data;
 }
 
 SInt32 ExpressionEvaluator::ReadSigned32()
 {
-	SInt32 data = *((SInt32*)m_data);
+	SInt32 data;
+	memcpy(&data, m_data, sizeof(data));
 	m_data += 4;
 	return data;
 }
 
 double ExpressionEvaluator::ReadFloat()
 {
-	double data = *((double*)m_data);
+	double data;
+	memcpy(&data, m_data, sizeof(data));
 	m_data += sizeof(double);
 	return data;
 }
@@ -321,7 +331,7 @@ bool ExpressionEvaluator::ExtractFormatStringArgs(va_list varArgsIn, UInt32 fmtS
 	va_list& varArgs = kArgs.list;
 	// first simply evaluate all arguments, whether intended for fmt string or cmd args
 	if (ExtractArgs()) {
-		if (NumArgs() < fmtStringPos) {
+		if (NumArgs() <= fmtStringPos) {
 			// uh-oh.
 			return false;
 		}
@@ -406,10 +416,7 @@ bool ExpressionEvaluator::ConvertDefaultArg(ScriptToken* arg, const ParamInfo* i
 		const char* str = arg->GetString();
 		if (str) {
 			char* out = va_arg(varArgs, char*);
-#pragma warning(push)
-#pragma warning(disable: 4996)
-			strcpy(out, str);
-#pragma warning(pop)
+			strncpy_s(out, 0x100, str, _TRUNCATE);
 		}
 		else {
 			return false;
@@ -807,6 +814,17 @@ ScriptToken* ExpressionEvaluator::Evaluate()
 				Error("Unknown command return type %d while executing command in ExpressionEvaluator::Evaluate()", oldToken, retnType);
 			}
 			delete oldToken;
+		}
+
+		if (!curToken)
+		{
+			*m_opcodeOffsetPtr = m_data - m_scriptData;
+			while (operands.size())
+			{
+				delete operands.top();
+				operands.pop();
+			}
+			return NULL;
 		}
 
 		if (!(curToken->Type() == kTokenType_Operator))

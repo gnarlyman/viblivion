@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESObjectBOOK.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include <float.h>
 #include <malloc.h>
 #include "Oblivion/AI/PlayerCharacter.h"
@@ -71,7 +74,11 @@ void TESObjectBOOK::InitItem()
     {
         TESScriptableForm::InitItem(this);
         TESEnchantableForm::InitItem(this);
+#ifdef VIBLIVION_OBSE
+        if (Data.eTeaches != -1 && !OBSEHooks::MenuQueStoredSkill((UInt8)Data.eTeaches))
+#else
         if (Data.eTeaches != -1)
+#endif
         {
             SInt32 eskill = ActorValue::ToActorValue(ActorValue::SKILL, Data.eTeaches);
             if (eskill < 0x0C || eskill > 0x21)
@@ -216,10 +223,17 @@ bool TESObjectBOOK::Activate(TESObjectREFR* apItemActivated, TESObjectREFR* apAc
         if (pActor == pPlayer)
         {
             pPlayer->IncMiscStat(PlayerCharacter::MSL_BOOKS_READ, 1);
+#ifdef VIBLIVION_OBSE
+            auto pskill = OBSEHooks::MenuQueStoredSkill((UInt8)Data.eTeaches);
+            if (pskill && OBSEHooks::MenuQueSkillLevel(pskill, true) < 100)
+            {
+                pPlayer->IncMiscStat(PlayerCharacter::MSL_SKILL_BOOKS_READ, 1);
+#else
             if (GetTeaches() != ActorValue::SKILL_NONE && pPlayer->GetBaseActorValue(GetTeaches()) < 100)
             {
                 pPlayer->IncMiscStat(PlayerCharacter::MSL_SKILL_BOOKS_READ, 1);
                 TESSkill* pskill = pDataHandler->GetSkill(ActorValue::ToArrayIndex(ActorValue::SKILL, GetTeaches()));
+#endif
                 if (pskill)
                     pPlayer->AdvanceSkill(pskill, 1, 1);
                 SetTeaches(ActorValue::SKILL_NONE);

@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/GenericMenu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "Oblivion/Interface/Interface.h"
 #include "Oblivion/Interface/InterfaceManager.h"
 #include "Oblivion/Interface/Menus/GenericMenu.h"
@@ -58,6 +61,9 @@ void GenericMenu::Close(SInt32 aiID)
 // FUNCTION PC1.2.1 0x005A3D80 XB1.2.1 0x8230F730 PC1.2 0x005A3C30 PC1.1 0x005963E0 PC1.0 0x005965E0 XB1.0 ?.
 void GenericMenu::DoClick(SInt32 aiID, Tile* apTarget)
 {
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueGenericClick(this, aiID);
+#endif
     if ((SInt32)aiID <= 0)
         return;
     SInt32 pusers[21] = {
@@ -165,6 +171,10 @@ bool GenericMenu::Create(const char* axXMLFilename, void (*afpResult)(), bool ab
         BSStringT<char> xpath;
         xpath.SPrintF("%s\\%s", "Data\\Menus\\Generic", axXMLFilename);
         Tile* ptile = pin->GetMenusRoot()->ReadFile(xpath.m_data);
+#ifdef VIBLIVION_OBSE
+        if (!ptile)
+            return false;
+#endif
         Menu* pmenu = ptile->GetMenu();
         if (!pmenu)
             return false;

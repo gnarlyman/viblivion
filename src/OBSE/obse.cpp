@@ -7,6 +7,8 @@
 #include "OBSE/Serialization.h"
 #include "OBSE/InternalSerialization.h"
 #include "OBSE/PluginManager.h"
+#include "OBSE/Ext_ConScribe.h"
+#include "OBSE/Ext_Uncapper.h"
 #include "OBSE/ThreadLocal.h"
 #include "OBSE/EventManager.h"
 #include "OBSE/StringVar.h"
@@ -37,13 +39,23 @@ void OBSEHooks::Init()
 	flow[FLOW_LONG - FLOW_BEGIN].pShortName = "string_var";
 	flow[FLOW_FLOAT - FLOW_BEGIN].pShortName = "array_var";
 
-	CommandTable::Init();
 	Init_CoreSerialization_Callbacks();
 	ThreadLocalData::Init();
 	EventManager::Init();
+	CommandTable::Init();
 
 	s_initialized = true;
 	_MESSAGE("OBSE: %d script commands", g_scriptCommands.GetMaxID() - 0x1000);
+}
+
+bool OBSEHooks::ConsoleCaptureEnabled()
+{
+	return ConScribe_IsCapturing();
+}
+
+void OBSEHooks::ConsolePrint(const char* apText)
+{
+	ConScribe_OnConsolePrint(apText);
 }
 
 void OBSEHooks::OnFrame()
@@ -67,6 +79,11 @@ void OBSEHooks::OnFrame()
 		InventoryReference::Clean();
 
 	EventManager::Tick();
+}
+
+bool OBSEHooks::IsUncapperActive()
+{
+	return ElysUncapper_IsActive();
 }
 
 SCRIPT_FUNCTION* OBSEHooks::GetFunctionDef(UInt32 auiOpcode)

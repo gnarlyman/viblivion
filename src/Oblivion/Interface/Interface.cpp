@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Interface.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "BSShader/GethitShader.h"
 #ifdef XENON
 #include "Oblivion/Misc/XNotifyListener.h"
@@ -1877,10 +1880,42 @@ void Interface::ToggleDebugTextVisible()
     }
 }
 
+#ifdef VIBLIVION_OBSE
+static void CaptureConsoleLine(const char* apFormat, va_list aArgs)
+{
+    if (!apFormat || !OBSEHooks::ConsoleCaptureEnabled())
+        return;
+
+    char acLine[1024];
+    va_list kCopy;
+    va_copy(kCopy, aArgs);
+    int iLength = vsnprintf(acLine, sizeof(acLine), apFormat, kCopy);
+    va_end(kCopy);
+    if (iLength < 0)
+        return;
+    if ((size_t)iLength < sizeof(acLine))
+        OBSEHooks::ConsolePrint(acLine);
+    else
+    {
+        std::vector<char> kLine((size_t)iLength + 1);
+        vsnprintf(kLine.data(), kLine.size(), apFormat, aArgs);
+        OBSEHooks::ConsolePrint(kLine.data());
+    }
+}
+#endif
+
 // Name src: FNV PDB.
 // FUNCTION PC1.2.1 0x0057C370 XB1.2.1 0x822D3E70 PC1.2 0x0057C270 PC1.1 0x0056FFC0 PC1.0 0x005701C0 XB1.0 ?.
 void Interface::PrintLine(BSStringT<char> aFormat, ...)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::QConsoleOutputSuppressed())
+        return;
+    va_list kArgs;
+    va_start(kArgs, aFormat);
+    CaptureConsoleLine(aFormat.m_data, kArgs);
+    va_end(kArgs);
+#endif
     if (InterfaceManager::Instance(false, true) && InterfaceManager::Instance(false, true)->GetCursor())
     {
         if ((MenuConsole::Instance(false) && MenuConsole::Instance(true)->IsVisible())
@@ -2017,6 +2052,12 @@ void Interface::PrintLine(const char* apString, ...)
 #ifdef VIBLIVION_OBSE
     if (OBSEHooks::QConsoleOutputSuppressed())  // OBSE's ToggleConsoleOutput
         return;
+    {
+        va_list kArgs;
+        va_start(kArgs, apString);
+        CaptureConsoleLine(apString, kArgs);
+        va_end(kArgs);
+    }
 #endif
 #ifdef VIBLIVION
     {
@@ -2186,6 +2227,9 @@ bool Interface::ShowText(const char* apString, TESGameSoundHandle* apHandle, SIn
     if (OBSEHooks::QUIMessagesSuppressed())  // OBSE's ToggleUIMessages
         return false;
 #endif
+#ifdef VIBLIVION_OBSE
+    afShowSeconds = OBSEHooks::MenuQueDuration(afShowSeconds);
+#endif
     float fDisplayTime = 0.0f;
     if (afShowSeconds > 0.0f)
         fDisplayTime = afShowSeconds;
@@ -2205,6 +2249,10 @@ bool Interface::ShowText(const char* apString, TESGameSoundHandle* apHandle, SIn
 // FUNCTION PC1.2.1 0x0057ADD0 XB1.2.1 0x822D65F8 PC1.2 0x0057ACD0 PC1.1 0x0056E0A0 PC1.0 0x0056E2A0 XB1.0 ?.
 bool Interface::ShowNotify(const char* apString, float afShowSeconds, const char* apIconFilename, const char* apSoundName)
 {
+#ifdef VIBLIVION_OBSE
+    if (OBSEHooks::QUIMessagesSuppressed())  // OBSE's ToggleUIMessages
+        return false;
+#endif
     float fTempDisplayTime;
     float fDisplayTime = (afShowSeconds <= 0.0f)
         ? (fTempDisplayTime = strlen(apString) * fNoticeTextTimePerCharacter.uValue.f,

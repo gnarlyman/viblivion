@@ -8,6 +8,8 @@
 struct OBSEAccess
 {
 	// interface
+	OBSE_FIELD(Reticle, InterfaceManager, pTargetReticle)
+	OBSE_FIELD(CursorPosition, InterfaceManager, sCursorPos)
 	OBSE_FIELD(Tile_xTraits, Tile, xTraits)
 	OBSE_FIELD(TileValue_bIsNumber, Tile::Value, bIsNumber)
 	OBSE_FIELD(MessageMenu_pText, MessageMenu, pText)
@@ -82,6 +84,7 @@ struct OBSEAccess
 	OBSE_FIELD(PlayerCharacter_fSkillAdvancementUses, PlayerCharacter, fSkillAdvancementUses)
 	template <class C, class... A> static float MagicCaster_GetMagicEffectivenessModifier(C* o, A... a) { return o->GetMagicEffectivenessModifier(a...); }
 	template <class C> static void RaceSexMenu_UpdatePlayerBody() { C::UpdatePlayerBody(); }
+	template <class C> static auto& RaceSexMenu_pNameTextField(C* o) { return o->pNameTextField; }
 
 	// magic effects
 	OBSE_FIELD(EffectSetting_data, EffectSetting, data)

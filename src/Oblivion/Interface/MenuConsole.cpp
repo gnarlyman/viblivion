@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/MenuConsole.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include "Gamebryo2.0/CORELIBS/NiMain/NiMaterialProperty.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiNode.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiTArray.h"
@@ -105,6 +108,9 @@
 #include "Oblivion/Misc/Main.h"
 #include "Oblivion/Misc/controls.h"
 #include "Port/Platform.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 
 // GLOBAL PC1.2.1 0x00B13980 XB1.2.1 ? PC1.2 0x00B13980 PC1.1 0x00AD4468 PC1.0 0x00ABEE78 XB1.0 ?. Name src: OR PDB
 SInt32 iConsoleLineSpacing = 35;
@@ -723,6 +729,9 @@ bool MenuConsole::Idle(SInt32 aiKey)
         InterfaceManager* pim = InterfaceManager::Instance(0, 1);
         ScrollBy(xStrings.GetSize());
         PrintLine(pubuf);
+#ifdef VIBLIVION_OBSE
+        OBSEHooks::ConsolePrint(pubuf);
+#endif
         BSStringT<char> xstr(pubuf);
         xInputs.AddHead(xstr);
         iInputsPos = 0;
@@ -774,6 +783,9 @@ bool MenuConsole::Idle(SInt32 aiKey)
             Menu::RemoveFromXMLArchive("Data\\Menus\\strings.xml", 0);
             Tile* pStrings = pim->GetMenusRoot()->ReadFile("Data\\Menus\\strings.xml");
             pStrings->SetParent(0, 0);
+#ifdef VIBLIVION_OBSE
+            OBSEHooks::MenuQueLoadStrings(pStrings);
+#endif
             pim->pStringRoot = pStrings;
         }
         else if (!_mbsnbicmp((unsigned char*)pubuf, (unsigned char*)"reload HUDReticle", 0x11))
@@ -925,6 +937,22 @@ bool MenuConsole::Idle(SInt32 aiKey)
                 BSFile* pfile = new BSFile(pfilename, NiFile::READ_ONLY, 0x2800, false);
                 if (pfile && pfile->Open(false, false))
                 {
+#ifdef VIBLIVION
+                    UInt32 uiFileSize = pfile->GetFileSize();
+                    std::string kRaw(uiFileSize, '\0');
+                    if (uiFileSize)
+                        kRaw.resize(pfile->ReadF(&kRaw[0], uiFileSize));
+                    std::vector<std::string> kLines;
+                    ParseTextLines(kRaw.c_str(), kLines, false, false);
+                    for (size_t i = 0; i < kLines.size(); ++i)
+                    {
+                        Interface::PrintLine("> %s", kLines[i].c_str());
+                        Script pScript;
+                        pScript.SetTemporary();
+                        pScript.SetText(kLines[i].c_str());
+                        pScript.CompileAndRun(pConsoleCompiler, SYSTEM_WINDOW_COMPILER, 0);
+                    }
+#else
                     char pstring[0xA28];
                     while (pfile->GetLine(pstring, 0xA28, '\r'))
                     {
@@ -942,6 +970,7 @@ bool MenuConsole::Idle(SInt32 aiKey)
                             pScript.CompileAndRun(pConsoleCompiler, SYSTEM_WINDOW_COMPILER, 0);
                         }
                     }
+#endif
                 }
                 else
                     Interface::PrintLine("The file '%s' could not be opened.", pfilename);
