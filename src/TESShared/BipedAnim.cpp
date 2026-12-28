@@ -430,6 +430,24 @@ void BipedAnim::AttachToSkeleton(NiNode* apSkeleton, NiNode* apNode, NiNode* apP
 
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00478A40 XB1.2.1 0x821A6680 PC1.2 0x00478880 PC1.1 0x00471DA0 PC1.0 0x00471E60 XB1.0 ?.
+#ifdef VIBLIVION
+BSFaceGenModel* BipedAnim::LoadHelmetFaceGen(const char* apModelPath)
+{
+    if (!apModelPath || !apModelPath[0])
+        return 0;
+    const char* pPrefix = XENON_DATA_ROOT "Data\\Meshes\\";
+    size_t uiPrefixLen = strlen(pPrefix);
+    size_t uiPathLen = strlen(apModelPath);
+    if (uiPrefixLen + uiPathLen >= 260)
+        return 0;
+    BSStringT<char> fileEGM;
+    char filename[260];
+    memcpy(filename, pPrefix, uiPrefixLen);
+    memcpy(filename + uiPrefixLen, apModelPath, uiPathLen + 1);
+    return BSFaceGenManager::GetFaceGenModel(BSFaceGenManager::GetAsEGMFile(fileEGM, filename), 0, 0, 0, true, false);
+}
+#endif
+
 BSFaceGenModel* BipedAnim::LoadHelmetFaceGen()
 {
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
@@ -516,6 +534,10 @@ BipedAnim::BipedAnim(TESObjectREFR* apRef, NiNode* apNode)
 // FUNCTION PC1.2.1 0x0047AB80 XB1.2.1 0x821A2C40 PC1.2 0x0047A9C0 PC1.1 0x00472100 PC1.0 0x004721C0 XB1.0 ?.
 BipedAnim::~BipedAnim() throw()
 {
+#ifdef VIBLIVION
+    if (pModelLoader && m_pRequester)
+        pModelLoader->CancelHelmet(m_pRequester, this);
+#endif
     RemoveAllParts();
 }
 
@@ -1753,9 +1775,10 @@ void BipedAnim::AttachSkinnedObject(NiNode* apNode, NiNode* apParentNode, BIPED_
 // Clones the helmet model for the face and resets its local transform.
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x004792F0 XB1.2.1 0x821A69D0 PC1.2 0x00479130 PC1.1 - PC1.0 - XB1.0 ?.
-NiNode* BipedAnim::CloneHelmet(BSFaceGenModel* apfgModel, NiNode* apNode)
+#ifdef VIBLIVION
+NiNode* BipedAnim::CloneHelmetNode(BSFaceGenModel* apfgModel, NiNode* apNode)
 {
-    if (!object[1].pPartClone && apfgModel && apNode)
+    if (apfgModel && apNode)
     {
         BSCloningProcess cloneData(1.0f);
         NiPointer<NiAVObject> spdeepCopy;
@@ -1779,6 +1802,40 @@ NiNode* BipedAnim::CloneHelmet(BSFaceGenModel* apfgModel, NiNode* apNode)
     }
     return 0;
 }
+#endif
+
+NiNode* BipedAnim::CloneHelmet(BSFaceGenModel* apfgModel, NiNode* apNode)
+{
+#ifdef VIBLIVION
+    if (!object[1].pPartClone)
+        return CloneHelmetNode(apfgModel, apNode);
+    return 0;
+#else
+    if (!object[1].pPartClone && apfgModel && apNode)
+    {
+        BSCloningProcess cloneData(1.0f);
+        NiPointer<NiAVObject> spdeepCopy;
+        NiObject* pClone;
+        if (HasMorpherController(apNode))
+        {
+            spdeepCopy = tes->CreateDeepCopySameTextures(apNode, cloneData);
+            pClone = spdeepCopy;
+        }
+        else
+            pClone = apNode->Clone(cloneData);
+        if (pClone)
+        {
+            if (NiRTTI::IsObjectOfRTTIType(&BSFadeNode::ms_RTTI, pClone))
+                ((BSFadeNode*)pClone)->SetLODMultType(NiBSLODNode::LOD_MULT_ACTOR_BODY_PART);
+            ((NiAVObject*)pClone)->RemoveExtraData("REF");
+            ((NiAVObject*)pClone)->SetTranslate(NiPoint3::ZERO);
+            ((NiAVObject*)pClone)->SetRotate(NiMatrix3::IDENTITY);
+            return (NiNode*)pClone;
+        }
+    }
+    return 0;
+#endif
+}
 
 // FUNCTION PC1.2.1 0x00478400 XB1.2.1 ? PC1.2 0x00478220 PC1.1 0x004718F0 PC1.0 0x00471990 XB1.0 ?.
 NiTPointerMap<NiObject*, NiObject*>::NiTPointerMap(UInt32 hashSize)
@@ -1790,7 +1847,11 @@ NiTPointerMap<NiObject*, NiObject*>::NiTPointerMap(UInt32 hashSize)
 // FUNCTION PC1.2.1 0x0047B7D0 XB1.2.1 0x821A6B40 PC1.2 0x0047B610 PC1.1 0x004746A0 PC1.0 0x00474730 XB1.0 ?.
 void BipedAnim::AttachHelmet(BSFaceGenModel* apfgModel, NiNode* apNode)
 {
+#ifdef VIBLIVION
+    if (apfgModel && apNode && object[1].pParent && root)
+#else
     if (apfgModel && apNode)
+#endif
     {
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
         // 1.2 change: the loaded helmet is attached directly instead of a clone.
