@@ -654,8 +654,13 @@ void MiddleHighProcess::CastAbility(MagicCaster* apCaster, SpellItem* apSpell, b
 void MiddleHighProcess::SetTarget(TESObjectREFR* apRef)
 {
     pTarget = apRef;
+#ifdef VIBLIVION
+    if (apRef && !(pDataHandler && pDataHandler->GetClearingData()))
+        apRef->SetTargeted(true);
+#else
     if (apRef)
         apRef->SetTargeted(true);
+#endif
     if (!pTarget && !bCompleteMovement)
         EndMoveMessage((Actor*)apRef);
 }
