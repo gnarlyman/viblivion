@@ -297,6 +297,9 @@
 #include "TESShared/TESObjectTREE.h"
 #include "TESShared/TESObjectWEAP.h"
 #include "TESShared/TESPathGrid.h"
+#ifdef VIBLIVION
+#include "TESShared/TESPathGridPoint.h"
+#endif
 #include "TESShared/TESQualityForm.h"
 #include "TESShared/TESQuest.h"
 #include "TESShared/TESQuestTarget.h"
@@ -5025,6 +5028,11 @@ TES::~TES()
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 change: the distant model texture lists and fade node data are freed.
 	TESBoundObject::DeleteDistantModelTextureLists();
 	BSFadeNode::Shutdown();
+#ifdef VIBLIVION
+	TESPathGridPoint::Shutdown();
+	TESPathGrid::Shutdown();
+	TESObjectLAND::Shutdown();
+#endif
 #endif
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
 	delete pTextureMap;
