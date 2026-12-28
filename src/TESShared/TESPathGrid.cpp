@@ -307,6 +307,14 @@ TESPathGrid::~TESPathGrid()
     }
 }
 
+#ifdef VIBLIVION
+void TESPathGrid::Shutdown()
+{
+    TESPathGrid::spRootDrawNode = 0;
+    TESPathGrid::spVCProperty = 0;
+}
+#endif
+
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x004E4BD0 XB1.2.1 0x822253C8 PC1.2 0x004E4B20 PC1.1 0x004DAB80 PC1.0 0x004DAD30 XB1.0 ?.
 void TESPathGrid::InitializeData()

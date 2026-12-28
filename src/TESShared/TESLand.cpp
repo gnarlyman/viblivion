@@ -513,6 +513,13 @@ TESObjectLAND::~TESObjectLAND()
     TESForm::ClearData();
 }
 
+#ifdef VIBLIVION
+void TESObjectLAND::Shutdown()
+{
+    TESObjectLAND::spDefTexProp = 0;
+}
+#endif
+
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x004BF0E0 XB1.2.1 0x821F44A8 PC1.2 0x004BF020 PC1.1 0x004B6090 PC1.0 0x004B61B0 XB1.0 ?.
 TESForm* TESObjectLAND::CreateDuplicateForm(bool abCreateEditorID, NiTPointerMap<TESForm*, TESForm*>* apCopyMap)

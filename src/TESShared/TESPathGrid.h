@@ -267,6 +267,9 @@ public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004E76D0 XB1.2.1 0x82227F68 PC1.2 0x004E7520 PC1.1 0x004DCE60 PC1.0 0x004DD080 XB1.0 ?.
     static void SetDrawGridsFlag(bool abVal);
+#ifdef VIBLIVION
+    static void Shutdown();
+#endif
 public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004E6DF0 XB1.2.1 ? PC1.2 0x004E6C40 PC1.1 0x004DCBE0 PC1.0 0x004DCE00 XB1.0 ?.

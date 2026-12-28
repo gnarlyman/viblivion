@@ -5392,6 +5392,12 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
         (NiDX9Renderer::LOSTDEVICENOTIFYFUNC)BSShader_vfunc_26_True);
     Renderer::Kill(true);
     FileFinder::Close();
+#ifdef VIBLIVION
+    {
+        extern NiPointer<NiRefObject> g_spWaypointMarker;
+        g_spWaypointMarker = 0;
+    }
+#endif
     spTexturePalette = 0;
     NiStaticDataManager::Shutdown();
 #if defined(_WIN32) && defined(VIBLIVION)
@@ -6213,6 +6219,12 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     WriteBlendSettings();
     Renderer::Kill(true);
     FileFinder::Close();
+#ifdef VIBLIVION
+    {
+        extern NiPointer<NiRefObject> g_spWaypointMarker;
+        g_spWaypointMarker = 0;
+    }
+#endif
     spTexturePalette = 0;
     NiStaticDataManager::Shutdown();
     if (g_pSecondaryHeap)

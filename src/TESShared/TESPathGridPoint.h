@@ -61,6 +61,9 @@ public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004E82E0 XB1.2.1 0x82229720 PC1.2 0x004E8150 PC1.1 0x004DE080 PC1.0 0x004DE2A0 XB1.0 ?.
     void DrawPoint(class TESPathGrid* apParentGrid, bool abDrawAllConnect);
+#ifdef VIBLIVION
+    static void Shutdown();
+#endif
 
 private:
     // GLOBAL PC1.2.1 0x00B36080 XB1.2.1 ? PC1.2 0x00B36080 PC1.1 0x00AF3880 PC1.0 0x00ADB5A8 XB1.0 ?. Name src: OR PDB
