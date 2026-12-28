@@ -1799,6 +1799,9 @@ void TESObjectREFR::SetTravelHorse(TESObjectREFR* apRef)
         TESCreature* pCreature = (TESCreature*)apRef->GetObjectReference();
         if (!pCreature || pCreature->Data.eType != 4)
             return;
+#ifdef VIBLIVION
+        apRef->SetTargeted(true);
+#endif
     }
     m_Extra.SetTravelHorse(apRef);
 }
@@ -3248,6 +3251,10 @@ TESObjectREFR::~TESObjectREFR()
         {
             if (GetTargeted())
                 g_processManager.ReferDestructorNullOut(this);
+#ifdef VIBLIVION
+            ExtraTravelHorse::ClearTravelHorse(this);
+            ExtraAction::ClearActionRef(this);
+#endif
             g_processManager.FinishMagicHitEffect(this);
         }
         if (IsRecentPCDrop())
@@ -5570,6 +5577,10 @@ void TESObjectREFR::SetOwner(TESForm* apOwner)
 // FUNCTION PC1.2.1 0x004D7300 XB1.2.1 0x82218A10 PC1.2 0x004D72F0 PC1.1 0x004CD920 PC1.0 0x004CDAD0 XB1.0 ?.
 void TESObjectREFR::SetMarkerUsed(UInt32 aiMarkerIndex, bool abVal)
 {
+#ifdef VIBLIVION
+    if (aiMarkerIndex >= 30)
+        return;
+#endif
     if (GetObjectReference()->GetFormType() != FURN_ID)
         return;
     AddChange(CHANGE_OBJECT_EXTRA_FURNITURE_MARKER);
@@ -6094,9 +6105,18 @@ void TESObjectREFR::Disable()
                 ((TESObjectREFR*)pFurnitureProcess->GetCurrentFurniture())->SetMarkerUsed(pFurnitureProcess->GetCurrentFurnitureIndex(), false);
             }
             if (((MobileObject*)this)->GetCurrentAIProcess())
+            {
+#ifdef VIBLIVION
+                ((MobileObject*)this)->ClearSharedCreatedPackageExtra();
+#endif
                 delete ((MobileObject*)this)->GetCurrentAIProcess();
+            }
             ((MobileObject*)this)->pCurrentProcess = 0;
         }
+#ifdef VIBLIVION
+        if (m_Extra.GetHeadTrackTargetExtra())
+            m_Extra.SetHeadTrackTargetExtra(0);
+#endif
     }
     Set3D(0);
     pPlayer->CheckForQuestTargetUpdate(this);

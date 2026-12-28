@@ -538,12 +538,102 @@ void TESSaveLoadGame::ForceChange(TESForm* apForm, UInt32 aiChange)
     }
 }
 
+#ifdef VIBLIVION
+namespace
+{
+    struct BoundedSaveBufferState
+    {
+        bool active = false;
+        UInt8* start = nullptr;
+        UInt8* end = nullptr;
+        UInt32 overflowBytes = 0;
+        UInt32 sinkSlot = 0;
+        unsigned long long overflowSink[16] = {};
+    };
+
+    thread_local BoundedSaveBufferState g_boundedSaveBuf;
+
+    struct ScopedBoundedSaveBuffer
+    {
+        ScopedBoundedSaveBuffer(void* apBuffer, UInt32 aiSize)
+        {
+            g_boundedSaveBuf.active = true;
+            g_boundedSaveBuf.start = (UInt8*)apBuffer;
+            g_boundedSaveBuf.end = (UInt8*)apBuffer + aiSize;
+            g_boundedSaveBuf.overflowBytes = 0;
+            g_boundedSaveBuf.sinkSlot = 0;
+        }
+        ~ScopedBoundedSaveBuffer()
+        {
+            g_boundedSaveBuf.active = false;
+            g_boundedSaveBuf.start = nullptr;
+            g_boundedSaveBuf.end = nullptr;
+            g_boundedSaveBuf.overflowBytes = 0;
+        }
+    };
+
+    bool CheckBoundedSaveWrite(void*& arBuffer, UInt32 aiSize)
+    {
+        if (!g_boundedSaveBuf.active)
+            return true;
+        if (g_boundedSaveBuf.overflowBytes == 0 && (UInt8*)arBuffer >= g_boundedSaveBuf.start
+            && (UInt8*)arBuffer <= g_boundedSaveBuf.end
+            && aiSize <= (UInt32)(g_boundedSaveBuf.end - (UInt8*)arBuffer))
+            return true;
+        g_boundedSaveBuf.overflowBytes += aiSize;
+        g_boundedSaveBuf.sinkSlot = (g_boundedSaveBuf.sinkSlot + 1u) & 15u;
+        arBuffer = &g_boundedSaveBuf.overflowSink[g_boundedSaveBuf.sinkSlot];
+        return false;
+    }
+
+    UInt32 ComputeFormSaveSize32(TESForm* apForm, UInt32 aiFlags, UInt16 aiInitialSize)
+    {
+        UInt16 usFormSize = apForm->GetSaveSize(aiFlags);
+        if (aiFlags & CHANGE_REFR_INVENTORY)
+        {
+            TESObjectREFR* pref = dynamic_cast<TESObjectREFR*>(apForm);
+            InventoryChanges* pinv = (pref && pref->GetExtra()) ? pref->GetExtra()->GetContainerChanges() : nullptr;
+            if (pinv)
+            {
+                UInt16 usInv16 = pinv->GetSaveSize();
+                UInt32 uiInv32 = pinv->GetSaveSize32();
+                return (UInt32)(UInt16)(usFormSize - usInv16) + uiInv32 + (UInt32)aiInitialSize;
+            }
+        }
+        return (UInt32)usFormSize + (UInt32)aiInitialSize;
+    }
+
+    void LogOversizedFormRecord(const char* apWhere, UInt32 aiFormID, UInt8 acFormType, UInt32 aiFlags, UInt32 aiSize)
+    {
+        Warning("%s: skipping changed form %08X (type %02X, flags %08X) because record size %u exceeds 65535 bytes.\n",
+            apWhere, aiFormID, acFormType, aiFlags, aiSize);
+        if (BSUtilities::pPersonalPath && BSUtilities::pPersonalPath[0])
+        {
+            const std::string path = std::string(BSUtilities::pPersonalPath) + "SaveErrors.log";
+            if (FILE* log = fopen(path.c_str(), "a"))
+            {
+                SYSTEMTIME now;
+                GetLocalTime(&now);
+                fprintf(log, "%04u-%02u-%02u %02u:%02u:%02u  %s: skipped oversized form %08X (type %02X, flags %08X, %u bytes > 65535)\n",
+                    now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond,
+                    apWhere, aiFormID, acFormType, aiFlags, aiSize);
+                fclose(log);
+            }
+        }
+    }
+}
+#endif
+
 // Name src: EXE. Args src: OR PDB.
 // FUNCTION PC1.2.1 0x0045B9A0 XB1.2.1 0x82177E30 PC1.2 0x0045B9B0 PC1.1 0x00453F00 PC1.0 0x00453FF0 XB1.0 ?.
 void TESSaveLoadGame::SaveGameData(void* apData, UInt32 aiSize)
 {
     if (GetLoading())
         MessageHandler::pHandler->Assert("Error: TESSaveLoadGame::SaveGameData() was called while loading.\n");
+#ifdef VIBLIVION
+    if (!CheckBoundedSaveWrite(m_pBuffer, aiSize))
+        return;
+#endif
     memcpy(m_pBuffer, apData, aiSize);
     AdvanceBuffer(aiSize);
 }
@@ -1210,6 +1300,75 @@ bool TESSaveLoadGame::SaveGame(BSFile* pFile, const char* apFileName, bool abLog
         {
             header.cFormType = pform->GetFormType();
             header.iFlags = CheckNewReference(pform, header.iFlags);
+#ifdef VIBLIVION
+            m_pCurrentlySavingFormHeader = &header;
+            UInt32 uiFullSize = ComputeFormSaveSize32(pform, header.iFlags, GetInitialDataSaveSize(pform, header.iFlags));
+            if (uiFullSize > 0xFFFFu)
+            {
+                this->m_pCurrentlySavingFormHeader = 0;
+                LogOversizedFormRecord("SaveGame", header.iFormID, header.cFormType, header.iFlags, uiFullSize);
+            }
+            else
+            {
+                UInt16 isize = (UInt16)uiFullSize;
+                UInt8* buffer = 0;
+                bool bOverflowed = false;
+                UInt32 uiActualSize = isize;
+                if (isize)
+                {
+                    buffer = (UInt8*)CreateBuffer(isize);
+                    ScopedBoundedSaveBuffer kGuard(buffer, isize);
+                    SaveInitialData(pform, header.iFlags);
+                    pform->SaveGame(header.iFlags);
+                    if (g_boundedSaveBuf.overflowBytes != 0)
+                    {
+                        bOverflowed = true;
+                        uiActualSize = (UInt32)isize + g_boundedSaveBuf.overflowBytes;
+                    }
+                    else if (buffer + isize != m_pBuffer)
+                    {
+                        MessageHandler::pHandler->Assert("SaveGame() call did not properly fill buffer.");
+                    }
+                }
+                this->m_pCurrentlySavingFormHeader = 0;
+                if (bOverflowed)
+                {
+                    DestroyBuffer(buffer);
+                    LogOversizedFormRecord("SaveGame", header.iFormID, header.cFormType, header.iFlags, uiActualSize);
+                }
+                else
+                {
+#ifdef XENON
+                    header.Endian();
+#endif
+                    pSaveLoadGame->WriteFile(pNewFile, &header, 10);
+#ifdef XENON
+                    header.Endian();
+#endif
+                    iformCount++;
+#ifdef XENON
+                    WriteFileEndian(pNewFile, &isize, 2, 2);
+#else
+                    WriteFile(pNewFile, &isize, 2);
+#endif
+                    if (isize)
+                    {
+                        SaveBuffer(pNewFile, buffer, isize);
+                        DestroyBuffer(buffer);
+                    }
+                    if (m_pSaveLoadStats)
+                    {
+                        LoadFormHeader stat;
+                        stat.iFlags = header.iFlags;
+                        stat.iFormID = header.iFormID;
+                        stat.cFormType = header.cFormType;
+                        stat.cVersion = header.cVersion;
+                        stat.iSize = isize;
+                        m_pSaveLoadStats->AddStats(&stat);
+                    }
+                }
+            }
+#else
 #ifdef XENON
             header.Endian();
 #endif
@@ -1247,6 +1406,7 @@ bool TESSaveLoadGame::SaveGame(BSFile* pFile, const char* apFileName, bool abLog
                 stat.iSize = isize;
                 m_pSaveLoadStats->AddStats(&stat);
             }
+#endif
         }
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214  // 1.2 writes the Shivering Isles player record
         if (pform == pPlayer)
@@ -2419,6 +2579,10 @@ void TESSaveLoadGame::WriteFileEndian(BSFile* apFile, void* apData, UInt32 aiSiz
 // FUNCTION PC1.2.1 0x00452170 XB1.2.1 ? PC1.2 0x00452330 PC1.1 F0x007C60A0 PC1.0 0x0044CD90 XB1.0 ?.
 void TESSaveLoadGame::AdvanceBuffer(UInt32 aiSize)
 {
+#ifdef VIBLIVION
+    if (!CheckBoundedSaveWrite(m_pBuffer, aiSize))
+        return;
+#endif
     m_pBuffer = (UInt8*)m_pBuffer + aiSize;
 }
 
@@ -2426,7 +2590,11 @@ void TESSaveLoadGame::AdvanceBuffer(UInt32 aiSize)
 // FUNCTION PC1.2.1 0x00453500 XB1.2.1 ? PC1.2 0x004534F0 PC1.1 0x0044CD00 PC1.0 0x0044CE50 XB1.0 ?.
 void* TESSaveLoadGame::CreateBuffer(UInt32 aiSize)
 {
+#ifdef VIBLIVION
+    m_pBuffer = g_formHeap.AllocateMemory(aiSize + 8u, 1);
+#else
     m_pBuffer = g_formHeap.AllocateMemory(aiSize, 1);
+#endif
     if (!m_pBuffer)
         Error("Could not create save buffer, out of memory.");
     return m_pBuffer;
@@ -4426,6 +4594,10 @@ void TESSaveLoadGame::SaveNumericID(UInt32* apFormID, UInt32 aiSize)
             iformIDIndex = AddNumericIDToArray(pIDs[i]);
         else
             iformIDIndex = pIDs[i];
+#ifdef VIBLIVION
+        if (!CheckBoundedSaveWrite(m_pBuffer, 4))
+            continue;
+#endif
         *(UInt32*)m_pBuffer = iformIDIndex;
         m_pBuffer = (UInt8*)m_pBuffer + 4;
     }
@@ -6384,6 +6556,80 @@ bool TESSaveLoadGame::UnloadForm(TESForm* apForm)
     bufferHeader.cVersion = GetCurrentVersion();
     SaveFormHeader saveFormHeader(bufferHeader, apForm->GetFormID(), iflags);
     SetCurrentlySavingFormHeader(&saveFormHeader);
+#ifdef VIBLIVION
+    UInt32 uiFullSize = ComputeFormSaveSize32(apForm, iflags, GetInitialDataSaveSize(apForm, iflags));
+    if (uiFullSize > 0xFFFFu)
+    {
+        SetCurrentlySavingFormHeader(0);
+        LogOversizedFormRecord("UnloadForm", apForm->GetFormID(), bufferHeader.cFormType, iflags, uiFullSize);
+        if (!pchange->GetBuffer())
+            m_pChanges->RemoveChanges(apForm->GetFormID(), true);
+#if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.0/1.1 have no save-game lock
+        TESSaveLoadGame::SaveGameCriticalSection.Leave();
+#endif
+        return false;
+    }
+    UInt16 isize = (UInt16)uiFullSize;
+    bufferHeader.iSize = isize;
+    UInt8* pBuffer = (UInt8*)CreateBuffer(isize + 4);
+    bool bOverflowed = false;
+    UInt32 uiActualSize = isize;
+    {
+        ScopedBoundedSaveBuffer kGuard(pBuffer, isize + 4);
+        pSaveLoadGame->SaveGameData(&bufferHeader, 4);
+        SaveInitialData(apForm, iflags);
+        apForm->SaveGame(iflags);
+        if (g_boundedSaveBuf.overflowBytes != 0)
+        {
+            bOverflowed = true;
+            uiActualSize = (UInt32)isize + g_boundedSaveBuf.overflowBytes;
+        }
+        else if (pBuffer + 4 + isize != m_pBuffer)
+        {
+            MessageHandler::pHandler->Assert("SaveGame() call did not properly fill buffer.");
+        }
+    }
+    if (bOverflowed)
+    {
+        DestroyBuffer(pBuffer);
+        SetCurrentlySavingFormHeader(0);
+        LogOversizedFormRecord("UnloadForm", apForm->GetFormID(), bufferHeader.cFormType, iflags, uiActualSize);
+        if (!pchange->GetBuffer())
+            m_pChanges->RemoveChanges(apForm->GetFormID(), true);
+#if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.0/1.1 have no save-game lock
+        TESSaveLoadGame::SaveGameCriticalSection.Leave();
+#endif
+        return false;
+    }
+    if (iflags & 0x80000002)
+    {
+        TESObjectREFR* pref = dynamic_cast<TESObjectREFR*>(apForm);
+        if (pref)
+        {
+            TESObjectCELL* pParentCell = pref->GetParentCell();
+            if (pParentCell && pParentCell->GetInterior())
+            {
+                m_pInteriorCellMap->AddReference(pParentCell->GetFormID(), pref->GetFormID());
+            }
+            else
+            {
+                UInt32 uiFormID = pref->GetFormID();
+                UInt32 uiWorldID = pref->GetWorldSpace()->GetFormID();
+                m_pExteriorCellMap->AddReference(uiWorldID, uiFormID, pref->GetLocationOnReference());
+            }
+            if (iflags & 0x80000000)
+                m_MovedReferencesList.AddHead(pref->GetFormID());
+        }
+        TESObjectCELL* pcell = dynamic_cast<TESObjectCELL*>(apForm);
+        if (pcell && (iflags & 4))
+        {
+            UInt32 uiCellID = pcell->GetFormID();
+            UInt32 uiWorldID = pcell->GetWorldSpace()->GetFormID();
+            SInt32 iY = pcell->GetDataY();
+            m_pCreatedExteriorCells->AddCell(uiWorldID, uiCellID, pcell->GetDataX(), iY);
+        }
+    }
+#else
     UInt16 isize = apForm->GetSaveSize(iflags);
     isize += GetInitialDataSaveSize(apForm, iflags);
     bufferHeader.iSize = isize;
@@ -6421,6 +6667,7 @@ bool TESSaveLoadGame::UnloadForm(TESForm* apForm)
     apForm->SaveGame(iflags);
     if (pBuffer + 4 + isize != m_pBuffer)
         MessageHandler::pHandler->Assert("SaveGame() call did not properly fill buffer.");
+#endif
     pchange->SetBuffer(pBuffer);
     pchange->SetFlags(iflags);
     SetCurrentlySavingFormHeader(0);
@@ -8508,6 +8755,32 @@ void TESSaveLoadGame::CleanUpExpiredData()
                 }
                 else
                     uiSkip = 0x1C;
+#ifdef VIBLIVION
+                if (bufferHeader.iSize >= uiSkip)
+                {
+                    bufferHeader.iSize -= uiSkip;
+                    UInt32 ioldbufferSizeToCopy = bufferHeader.iSize;
+                    UInt32 newSize = (UInt32)bufferHeader.iSize + ((iflags & 0x800000) ? 4 : 0);
+                    bufferHeader.iSize = (UInt16)newSize;
+                    UInt8* pBuffer = (UInt8*)CreateBuffer(newSize + 4);
+                    pSaveLoadGame->SaveGameData(&bufferHeader, 4);
+                    if (iflags & 0x800000)
+                    {
+                        UInt32 uiRef = AddNumericIDToArray(ilocationID);
+                        pSaveLoadGame->SaveGameData(&uiRef, 4);
+                    }
+                    SaveGameData(poldBuffer + uiSkip + 4, ioldbufferSizeToCopy);
+                    g_formHeap.FreeIfNotNull(poldBuffer);
+                    pchange->SetBuffer(pBuffer);
+                    pchange->SetFlags(iflags);
+                    m_pBuffer = 0;
+                }
+                else
+                {
+                    m_pChanges->RemoveChanges(iformID, true);
+                    m_pBuffer = 0;
+                }
+#else
                 bufferHeader.iSize -= uiSkip;
                 UInt32 ioldbufferSizeToCopy = bufferHeader.iSize;
                 if (iflags & 0x800000)
@@ -8524,6 +8797,7 @@ void TESSaveLoadGame::CleanUpExpiredData()
                 pchange->SetBuffer(pBuffer);
                 pchange->SetFlags(iflags);
                 m_pBuffer = 0;
+#endif
             }
             else if (pref)
                 m_pChanges->RemoveChange(pref, 0x80000008);

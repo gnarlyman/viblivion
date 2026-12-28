@@ -2521,7 +2521,11 @@ void Actor::AddObjecttoContainer(TESBoundObject* apObj, ExtraDataList* apExtra, 
         ItemChange* pitem = GetBestWeapon(WEAPON_NONE);
         if (pitem)
         {
+#ifdef VIBLIVION
+            if (this != pPlayer && !pPlayer->binBarter && !pitem->GetWorn(false))
+#else
             if (this != pPlayer && !pPlayer->binBarter)
+#endif
             {
                 EquipObject(pitem->GetContainerObject(), 1, 0, 1, 0);
                 if (IsInCombat(true) && apObj->GetFormType() == WEAP_ID)
@@ -7972,7 +7976,11 @@ void Actor::EndInterruptPackage()
             pCurrentProcess->pCurrentPackage = this->m_Extra.GetPackageExtra();
             AddChangeFlagsForPackage(pCurrentProcess->pCurrentPackage);
             pCurrentProcess->iCurrentProcedureIndex = m_Extra.GetPackageExtraIndex();
+#ifdef VIBLIVION
+            GetCurrentAIProcess()->SetTarget(pDataHandler->GetClearingData() ? 0 : m_Extra.GetPackageExtraTarget());
+#else
             GetCurrentAIProcess()->SetTarget(m_Extra.GetPackageExtraTarget());
+#endif
             if (ppack->GetPackType() == 0x11 && !pDataHandler->GetClearingData())
             {
                 m_Extra.RemoveTrespassPackage();
@@ -9798,6 +9806,22 @@ void Actor::DropAddOnObjects()
     ItemChange* pshieldItem = pCurrentProcess->GetCurrentShield(true);
     if (pshieldItem && !pshieldItem->IsFirstExtraLeveledCreature())
     {
+#ifdef VIBLIVION
+        NiNode* pnode = pCurrentProcess->GetShieldBone(GetBiped());
+        if (pnode)
+        {
+            NiPoint3 point = pnode->GetWorldTranslate();
+            NiPoint3 rotate;
+            pnode->GetWorldRotate().ToEulerAnglesXYZ(rotate.x, rotate.y, rotate.z);
+            InventoryChanges* pinventory = m_Extra.GetContainerChanges();
+            ItemChange* pchange = pinventory ? pinventory->GetWornItem(BO_SHIELD, false) : NULL;
+            if (pchange)
+            {
+                TESObjectREFR::SetDroppedItemData(this, DropObject(pshieldItem->GetContainerObject(), pchange->GetExtraDataList()->m_item, 1, &point, &rotate));
+                delete pchange;
+            }
+        }
+#else
         NiNode*pnode = pCurrentProcess->GetShieldBone(GetBiped());
         NiPoint3 point = pnode->GetWorldTranslate();
         NiPoint3 rotate;
@@ -9806,6 +9830,7 @@ void Actor::DropAddOnObjects()
         ItemChange* pchange = pinventory->GetWornItem(BO_SHIELD, false);
         TESObjectREFR::SetDroppedItemData(this, DropObject(pshieldItem->GetContainerObject(), pchange->GetExtraDataList()->m_item, 1, &point, &rotate));
         delete pchange;
+#endif
     }
     bool btorchNotWorn = false;
     ItemChange* ptorchItem = pCurrentProcess->GetCurrentTorch(true);
@@ -9816,6 +9841,27 @@ void Actor::DropAddOnObjects()
     }
     if (ptorchItem)
     {
+#ifdef VIBLIVION
+        InventoryChanges* pinventory = this->m_Extra.GetContainerChanges();
+        ItemChange* pchange = pinventory ? pinventory->GetWornItem(BO_TORCH, false) : NULL;
+        if (pchange)
+        {
+            if (btorchNotWorn)
+                UnEquipObject(pchange->GetContainerObject(), 1, 0, 0, 0, 0);
+            else
+            {
+                NiAVObject* pnode = pCurrentProcess->GetTorchBone(GetBiped());
+                if (pnode)
+                {
+                    NiPoint3 point = pnode->GetWorldTranslate();
+                    NiPoint3 rotate;
+                    pnode->GetWorldRotate().ToEulerAnglesXYZ(rotate.x, rotate.y, rotate.z);
+                    TESObjectREFR::SetDroppedItemData(this, DropObject(ptorchItem->GetContainerObject(), pchange->GetExtraDataList()->m_item, 1, &point, &rotate));
+                }
+            }
+            delete pchange;
+        }
+#else
         InventoryChanges* pinventory = this->m_Extra.GetContainerChanges();
         ItemChange* pchange = pinventory->GetWornItem(BO_TORCH, false);
         if (btorchNotWorn)
@@ -9829,6 +9875,7 @@ void Actor::DropAddOnObjects()
             TESObjectREFR::SetDroppedItemData(this, DropObject(ptorchItem->GetContainerObject(), pchange->GetExtraDataList()->m_item, 1, &point, &rotate));
         }
         delete pchange;
+#endif
     }
     ItemChange* pweaponItem = pCurrentProcess->GetCurrentWeapon(true);
     TESObjectWEAP* pboundWeapon = pCurrentProcess->GetLastBoundWeapon();
@@ -10555,6 +10602,11 @@ void Actor::Resurrect(bool abResetInventory, bool abAttach3D, bool abGetupResure
     bDeadFlag = 0;
     if (this != pPlayer)
     {
+#ifdef VIBLIVION
+        // Port fix: ~LowProcess deletes a created current/run-once package, but NullOutActorsPackage only clears ExtraPackage for
+        // actors still in a process list, and this actor is being removed. Drop the shared ExtraPackage before deleting the process.
+        ClearSharedCreatedPackageExtra();
+#endif
         if (pCurrentProcess)
             g_processManager.RemoveReference(this, pCurrentProcess->GetProcessLevel());
         delete pCurrentProcess;
@@ -11067,6 +11119,9 @@ Actor::~Actor()
                 pPathBuilder->RemovePathForActor(this);
             CleanUpOtherMobileObjects(true);
             g_processManager.ReferDestructorNullOut(this);
+#ifdef VIBLIVION  // Port fix (G-162): arrows this actor fired must not keep a pointer to it
+            ArrowProjectile::ClearShooter(this);
+#endif
             SpectatorEventsRunning.RemoveActor(this);
             g_processManager.NullOutActorInCrimeList(this);
             if (GetCurrentAIProcess())

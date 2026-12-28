@@ -3045,6 +3045,17 @@ UInt16 ItemChange::GetSaveSize()
     return isize;
 }
 
+#ifdef VIBLIVION
+UInt32 ItemChange::GetSaveSize32()
+{
+    UInt32 uiSize = pSaveLoadGame->UseSaveGameBlocks() ? 6u : 0u;
+    uiSize += 0xCu;
+    for (BSSimpleList<ExtraDataList*>* plist = pExtraObjectList; plist && !plist->IsEmpty(); plist = plist->m_pkNext)
+        uiSize += plist->m_item->GetSaveSize(0x20, 0);
+    return uiSize;
+}
+#endif
+
 // Name & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x00485730 XB1.2.1 0x821B2F88 PC1.2 0x00485560 PC1.1 0x0047EBF0 PC1.0 0x0047ED80 XB1.0 ?.
 void ItemChange::SaveGame()
@@ -3770,6 +3781,23 @@ UInt16 InventoryChanges::GetSaveSize()
     LOG_SAVE_SIZE(isize, OBLIVION_SRC_LINE(0x2131, 0x2129, 0x2115), "..\\TES Shared\\InventoryChanges.cpp");
     return isize;
 }
+
+#ifdef VIBLIVION
+UInt32 InventoryChanges::GetSaveSize32()
+{
+    UInt32 uiSize = pSaveLoadGame->UseSaveGameBlocks() ? 6u : 0u;
+    uiSize += 2u;
+    for (BSSimpleList<ItemChange*>* plist = pListofChanges; plist; plist = plist->m_pkNext)
+    {
+        if (plist->IsEmpty())
+            break;
+        ItemChange* pchange = plist->m_item;
+        if (pchange)
+            uiSize += pchange->GetSaveSize32();
+    }
+    return uiSize;
+}
+#endif
 
 // GLOBAL PC1.2.1 0x00B38D30 XB1.2.1 ? PC1.2 0x00B38D30 PC1.1 0x00AF8040 PC1.0 0x00ADF0E0 XB1.0 ?. Name src: OR PDB
 extern SettingT<GameSettingCollection> sMissingName;

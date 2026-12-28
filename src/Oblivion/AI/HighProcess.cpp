@@ -1008,6 +1008,10 @@ void HighProcess::SetDefaultHeadTrackTarget(TESObjectREFR* pRef)
 {
     HeadTrackingTargets[BaseProcess::HEAD_TRACK_TYPE_DEFAULT] = pRef;
     HeadTrackingTargetFlags[BaseProcess::HEAD_TRACK_TYPE_DEFAULT] = true;
+#ifdef VIBLIVION
+    if (pRef)
+        pRef->SetTargeted(true);
+#endif
     OnNewHeadTrackTarget();
 }
 
@@ -1018,6 +1022,10 @@ void HighProcess::SetActionHeadTrackTarget(TESObjectREFR* pRef)
 {
     HeadTrackingTargets[BaseProcess::HEAD_TRACK_TYPE_ACTION] = pRef;
     HeadTrackingTargetFlags[BaseProcess::HEAD_TRACK_TYPE_ACTION] = true;
+#ifdef VIBLIVION
+    if (pRef)
+        pRef->SetTargeted(true);
+#endif
     OnNewHeadTrackTarget();
 }
 
@@ -1028,6 +1036,10 @@ void HighProcess::SetScriptHeadTrackTarget(TESObjectREFR* pRef)
 {
     HeadTrackingTargets[BaseProcess::HEAD_TRACK_TYPE_SCRIPT] = pRef;
     HeadTrackingTargetFlags[BaseProcess::HEAD_TRACK_TYPE_SCRIPT] = true;
+#ifdef VIBLIVION
+    if (pRef)
+        pRef->SetTargeted(true);
+#endif
     OnNewHeadTrackTarget();
 }
 
@@ -1038,6 +1050,10 @@ void HighProcess::SetCombatHeadTrackTarget(TESObjectREFR* pRef)
 {
     HeadTrackingTargets[BaseProcess::HEAD_TRACK_TYPE_COMBAT] = pRef;
     HeadTrackingTargetFlags[BaseProcess::HEAD_TRACK_TYPE_COMBAT] = true;
+#ifdef VIBLIVION
+    if (pRef)
+        pRef->SetTargeted(true);
+#endif
     OnNewHeadTrackTarget();
 }
 
@@ -1047,6 +1063,10 @@ void HighProcess::SetHeadTrackTarget(BaseProcess::HEAD_TRACK_TYPE aType, TESObje
 {
     HeadTrackingTargets[aType] = apRef;
     HeadTrackingTargetFlags[aType] = true;
+#ifdef VIBLIVION
+    if (apRef)
+        apRef->SetTargeted(true);
+#endif
     OnNewHeadTrackTarget();
 }
 
@@ -1057,6 +1077,10 @@ void HighProcess::SetDialogHeadTrackTarget(TESObjectREFR* pRef)
 {
     HeadTrackingTargets[BaseProcess::HEAD_TRACK_TYPE_DIALOG] = pRef;
     HeadTrackingTargetFlags[BaseProcess::HEAD_TRACK_TYPE_DIALOG] = true;
+#ifdef VIBLIVION
+    if (pRef)
+        pRef->SetTargeted(true);
+#endif
     OnNewHeadTrackTarget();
 }
 
@@ -6741,7 +6765,13 @@ void HighProcess::ProcessTravel(Actor* apActor, bool abNewpackage, bool abIntera
             if (!this->pCurrentFurniture)
                 this->pCurrentFurniture = (TESObjectREFR*)plocref;
             TESObjectCELL* pActorCell;
+#ifdef VIBLIVION
+            if ((this->cCurrentFurnitureIndex == 0x7F
+                    || (this->cCurrentFurnitureIndex == 0xFF && ((TESObjectREFR*)this->pCurrentFurniture)->Get3D()))
+                && (pActorCell = apActor->GetParentCell()) == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#else
             if (this->cCurrentFurnitureIndex == 0x7F && (pActorCell = apActor->GetParentCell()) == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#endif
             {
                 NiPoint3 point = apActor->GetLocationOnReference();
                 UInt32 inum = 0;
@@ -7118,7 +7148,13 @@ bool HighProcess::ProcessActivate(Actor* apActor, bool abInterateindex)
         }
         NiPoint3 point = apActor->GetLocationOnReference();
         UInt32 iindex = 0;
+#ifdef VIBLIVION
+        if ((this->cCurrentFurnitureIndex == 0x7F
+                || (this->cCurrentFurnitureIndex == 0xFF && pTarget->Get3D()))
+            && apActor->GetParentCell() == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#else
         if (this->cCurrentFurnitureIndex == 0x7F && apActor->GetParentCell() == ((TESObjectREFR*)this->pCurrentFurniture)->GetParentCell())
+#endif
         {
             FurnitureMark* marker = &FurnitureMarker;
             if (pTarget->GetClosestFreeMarker(point, 1, 1, *marker, iindex))

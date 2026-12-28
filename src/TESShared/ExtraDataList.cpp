@@ -1049,7 +1049,11 @@ void ExtraDataList::SaveGame(UInt32 aiFlags, TESObjectREFR* apRef)
                 pSaveLoadGame->SaveGameData(&cextratype, 1);
                 ExtraPoison* ppoison = dynamic_cast<ExtraPoison*>(work);
                 TESForm* pform = (TESForm*)ppoison->pPoison;
+#ifdef VIBLIVION
+                UInt32 ipoisonID = pform ? pform->GetFormID() : 0;
+#else
                 UInt32 ipoisonID = pform->GetFormID();
+#endif
                 pSaveLoadGame->SaveNumericID(&ipoisonID, 4);
             }
             break;
@@ -1357,6 +1361,10 @@ void ExtraDataList::AddExtraCopy(BSExtraData* apCopy)
         break;
     case EXTRA_HEAD_TRACK_TARGET:
         ExtraDataList::SetHeadTrackTargetExtra(((ExtraHeadingTarget*)apCopy)->pheadingtarget);
+#ifdef VIBLIVION
+        if (TESObjectREFR* pTarget = ((ExtraHeadingTarget*)apCopy)->pheadingtarget)
+            pTarget->SetTargeted(true);
+#endif
         break;
     case EXTRA_POISON:
         SetPoison((AlchemyItem*)((ExtraPoison*)apCopy)->pPoison);
@@ -1418,6 +1426,10 @@ void ExtraDataList::AddExtraCopy(BSExtraData* apCopy)
         break;
     case EXTRA_TRAVELHORSE:
         SetTravelHorse((TESObjectREFR*)((ExtraTravelHorse*)apCopy)->pHorse);
+#ifdef VIBLIVION
+        if (TESObjectREFR* pHorse = (TESObjectREFR*)((ExtraTravelHorse*)apCopy)->pHorse)
+            pHorse->SetTargeted(true);
+#endif
         break;
     case EXTRA_XTARGET:
         SetXTarget(((ExtraXTarget*)apCopy)->pTarget);
@@ -2340,6 +2352,13 @@ void ExtraDataList::InitItem(TESForm* apOwner)
                 Warning("Unable to find travel horse %08X. Travel horse data will be removed.", tempID);
                 RemoveExtra(pItem, true);
             }
+#ifdef VIBLIVION
+            else
+            {
+                ((ExtraTravelHorse*)pItem)->pHorse->SetTargeted(true);
+                ((ExtraTravelHorse*)pItem)->LinkTravelHorse();
+            }
+#endif
             break;
         }
         case EXTRA_XTARGET:
@@ -3040,7 +3059,17 @@ void ExtraDataList::SetActionRef(TESObjectREFR* apRefIn)
         }
     }
     if (pExtra)
+    {
+#ifdef VIBLIVION
         pExtra->pActionRef = apRefIn;
+        if (apRefIn)
+            pExtra->LinkActionRef();
+        else
+            pExtra->UnlinkActionRef();
+#else
+        pExtra->pActionRef = apRefIn;
+#endif
+    }
 }
 
 // Name & args & locals src: OR PDB.
@@ -5678,11 +5707,19 @@ void ExtraDataList::SetTravelHorse(TESObjectREFR* apRef)
     {
         ExtraTravelHorse* pextra = (ExtraTravelHorse*)GetExtraData(EXTRA_TRAVELHORSE);
         if (pextra)
+        {
             pextra->pHorse = apRef;
+#ifdef VIBLIVION
+            pextra->LinkTravelHorse();
+#endif
+        }
         else
         {
             pextra = new ExtraTravelHorse();
             pextra->pHorse = apRef;
+#ifdef VIBLIVION
+            pextra->LinkTravelHorse();
+#endif
             AddExtra(pextra);
         }
     }
@@ -5965,6 +6002,10 @@ void ExtraDataList::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags, TESObjectREF
             AlchemyItem* ppoison = dynamic_cast<AlchemyItem*>(TESForm::GetFormByNumericID(formID));
             if (ppoison)
                 SetPoison(ppoison);
+#ifdef VIBLIVION
+            else
+                RemovePoison();
+#endif
         }
     }
     if (bisActor)
@@ -6115,7 +6156,16 @@ void ExtraDataList::InitLoadGame(UInt32 aiFlags, UInt32 aiOldFlags, TESObjectREF
     }
     TESObjectREFR* ptarget = GetHeadTrackTargetExtra();
     if (ptarget)
+#ifdef VIBLIVION
+    {
+        TESObjectREFR* presolved = dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID((UInt32)(uintptr_t)ptarget));
+        SetHeadTrackTargetExtra(presolved);
+        if (presolved)
+            presolved->SetTargeted(true);
+    }
+#else
         SetHeadTrackTargetExtra(dynamic_cast<TESObjectREFR*>(TESForm::GetFormByNumericID((UInt32)(uintptr_t)ptarget)));
+#endif
 }
 
 // Name & args & locals src: OR PDB.
