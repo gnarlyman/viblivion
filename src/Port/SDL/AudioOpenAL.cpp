@@ -60,6 +60,55 @@ namespace port
     }
 
 #ifdef _WIN32
+    typedef LONG(NTAPI* PFN_NtQueryInformationThread)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+    static PFN_NtQueryInformationThread s_pfnNtQueryInformationThread;
+    static const void* s_pK32Exit;
+    static const void* s_pKbExit;
+    static const void* s_pK32FatalExit;
+    static const void* s_pRtlExit;
+
+    static void ResolveExitThreadTargets()
+    {
+        if (s_pfnNtQueryInformationThread)
+            return;
+        if (HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll"))
+        {
+            s_pRtlExit = reinterpret_cast<const void*>(GetProcAddress(hNtdll, "RtlExitUserProcess"));
+            s_pfnNtQueryInformationThread = reinterpret_cast<PFN_NtQueryInformationThread>(
+                GetProcAddress(hNtdll, "NtQueryInformationThread"));
+        }
+        if (HMODULE hK32 = GetModuleHandleW(L"kernel32.dll"))
+        {
+            s_pK32Exit = reinterpret_cast<const void*>(GetProcAddress(hK32, "ExitProcess"));
+            s_pK32FatalExit = reinterpret_cast<const void*>(GetProcAddress(hK32, "FatalExit"));
+        }
+        if (HMODULE hKb = GetModuleHandleW(L"kernelbase.dll"))
+            s_pKbExit = reinterpret_cast<const void*>(GetProcAddress(hKb, "ExitProcess"));
+    }
+
+    static VOID NTAPI AudioExitApc(ULONG_PTR)
+    {
+        ExitTrace("remote ExitProcess APC");
+        AudioCloseForExit();
+    }
+
+    // Remote ExitProcess/FatalExit threads (e.g., external kill helpers) bypass main-thread shutdown,
+    // SetConsoleCtrlHandler, and atexit(). Queue an APC during DLL_THREAD_ATTACH so it executes after
+    // LdrpLoaderLock is released and before BaseThreadInitThunk invokes ExitProcess/RtlExitUserProcess.
+    static VOID NTAPI AudioTlsCallback(PVOID, DWORD auiReason, PVOID)
+    {
+        if (auiReason != DLL_THREAD_ATTACH)
+            return;
+        if (!s_pContext.load(std::memory_order_acquire) || !s_pfnNtQueryInformationThread)
+            return;
+        void* pStart = 0;
+        // 9 == ThreadQuerySetWin32StartAddress
+        if (s_pfnNtQueryInformationThread(GetCurrentThread(), 9, &pStart, sizeof(pStart), 0) != 0 || !pStart)
+            return;
+        if (pStart == s_pK32Exit || pStart == s_pKbExit || pStart == s_pK32FatalExit || pStart == s_pRtlExit)
+            QueueUserAPC(AudioExitApc, GetCurrentThread(), 0);
+    }
+
     static BOOL WINAPI AudioConsoleCtrlHandler(DWORD auiCtrlType)
     {
         (void)auiCtrlType;
@@ -763,6 +812,9 @@ namespace port
                 alcCloseDevice(pDevice);
                 return DSERR_NODRIVER;
             }
+#ifdef _WIN32
+            ResolveExitThreadTargets();
+#endif
             s_pDevice = pDevice;
             s_pfnBufferCallback = pfnCallback;
             s_pContext.store(pContext, std::memory_order_release);
@@ -811,5 +863,13 @@ namespace port
             CloseDeviceLocked("AudioCloseForExit");
     }
 }
+
+#ifdef _WIN32
+#pragma comment(linker, "/INCLUDE:_tls_used")
+#pragma comment(linker, "/INCLUDE:g_pfnAudioTlsCallback")
+#pragma const_seg(".CRT$XLB")
+extern "C" const PIMAGE_TLS_CALLBACK g_pfnAudioTlsCallback = port::AudioTlsCallback;
+#pragma const_seg()
+#endif
 
 #endif
