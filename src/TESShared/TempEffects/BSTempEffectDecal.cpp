@@ -56,6 +56,10 @@ BSTempEffectDecal::BSTempEffectDecal(TESObjectCELL* apCell, float afLifetime, DE
 // FUNCTION PC1.2.1 0x0056CAA0 XB1.2.1 ? PC1.2 0x0056C9C0 PC1.1 0x005600D0 PC1.0 0x005606C0 XB1.0 ?.
 BSTempEffectDecal::~BSTempEffectDecal()
 {
+#ifdef VIBLIVION
+    if (!pDecalData)
+        return;
+#endif
     if (pDecalData->spShaderProp)
         pDecalData->spShaderProp->RemoveDecal(pDecalData);
     pDecalData->spShaderProp = 0;
