@@ -12,6 +12,10 @@
 #include "TESShared/TESScriptVariable.h"
 #include "TESShared/BSSimpleList.h"
 #include "Types.h"
+#ifdef VIBLIVION_OBSE
+#include <cstddef>
+#include <memory>
+#endif
 
 // Scratch buffer of the script runner.
 // Type location src: OR PDB.
@@ -43,16 +47,26 @@ public:
     UInt32 GetNextToken(char** appInput, char* apToken, EXPRESSION_OPERATORS& aeOperator, bool abEndian, char** apScriptData);
 
 private:
+#ifdef VIBLIVION_OBSE
+    UInt32 GetNextTokenBounded(char** appInput, char* apToken, EXPRESSION_OPERATORS& aeOperator, bool abEndian,
+        char** apScriptData, const char* apInputEnd);
+#endif
     EXPRESSION_ERROR m_ExpressionError;                  // 000. Name src: OR PDB
     char m_Infix[0x200];             // 004 the bracketed infix being converted. Name src: OR PDB
     char m_Postfix[0x200];           // 204 the postfix output. Name src: OR PDB
     Stack<EXPRESSION_OPERATORS, 64> m_charStack;   // 404 operator stack of InfixToPostfix. Name src: OR PDB
     Stack<ExpressionOperand, 32> m_operandStack;       // 508. Name src: OR PDB
+#ifdef VIBLIVION_OBSE
+    static constexpr size_t kObseExprBufSize = 0x4000;
+    std::unique_ptr<char[]> m_pObseScratch;
+#endif
 public:
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x004F4080 XB1.2.1 0x82236360 PC1.2 0x004F40E0 PC1.1 0x004E9040 PC1.0 0x004E9500 XB1.0 ?.
     char* InfixToPostfix(char* apInfix, UInt32& auiSize);
 };
+
+static_assert(sizeof(CExpression) <= 4096, "Keep CExpression small for 1 MB Switch/POSIX thread stacks");
 
 extern const char* expressionErrors[7];
 
