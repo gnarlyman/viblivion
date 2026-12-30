@@ -1,4 +1,6 @@
 #include "OBSE/obse_prefix.h"
+#include <cctype>
+#include <cstring>
 #include <deque>
 #include <utility>
 #include "OBSE/Ext_MenuQue.h"
@@ -395,9 +397,12 @@ int Insert(const Fields& fields, int menuType, bool instantiate, bool direct)
 	std::string xml = fields.values[0];
 	if (xml.empty())
 		return 0;
-	if (xml.back() == 'l')
+	if (std::tolower(static_cast<unsigned char>(xml.back())) == 'l')
 	{
 		auto path = "Data\\Menus\\prefabs\\" + xml;
+		for (char& c : path)
+			if (c == '/')
+				c = '\\';
 		if (path.size() >= MAX_PATH)
 			return 0;
 		std::unique_ptr<BSFile> file(FileFinder::GetBSFile(path.c_str(), NiFile::READ_ONLY, 0x2800, 4));
@@ -653,12 +658,20 @@ TESWorldSpace* ResolveFallbackWorld(MapMenu* map)
 	return nullptr;
 }
 
+template <typename T>
+static inline T ReadUnaligned(const void* p)
+{
+	T v;
+	memcpy(&v, p, sizeof(T));
+	return v;
+}
+
 bool ExtractMapIntArg(const UInt8*& p, Script* scriptObj, ScriptEventList* eventList, int& out)
 {
 	ScriptEventList* ev = eventList;
 	if (*p == 'r')
 	{
-		UInt16 idx = *(const UInt16*)(p + 1);
+		UInt16 idx = ReadUnaligned<UInt16>(p + 1);
 		p += 3;
 		Script::RefVariable* rv = scriptObj ? scriptObj->GetReferencedObject(idx, ev) : nullptr;
 		if (!rv || !rv->pForm)
@@ -675,7 +688,7 @@ bool ExtractMapIntArg(const UInt8*& p, Script* scriptObj, ScriptEventList* event
 	switch (*p)
 	{
 	case 'n':
-		out = (int)(*(const UInt32*)(p + 1));
+		out = (int)ReadUnaligned<UInt32>(p + 1);
 		p += 5;
 		return true;
 	case 'z':
@@ -689,7 +702,7 @@ bool ExtractMapIntArg(const UInt8*& p, Script* scriptObj, ScriptEventList* event
 	case 's':
 	case 'f':
 	{
-		UInt16 idx = *(const UInt16*)(p + 1);
+		UInt16 idx = ReadUnaligned<UInt16>(p + 1);
 		p += 3;
 		SCRIPT_LOCAL* lv = ev ? ev->GetVariable(idx) : nullptr;
 		if (!lv)
@@ -699,7 +712,7 @@ bool ExtractMapIntArg(const UInt8*& p, Script* scriptObj, ScriptEventList* event
 	}
 	case 'G':
 	{
-		UInt16 idx = *(const UInt16*)(p + 1);
+		UInt16 idx = ReadUnaligned<UInt16>(p + 1);
 		p += 3;
 		Script::RefVariable* gv = scriptObj ? scriptObj->GetVariable(idx) : nullptr;
 		TESGlobal* global = gv ? OBLIVION_CAST(gv->pForm, TESForm, TESGlobal) : nullptr;
@@ -718,7 +731,7 @@ bool ExtractNullableWorldArg(const UInt8*& p, Script* scriptObj, ScriptEventList
 	TESForm* form = nullptr;
 	if (*p == 'r')
 	{
-		UInt16 idx = *(const UInt16*)(p + 1);
+		UInt16 idx = ReadUnaligned<UInt16>(p + 1);
 		p += 3;
 		Script::RefVariable* rv = scriptObj ? scriptObj->GetReferencedObject(idx, eventList) : nullptr;
 		if (!rv)
@@ -727,7 +740,7 @@ bool ExtractNullableWorldArg(const UInt8*& p, Script* scriptObj, ScriptEventList
 	}
 	else if (*p == 'f')
 	{
-		UInt16 idx = *(const UInt16*)(p + 1);
+		UInt16 idx = ReadUnaligned<UInt16>(p + 1);
 		p += 3;
 		SCRIPT_LOCAL* lv = eventList ? eventList->GetVariable(idx) : nullptr;
 		if (!lv)
@@ -752,7 +765,7 @@ bool ExtractNullableWorldArg(const UInt8*& p, Script* scriptObj, ScriptEventList
 bool ExtractMapWorldAndInt(bool worldFirst, COMMAND_ARGS, TESWorldSpace*& world, int& value)
 {
 	const UInt8* base = (const UInt8*)arg1 + opcodeOffset;
-	SInt16 numArgs = *(const SInt16*)base;
+	SInt16 numArgs = ReadUnaligned<SInt16>(base);
 	if (numArgs < 0)
 	{
 		TESForm* form = nullptr;
@@ -1559,17 +1572,21 @@ void MenuQueLoadFonts(Font** slots)
 	if (!config.fonts)
 		return;
 	int next = 6;
+	const bool isAbsPosix = !config.fontDirectory.empty() && config.fontDirectory[0] == '/';
 	std::string relDir = config.fontDirectory;
-	for (char& c : relDir)
-		if (c == '/')
-			c = '\\';
-	while (!relDir.empty() && relDir.back() == '\\')
+	for (size_t i = isAbsPosix ? 1 : 0; i < relDir.size(); ++i)
+		if (relDir[i] == '/')
+			relDir[i] = '\\';
+	while (!relDir.empty() && relDir.back() == '\\' && !(relDir.size() == 3 && relDir[1] == ':'))
 		relDir.pop_back();
-	std::string scanDir = (relDir.size() >= 2 && relDir[1] == ':') ? relDir : (GetOblivionDirectory() + relDir);
+	const bool isAbsWin = relDir.size() >= 2 && relDir[1] == ':';
+	std::string scanDir = (isAbsPosix || isAbsWin) ? relDir : (GetOblivionDirectory() + relDir);
 	Enumerate(scanDir, "*.fnt", [&](const std::string& fullPath) {
 		auto slash = fullPath.find_last_of("\\/");
 		std::string fileOnly = slash == std::string::npos ? fullPath : fullPath.substr(slash + 1);
-		std::string path = relDir + "\\" + fileOnly;
+		std::string path = (relDir.empty() || relDir.back() == '/' || relDir.back() == '\\')
+			? (relDir + fileOnly)
+			: (relDir + "\\" + fileOnly);
 		if (next >= FontManager::FontCount || path.size() >= MAX_PATH)
 			return;
 		auto font = std::make_unique<Font>(next + 1, path.data(), true);

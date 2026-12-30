@@ -314,33 +314,47 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
     m_charStack.reset();
     m_operandStack.reset();
 #ifdef VIBLIVION_OBSE
-    if (auiSize >= sizeof(m_Infix) - 2)
+    if (auiSize >= kObseExprBufSize - 2)
     {
         SetError(ERROR_EXPRESSION_STACKOVERFLOW);
         return 0;
     }
+    if (!m_pObseScratch)
+        m_pObseScratch.reset(new char[kObseExprBufSize * 2]);
+    char* infixBuf = m_pObseScratch.get();
+    char* postfixBuf = infixBuf + kObseExprBufSize;
+    std::unique_ptr<char[]> tokenHeap(new char[kObseExprBufSize]);
+    char* token = tokenHeap.get();
+#else
+    char* infixBuf = m_Infix;
+    char* postfixBuf = m_Postfix;
 #endif
-    char* pWrite = m_Infix;
+    char* pWrite = infixBuf;
     *pWrite = '(';
     pWrite++;
     memcpy(pWrite, apInfix, auiSize);
     pWrite += auiSize;
     pWrite[0] = ')';
     pWrite[1] = 0;
-    char* ifptr = this->m_Infix;
-    char* pfptr = m_Postfix;
+#ifdef VIBLIVION_OBSE
+    const char* infixEnd = pWrite + 1;
+#endif
+    char* ifptr = infixBuf;
+    char* pfptr = postfixBuf;
     *pfptr = 0;
     bool bPrevWasValue = false;
     int iLen;
     do
     {
-#ifdef VIBLIVION_OBSE
-        char token[0x4000];
-#else
+#ifndef VIBLIVION_OBSE
         char token[0x40];
 #endif
         EXPRESSION_OPERATORS eNewOperator = EXP_COUNT;
+#ifdef VIBLIVION_OBSE
+        iLen = GetNextTokenBounded(&ifptr, token, eNewOperator, false, 0, infixEnd);
+#else
         iLen = GetNextToken(&ifptr, token, eNewOperator, false, 0);
+#endif
         if (iLen)
         {
             if (eNewOperator < EXP_COUNT)
@@ -368,8 +382,15 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
                     while ((eOperator = m_charStack.pop()) != EXP_LEFTPAREN)
                     {
                         const char* pName = scriptOperators[eOperator].pOperator;
+                        UInt32 uiSize = (UInt32)strlen(pName);
+#ifdef VIBLIVION_OBSE
+                        if ((size_t)(pfptr - postfixBuf) + 1 + uiSize >= kObseExprBufSize)
+                        {
+                            SetError(ERROR_EXPRESSION_STACKOVERFLOW);
+                            return 0;
+                        }
+#endif
                         *pfptr++ = ' ';
-                        UInt32 uiSize = strlen(pName);
                         memcpy(pfptr, pName, uiSize);
                         pfptr += uiSize;
                     }
@@ -389,8 +410,15 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
                         break;
                     }
                     const char* pName = scriptOperators[eOperator].pOperator;
+                    UInt32 uiSize = (UInt32)strlen(pName);
+#ifdef VIBLIVION_OBSE
+                    if ((size_t)(pfptr - postfixBuf) + 1 + uiSize >= kObseExprBufSize)
+                    {
+                        SetError(ERROR_EXPRESSION_STACKOVERFLOW);
+                        return 0;
+                    }
+#endif
                     *pfptr++ = ' ';
-                    UInt32 uiSize = strlen(pName);
                     memcpy(pfptr, pName, uiSize);
                     pfptr += uiSize;
                 }
@@ -403,6 +431,13 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
             }
             else
             {
+#ifdef VIBLIVION_OBSE
+                if ((size_t)(pfptr - postfixBuf) + 1 + (size_t)iLen >= kObseExprBufSize)
+                {
+                    SetError(ERROR_EXPRESSION_STACKOVERFLOW);
+                    return 0;
+                }
+#endif
                 *pfptr++ = ' ';
                 memcpy(pfptr, token, iLen);
                 pfptr += iLen;
@@ -425,8 +460,8 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
         SetError(ERROR_EXPRESSION_SYNTAX);
         return 0;
     }
-    auiSize = pfptr - this->m_Postfix;
-    return m_Postfix;
+    auiSize = (UInt32)(pfptr - postfixBuf);
+    return postfixBuf;
 }
 
 // Reads the next token of a compiled expression into the output: tagged references, variables, numbers, strings and
@@ -434,8 +469,19 @@ char* CExpression::InfixToPostfix(char* apInfix, UInt32& auiSize)
 // are copied up to the next token. Returns the token length and advances the text.
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x004F3320 XB1.2.1 0x82236670 PC1.2 0x004F3380 PC1.1 0x004E8D30 PC1.0 0x004E91F0 XB1.0 ?.
+#ifdef VIBLIVION_OBSE
 UInt32 CExpression::GetNextToken(char** appInput, char* apToken, EXPRESSION_OPERATORS& aeOperator, bool abEndian,
     char** apScriptData)
+{
+    return GetNextTokenBounded(appInput, apToken, aeOperator, abEndian, apScriptData, 0);
+}
+
+UInt32 CExpression::GetNextTokenBounded(char** appInput, char* apToken, EXPRESSION_OPERATORS& aeOperator, bool abEndian,
+    char** apScriptData, const char* apInputEnd)
+#else
+UInt32 CExpression::GetNextToken(char** appInput, char* apToken, EXPRESSION_OPERATORS& aeOperator, bool abEndian,
+    char** apScriptData)
+#endif
 {
     char* pSrc = *appInput;
     char* pOut = apToken;
@@ -450,12 +496,30 @@ UInt32 CExpression::GetNextToken(char** appInput, char* apToken, EXPRESSION_OPER
     while (*pSrc)
     {
         char c = *pSrc;
-        SInt16 sOpcode = *(SInt16*)(pSrc + 1);
 #ifdef VIBLIVION_OBSE  // OBSE commands too (OBSE patched this bound)
+        SInt16 sOpcode = 0;
+        if (c == 'X' && (!apInputEnd || apInputEnd - pSrc >= 5))
+            memcpy(&sOpcode, pSrc + 1, sizeof(sOpcode));
         if (c == 'X' && sOpcode >= 0x1000 && ScriptCompiler::GetFunctionDef((SCRIPT_OUTPUT)sOpcode))
+        {
+            SInt16 sSize = 0;
+            memcpy(&sSize, pSrc + 3, sizeof(sSize));
+            if (sSize < 0 || (size_t)sSize + 5 >= kObseExprBufSize || (apInputEnd && sSize > apInputEnd - pSrc - 5))
+            {
+                SetError(ERROR_EXPRESSION_SYNTAX);
+                *pOut = 0;
+                *appInput = apInputEnd ? const_cast<char*>(apInputEnd) : (pSrc + 1);
+                return 0;
+            }
+            SInt32 totalSize = (SInt32)sSize + 5;
+            memcpy(pOut, pSrc, (size_t)totalSize);
+            pOut += totalSize;
+            pSrc += totalSize;
+            break;
+        }
 #else
+        SInt16 sOpcode = *(SInt16*)(pSrc + 1);
         if (c == 'X' && sOpcode >= 0x1000 && sOpcode < 0x1000 + SCRIPT_FUNCTION_COUNT)
-#endif
         {
             SInt16 sSize = *(SInt16*)(pSrc + 3);
             sSize += 5;
@@ -464,6 +528,7 @@ UInt32 CExpression::GetNextToken(char** appInput, char* apToken, EXPRESSION_OPER
             pSrc += sSize;
             break;
         }
+#endif
         else if (c == 's' || c == 'l' || c == 'f' || c == 'G' || c == 'Z' || c == 'r')
         {
             *pOut++ = *pSrc++;
@@ -572,24 +637,46 @@ double CExpression::Eval(const char* sptr, TESObjectREFR* apFunctionOwner, TESOb
     ExpressionOperand kResult;
     memset(&kResult, 0, sizeof(kResult));
 #ifdef VIBLIVION_OBSE
-    char tokenBuffer[0x4000];
-    char postfix[0x4001];
-    if (postfixSize < 0 || (size_t)postfixSize >= sizeof(postfix))
+    if (postfixSize < 0 || (size_t)postfixSize >= kObseExprBufSize + 1)
     {
         SetError(ERROR_EXPRESSION_STACKOVERFLOW);
         return 0.0;
     }
+    if (!postfixSize || m_ExpressionError)
+        return 0.0;
+    static constexpr size_t kInlinePostfixCap = 0x201;
+    static constexpr size_t kTokenSlack = 16;
+    char inlineToken[kInlinePostfixCap + kTokenSlack];
+    char inlinePostfix[kInlinePostfixCap + kTokenSlack];
+    std::unique_ptr<char[]> heapScratch;
+    char* tokenBuffer = inlineToken;
+    char* postfix = inlinePostfix;
+    if ((size_t)postfixSize >= kInlinePostfixCap)
+    {
+        heapScratch.reset(new char[(kObseExprBufSize + kTokenSlack) + (kObseExprBufSize + 1 + kTokenSlack)]);
+        tokenBuffer = heapScratch.get();
+        postfix = tokenBuffer + (kObseExprBufSize + kTokenSlack);
+    }
 #else
     char tokenBuffer[0x40];
     char postfix[0x201];
-#endif
     if (!postfixSize || m_ExpressionError)
         return 0.0;
+#endif
     m_operandStack.top = -1;
     memcpy(postfix, sptr, postfixSize);
+#ifdef VIBLIVION_OBSE
+    memset(postfix + postfixSize, 0, kTokenSlack);
+    const char* postfixEnd = postfix + postfixSize;
+#else
     postfix[postfixSize] = 0;
+#endif
     char* tokenInPostfix = postfix;
+#ifdef VIBLIVION_OBSE
+    SInt32 iLength = GetNextTokenBounded(&tokenInPostfix, tokenBuffer, eOperator, abEndian, (char**)&sptr, postfixEnd);
+#else
     SInt32 iLength = GetNextToken(&tokenInPostfix, tokenBuffer, eOperator, abEndian, (char**)&sptr);
+#endif
     while (iLength)
     {
         if (eOperator >= EXP_AND && eOperator <= EXP_UNARYMINUS)
@@ -934,8 +1021,16 @@ double CExpression::Eval(const char* sptr, TESObjectREFR* apFunctionOwner, TESOb
         if (!iLength)
             break;
         sptr += iLength;
+#ifdef VIBLIVION_OBSE
+        iLength = GetNextTokenBounded(&tokenInPostfix, tokenBuffer, eOperator, abEndian, (char**)&sptr, postfixEnd);
+#else
         iLength = GetNextToken(&tokenInPostfix, tokenBuffer, eOperator, abEndian, (char**)&sptr);
+#endif
     }
+#ifdef VIBLIVION_OBSE
+    if (m_ExpressionError)
+        return 0.0;
+#endif
     if (m_operandStack.empty())
     {
         eError = ERROR_EXPRESSION_SYNTAX;

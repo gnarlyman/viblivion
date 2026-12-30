@@ -27,9 +27,13 @@ typedef struct DIDEVICEOBJECTDATA
 #define DIK_5 0x06
 #define DIK_BACK 0x0E
 #define DIK_TAB 0x0F
+#define DIK_W 0x11
 #define DIK_R 0x13
 #define DIK_RETURN 0x1C
 #define DIK_LCONTROL 0x1D
+#define DIK_A 0x1E
+#define DIK_S 0x1F
+#define DIK_D 0x20
 #define DIK_L 0x26
 #define DIK_GRAVE 0x29
 #define DIK_LSHIFT 0x2A

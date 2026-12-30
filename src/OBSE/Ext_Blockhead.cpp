@@ -201,10 +201,8 @@ namespace
 	{
 		std::string ini = GetBlockheadIniPath();
 		const char* p = ini.c_str();
-#ifdef _WIN32
 		if (GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES)
 			s_hasActiveOverrides = true;
-#endif
 
 		s_cfg.poserEnabled = GetPrivateProfileInt("RaceMenuPoser", "Enabled", 1, p) != 0;
 		s_cfg.poserMovementSpeed = ReadIniFloat("RaceMenuPoser", "MovementSpeed", 1.5f, p);
