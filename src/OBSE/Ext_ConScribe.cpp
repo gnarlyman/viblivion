@@ -32,16 +32,26 @@ std::mutex s_consoleLock;
 std::atomic<bool> s_capturing;
 UInt32 s_instance;
 
+// The Win32 file calls accept Windows paths on every platform; standard streams need the host's form.
+std::string StreamPath(const std::string& path)
+{
+#ifdef _WIN32
+	return path;
+#else
+	return port::ResolvePathTemp(path.c_str());
+#endif
+}
+
 void ReadSettings(const std::string& data)
 {
 	const std::string plugins = data + "OBSE\\Plugins\\";
 	const std::string ini = plugins + "ConScribe.ini";
 	std::ofstream defaults;
-	if (!std::ifstream(ini))
+	if (!std::ifstream(StreamPath(ini)))
 	{
 		CreateDirectoryA((data + "OBSE").c_str(), nullptr);
 		CreateDirectoryA(plugins.c_str(), nullptr);
-		defaults.open(ini);
+		defaults.open(StreamPath(ini));
 	}
 
 	auto read = [&](const char* section, const char* key, const char* fallback) -> std::string
@@ -107,7 +117,7 @@ void RotateLogs(const std::string& directory, const char* pattern)
 		// Script files deliberately share the stem before the first period.
 		const std::string backup = directory + name.substr(0, name.find('.')) + ".log";
 		int suffix = 0;
-		while (suffix <= limit && !std::ifstream(backup + std::to_string(suffix)))
+		while (suffix <= limit && !std::ifstream(StreamPath(backup + std::to_string(suffix))))
 			++suffix;
 		if (suffix == limit)
 			DeleteFileA(original.c_str());
@@ -125,7 +135,12 @@ std::string LocalTime()
 	time_t now = time(nullptr);
 	tm local;
 	char text[256];
-	if (localtime_s(&local, &now) || !strftime(text, sizeof(text), s_settings.timeFormat.c_str(), &local))
+#ifdef _WIN32
+	const bool converted = !localtime_s(&local, &now);
+#else
+	const bool converted = localtime_r(&now, &local) != nullptr;
+#endif
+	if (!converted || !strftime(text, sizeof(text), s_settings.timeFormat.c_str(), &local))
 		return {};
 	return text;
 }
@@ -135,7 +150,7 @@ void OpenConsole(const std::string& directory)
 	if (s_console.is_open())
 		s_console.close();
 	std::string name = !_stricmp(s_settings.mode.c_str(), "Static") ? kStatic : "Log of " + LocalTime() + ".log";
-	s_console.open(directory + name);
+	s_console.open(StreamPath(directory + name));
 	s_capturing = s_console.is_open();
 	if (!s_capturing)
 		s_diagnostic << "Cannot open " << directory << name << std::endl;
@@ -394,7 +409,7 @@ bool Cmd_Scribe_Execute(COMMAND_ARGS)
 	}
 	if (path.size() < MAX_PATH)
 	{
-		std::ofstream file(path, std::ios::app);
+		std::ofstream file(StreamPath(path), std::ios::app);
 		file << message << std::endl;
 	}
 	return true;
@@ -433,7 +448,7 @@ bool Cmd_ReadFromLog_Execute(COMMAND_ARGS)
 	if (!lines)
 		return true;
 	s_arrays->AppendElement(lines, path.c_str());
-	std::ifstream file(path);
+	std::ifstream file(StreamPath(path));
 	if (!file)
 		s_arrays->AppendElement(lines, "Log file not found");
 	else
@@ -456,7 +471,7 @@ bool Cmd_GetLogLineCount_Execute(COMMAND_ARGS)
 	const char* target = ResolveName(owner, name, false);
 	if (target)
 	{
-		std::ifstream file(ModPath(target));
+		std::ifstream file(StreamPath(ModPath(target)));
 		if (file && !VisitLines(file, [&result](UInt32 number, const char*, bool) { result = number; }))
 			result = 0;
 	}
@@ -479,8 +494,8 @@ bool Cmd_DeleteLinesFromLog_Execute(COMMAND_ARGS)
 
 	const std::string path = ModPath(target);
 	const std::string tmp = path + ".tmp";
-	std::ifstream file(path);
-	std::ofstream output(tmp);
+	std::ifstream file(StreamPath(path));
+	std::ofstream output(StreamPath(tmp));
 	if (!file || !output)
 		return true;
 	bool complete = VisitLines(file, [&](UInt32 number, const char* line, bool) {
