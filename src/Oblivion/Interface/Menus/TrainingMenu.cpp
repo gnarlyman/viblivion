@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/TrainingMenu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include <ctype.h>
 #include <mbstring.h>
 #include "Oblivion/AI/PlayerCharacter.h"
@@ -158,6 +161,22 @@ extern SettingT<GameSettingCollection> sYour;
 // FUNCTION PC1.2.1 0x005DD4B0 XB1.2.1 0x82363008 PC1.2 0x005DD2A0 PC1.1 0x005CEFE0 PC1.0 0x005CF160 XB1.0 ?.
 Tile* TrainingMenu::Create(Actor* apActor)
 {
+#ifdef VIBLIVION_OBSE
+    if (!apActor || !apActor->GetActorBase(false))
+        return 0;
+    auto base = apActor->GetActorBase(false);
+    auto skill = OBSEHooks::MenuQueTrainingSkill(base);
+    if (!skill || !pPlayer)
+        return 0;
+    int cost = (int)(OBSEHooks::MenuQueSkillLevel(skill, false) * fTrainingCostMult.uValue.f);
+    return Create(apActor, skill, base->GetTrainingSkillLevel(), cost);
+}
+
+Tile* TrainingMenu::Create(Actor* apActor, TESSkill* skill, int level, int cost)
+{
+    if (!skill || !pPlayer)
+        return 0;
+#endif
     char TempString[300];
     Tile* pold_menu_tile = (Tile*)Tile::GetMenuByClass(Interface::eTrainingMenu);
     if (pold_menu_tile)
@@ -165,6 +184,10 @@ Tile* TrainingMenu::Create(Actor* apActor)
     InterfaceManager* pin = InterfaceManager::Instance(false, true);
     float ftop_depth = Tile::GetMaximumDepth();
     Tile* ptile = pin->GetMenusRoot()->ReadFile(XENON_DATA_ROOT "Data\\Menus\\training_menu.xml");
+#ifdef VIBLIVION_OBSE
+    if (!ptile)
+        return 0;
+#endif
     Menu* pmenu = ptile->GetMenu();
     if (!pmenu)
         return 0;
@@ -175,9 +198,15 @@ Tile* TrainingMenu::Create(Actor* apActor)
         if (ptile->GetFloat(Tile::eStackingType) == 6006.0f || ptile->GetFloat(Tile::eStackingType) == 102.0f)
             ptile->Set(Tile::eDepth, ftop_depth);
         pme->pActor = apActor;
+#ifdef VIBLIVION_OBSE
+        pme->pSkill = skill;
+        pme->iMaxTrain = level < 0 ? 100 : level;
+        pme->iCost = cost == -1 ? (int)(OBSEHooks::MenuQueSkillLevel(skill, true) * fTrainingCostMult.uValue.f) : cost;
+#else
         pme->pSkill = (TESSkill*)pDataHandler->GetSkill(ActorValue::ToArrayIndex(ActorValue::SKILL, apActor->GetActorBase(false)->GetTrainingSkill()));
         pme->iMaxTrain = apActor->GetActorBase(false)->GetTrainingSkillLevel();
         pme->iCost = (SInt32)(pPlayer->GetActorFloatValue(apActor->GetActorBase(false)->GetTrainingSkill()) * fTrainingCostMult.uValue.f);
+#endif
         if (pme->iCost > pPlayer->GetGoldAmount())
             pme->pTrainButton->Set(Tile::eUser1, 1.0f);
         const char* pTrainerLevel = SkillLevel::GetSkillLevelName(SkillLevel::GetSkillLevel(pme->iMaxTrain));
@@ -186,14 +215,23 @@ Tile* TrainingMenu::Create(Actor* apActor)
         *pgold = (unsigned char)toupper((char)*pgold);
         ptile->Set(Tile::eUser0, TempString);
         TESSkill* pSkill = (TESSkill*)pme->pSkill;
+#ifdef VIBLIVION_OBSE
+        snprintf(TempString, sizeof(TempString), "%s", OBSEHooks::MenuQueSkillName(pSkill));
+#else
         sprintf(TempString, "%s", ActorValue::GetActorValueName((ActorValue::Index)pSkill->GetIndex()));
+#endif
         pme->pNameText->Set(Tile::eString, TempString);
         sprintf(TempString, "%s %s", pme->pTrainerLevel->GetString(Tile::eString), pTrainerLevel);
         pme->pTrainerLevel->Set(Tile::eString, TempString);
         sprintf(TempString, "%s %i", pme->pGold->GetString(Tile::eString), pme->iCost);
         pme->pGold->Set(Tile::eString, TempString);
+#ifdef VIBLIVION_OBSE
+        int playerLevel = OBSEHooks::MenuQueSkillLevel(pSkill, false);
+        const char* cstring = SkillLevel::GetSkillLevelName(SkillLevel::GetSkillLevel(OBSEHooks::MenuQueSkillLevel(pSkill, true)));
+#else
         ActorValue::Index eSkill = (ActorValue::Index)(((TESSkill*)pme->pSkill)->GetData()->eIndex);
         const char* cstring = SkillLevel::GetSkillLevelName(pPlayer->GetSkillLevel(eSkill));
+#endif
         sprintf(TempString, "%s %s", pme->pPlayerSkill->GetString(Tile::eString), cstring);
         pme->pPlayerSkill->Set(Tile::eString, TempString);
         UInt32 uiTimesTrained;
@@ -204,9 +242,13 @@ Tile* TrainingMenu::Create(Actor* apActor)
         pme->pSkillText->Set(Tile::eString, TempString);
         const char* pIcon = ((TESSkill*)pme->pSkill)->TextureName.m_data;
         pme->pSkillPicture->Set(Tile::eFilename, pIcon ? pIcon : "");
+#ifdef VIBLIVION_OBSE
+        if (playerLevel >= pme->iMaxTrain)
+#else
         PlayerCharacter* pPlayerRef = pPlayer;
         eSkill = (ActorValue::Index)(((TESSkill*)pme->pSkill)->GetData()->eIndex);
         if (pPlayerRef->GetActorValue(eSkill) >= (SInt32)pme->iMaxTrain)
+#endif
         {
             pme->pWarningText->Set(Tile::eString, sCanNotTrainHigher.uValue.str);
             pme->pTrainButton->Set(Tile::eVisible, 1.0f);
@@ -219,6 +261,10 @@ Tile* TrainingMenu::Create(Actor* apActor)
             pme->pWarningText->Set(Tile::eVisible, 2.0f);
         }
         pmenu->PrepForVisibility(false);
+#ifdef VIBLIVION_OBSE
+        if (!apActor)
+            return ptile;
+#endif
         appMain->GetAudioManager()->KillAllVoices();
         TESTopic* pTopic = TESTopic::GetTopic(DT_SERVICE, 5);
         apActor->VoiceSoundFunction(pTopic, pPlayer, true, true, 0);

@@ -1,4 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Menus/StatsMenu.cpp).
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Ext_MenuQue.h"
+#endif
 #include <intrin.h>
 #include <mbstring.h>
 #include "Oblivion/AI/Actor.h"
@@ -410,8 +413,12 @@ void StatsMenu::DoEnter(SInt32 aiID, Tile* apTarget)
         if (aiID != 0x22)
             return;
         ActorValue::Index eactval = (ActorValue::Index)(SInt32)apTarget->GetFloat(Tile::eUser6);
+#ifdef VIBLIVION_OBSE
+        auto pskill = OBSEHooks::MenuQueSkill(eactval);
+#else
         char iindex = ActorValue::ToArrayIndex(ActorValue::SKILL, eactval);
         TESSkill* pskill = pDataHandler->GetSkill(iindex);
+#endif
         if (pskill)
         {
             Tile* pPop = pPopup;
@@ -420,7 +427,11 @@ void StatsMenu::DoEnter(SInt32 aiID, Tile* apTarget)
             BSStringT<char> temp;
             temp.SPrintF("%s\n\n%s%s\n\n%s%s", pskill->GetDescription(0, DESC_ID), sGoverningAttribute.String(),
                          ActorValue::GetActorValueName((ActorValue::Index)pskill->GetAttribute()), sSkillLevel.String(),
+#ifdef VIBLIVION_OBSE
+                         SkillLevel::GetSkillLevelName(SkillLevel::GetSkillLevel(OBSEHooks::MenuQueSkillLevel(pskill, true))));
+#else
                          SkillLevel::GetSkillLevelName(pPlayer->GetSkillLevel(eactval)));
+#endif
             pPopup->Set(Tile::eUser3, temp.m_data);
             SInt32 damage = eactval == ActorValue::HANDTOHAND ? pPlayer->GetAttackDamage() : -1;
             Tile* pDamagePop = pPopup;
@@ -516,6 +527,25 @@ void StatsMenu::AddSkills()
         pnew->Set(Tile::eUser7, (float)pPlayer->GetBaseActorValue((ActorValue::Index)eactorvalue));
         UpdateActorValue((ActorValue::Index)eactorvalue);
     }
+#ifdef VIBLIVION_OBSE
+    OBSEHooks::MenuQueExtraRows(this, pPage, pPage3Pane, iminors);
+    if (OBSEHooks::MenuQuePatchStats() && pPage3ScrollBar && pPage3Pane->xChildren.GetSize() > 21)
+    {
+        auto y = pPage3Pane->GetOrCreateValue(Tile::eY);
+        if (!y->pActions->pNextAction)
+        {
+            float height = pAllSkills[0] ? pAllSkills[0]->GetFloat(Tile::eHeight) : 0;
+            y->AddAction(pPage3ScrollBar, Tile::eUser7, Tile::eCopy);
+            y->Set(height > 0 ? -height : -32.0f, Tile::eMult);
+        }
+        auto range = pPage3ScrollBar->GetOrCreateValue(Tile::eUser2);
+        if (!range->pActions->pNextAction)
+        {
+            float rows = (float)pPage3Pane->xChildren.GetSize() + (imajors ? 1 : 0);
+            range->Set(fmaxf(0.0f, rows - pPage3ScrollBar->GetFloat(Tile::eUser8)));
+        }
+    }
+#endif
 }
 
 // Name src: OR PDB.
@@ -541,7 +571,11 @@ void StatsMenu::UpdateFactions()
             if (pitem->pFaction->GetHidden())
                 continue;
             const char* pTitle = pitem->pFaction->GetRankName(pitem->cRank, pPlayer->GetSex());
+#ifdef VIBLIVION_OBSE
+            if (!OBSEHooks::MenuQueRankText() && pTitle && !strcmp(pTitle, "DUMMY"))
+#else
             if (!_mbscmp((const unsigned char*)pTitle, (const unsigned char*)"DUMMY"))
+#endif
                 continue;
             Tile* pnew = RenderTemplate(pPage4Pane, "stat_faction_template", 0);
             if (!pnew)
@@ -561,8 +595,15 @@ void StatsMenu::UpdateFactions()
             ptext[0xFF] = 0;
             pnew->SetName(ptext);
             pnew->Set(Tile::eUser1, pname);
+#ifdef VIBLIVION_OBSE
+            const char* fallback = OBSEHooks::MenuQueRankText();
+            const char* next = pitem->pFaction->GetRankName(pitem->cRank + 1, pPlayer->GetSex());
+            pnew->Set(Tile::eUser2, fallback && (!pTitle || !*pTitle || !strcmp(pTitle, "DUMMY")) ? fallback : pTitle);
+            pnew->Set(Tile::eUser3, fallback && (!next || !*next || !strcmp(next, "DUMMY")) ? fallback : next);
+#else
             pnew->Set(Tile::eUser2, pitem->pFaction->GetRankName(pitem->cRank, pPlayer->GetSex()));
             pnew->Set(Tile::eUser3, pitem->pFaction->GetRankName(pitem->cRank + 1, pPlayer->GetSex()));
+#endif
             pnew->Set(Tile::eUser4, pitem->pFaction->GetRankInsignia(pitem->cRank));
             pnew->Set(Tile::eUser5, 2.0f);
         } while (xelem);
