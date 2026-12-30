@@ -246,6 +246,7 @@ TESPathGridPoint::TESPathGridPoint()
 {
     PointCoord = NiPoint3::ZERO;
     pPointNode = 0;
+#ifndef VIBLIVION
     if (iGridPointCount == 0)
     {
         spNormalPointTri = MakeTriPoint(30.0f, NiColorA(1.0f, 0.0f, 0.0f, 0.0f));
@@ -254,6 +255,7 @@ TESPathGridPoint::TESPathGridPoint()
         spPreferredPointTri->Update(0.0f, true);
     }
     iGridPointCount++;
+#endif
 }
 
 // FUNCTION PC1.2.1 0x004E8200 XB1.2.1 0x82229438 PC1.2 0x004E8070 PC1.1 0x004DDFC0 PC1.0 0x004DE1E0 XB1.0 ?.
@@ -261,12 +263,23 @@ TESPathGridPoint::~TESPathGridPoint()
 {
     ConnectList.RemoveAll();
     ClearPoint3D();
+#ifndef VIBLIVION
     if (--iGridPointCount == 0)
     {
         spNormalPointTri = 0;
         spPreferredPointTri = 0;
     }
+#endif
 }
+
+#ifdef VIBLIVION
+void TESPathGridPoint::Shutdown()
+{
+    spNormalPointTri = 0;
+    spPreferredPointTri = 0;
+    iGridPointCount = 0;
+}
+#endif
 
 // Name & args src: OR PDB.
 // FUNCTION PC1.2.1 0x004E7F80 XB1.2.1 ? PC1.2 0x004E7DF0 PC1.1 0x004DDE00 PC1.0 0x004DE020 XB1.0 ?.
@@ -369,6 +382,18 @@ void TESPathGridPoint::DrawPoint(TESPathGrid* apParentGrid, bool abDrawAllConnec
         ClearPoint3D();
     pPointNode = new NiNode(0);
     pPointNode->SetTranslate(PointCoord + NiPoint3(0.0f, 0.0f, 5.0f));
+#ifdef VIBLIVION
+    if (!spNormalPointTri)
+    {
+        spNormalPointTri = MakeTriPoint(30.0f, NiColorA(1.0f, 0.0f, 0.0f, 0.0f));
+        spNormalPointTri->Update(0.0f, true);
+    }
+    if (!spPreferredPointTri)
+    {
+        spPreferredPointTri = MakeTriPoint(30.0f, NiColorA(0.0f, 0.0f, 1.0f, 0.0f));
+        spPreferredPointTri->Update(0.0f, true);
+    }
+#endif
     NiTriShape* ppt = NiDynamicCast(NiTriShape, ((FastFloatToInt(PointCoord.z) & 1) ? (NiTriShape*)spPreferredPointTri : (NiTriShape*)spNormalPointTri)->Clone());
     pPointNode->SetAt(0, ppt);
     BSSimpleList<TESPathGridPoint*>* plist = &ConnectList;
