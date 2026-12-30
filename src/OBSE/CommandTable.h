@@ -138,6 +138,8 @@ enum CommandReturnType : UInt8
 
 const UInt32 kObseOpCodeStart = 0x1400;
 
+struct PluginInfo;
+
 class CommandTable
 {
 public:
@@ -169,6 +171,7 @@ public:
 	void				SetReturnType(UInt32 opcode, CommandReturnType retnType);
 
 	UInt32				GetRequiredOBSEVersion(const SCRIPT_FUNCTION* cmd);
+	PluginInfo*			GetParentPlugin(const SCRIPT_FUNCTION* cmd);
 	bool				IsDeprecated(const SCRIPT_FUNCTION* cmd);
 
 private:
@@ -183,6 +186,7 @@ private:
 
 	OpcodeReturnTypeMap	m_returnTypes;
 	std::map<UInt32, UInt32>	m_flags;		// opcode to OBSE CommandInfo flags
+	std::map<UInt32, UInt32>	m_parentPlugins;	// opcode to parent plugin opcode base
 
 	std::vector<UInt32>	m_opcodesByRelease;	// first opcode of each OBSE release, from v0008
 

@@ -229,6 +229,31 @@ struct OBSESerializationInterface
 	bool	(* PeekNextRecordInfo)(UInt32 * type, UInt32 * version, UInt32 * length);
 };
 
+struct OBSEInputInterface
+{
+	void	(* DisableKey)(UInt16 dxCode);
+	void	(* EnableKey)(UInt16 dxCode);
+	void	(* DisableControl)(UInt16 controlCode);
+	void	(* EnableControl)(UInt16 controlCode);
+	bool	(* IsKeyPressedReal)(UInt16 dxCode);
+	bool	(* IsKeyPressedSimulated)(UInt16 dxCode);
+	bool	(* IsControlPressedReal)(UInt16 controlCode);
+	bool	(* IsControlPressedSimulated)(UInt16 controlCode);
+};
+
+namespace EventManager { typedef void (*EventFunc)(void* arg0, void* arg1, TESObjectREFR* thisObj); }
+namespace PluginAPI { struct PluginEventInfo; typedef void (__stdcall *HandleEventFunc)(UInt32 mask, TESObjectREFR* arg0, TESForm* arg1); }
+
+struct OBSEEventManagerInterface
+{
+	bool	(* RegisterEventNative)(PluginAPI::PluginEventInfo* info);
+	bool	(* RegisterEvent)(const char* eventName, EventManager::EventFunc func, void* arg0, void* arg1, TESObjectREFR* refr);
+	bool	(* UnRegisterEvent)(const char* eventName, EventManager::EventFunc func, void* arg0, void* arg1, TESObjectREFR* refr);
+	bool	(* IsEventRegistered)(const char* eventName, EventManager::EventFunc func, void* arg0, void* arg1, TESObjectREFR* refr);
+	bool	(* DispatchEvent)(const char* eventName, const char* sender, UInt32 arrayId);
+	PluginAPI::HandleEventFunc (* GetHandleGameEventFuncAddress)();
+};
+
 struct PluginInfo
 {
 	enum

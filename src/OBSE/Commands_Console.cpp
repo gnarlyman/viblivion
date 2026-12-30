@@ -56,19 +56,74 @@ bool Cmd_PrintToConsole_Execute(COMMAND_ARGS)
  * -If the file does not exist, it will be created.
  * -This function will always append to the end of a file on a new line.
  */
+static std::string SanitizeFloatFormatString(const char* fmt, UInt32 maxFloatArgs)
+{
+	std::string out;
+	if (!fmt)
+		return out;
+	UInt32 usedArgs = 0;
+	for (size_t i = 0; fmt[i] != '\0'; )
+	{
+		if (fmt[i] != '%')
+		{
+			out.push_back(fmt[i++]);
+			continue;
+		}
+		if (fmt[i + 1] == '%')
+		{
+			out.append("%%");
+			i += 2;
+			continue;
+		}
+		size_t spec = i + 1;
+		while (fmt[spec] != '\0' && strchr("-+ #0", fmt[spec]))
+			spec++;
+		while (fmt[spec] != '\0' && isdigit((unsigned char)fmt[spec]))
+			spec++;
+		if (fmt[spec] == '.')
+		{
+			spec++;
+			while (fmt[spec] != '\0' && isdigit((unsigned char)fmt[spec]))
+				spec++;
+		}
+		if (fmt[spec] != '\0' && strchr("eEfFgG", fmt[spec]) && usedArgs < maxFloatArgs)
+		{
+			out.append(fmt + i, spec - i + 1);
+			usedArgs++;
+			i = spec + 1;
+		}
+		else
+		{
+			// Escape invalid or excess format specifiers (e.g. %s, %n) so fprintf cannot fault
+			out.append("%%");
+			i++;
+		}
+	}
+	return out;
+}
+
 bool Cmd_PrintToFile_Execute(COMMAND_ARGS)
 {
-	char filename[129], fmtstring[BUFSIZ];
+	char filename[0x100] = { 0 };
+	char fmtstring[BUFSIZ] = { 0 };
 	FILE* fileptr = NULL;
-	float f0, f1, f2, f3, f4, f5, f6, f7, f8;
+	float f0 = 0, f1 = 0, f2 = 0, f3 = 0, f4 = 0, f5 = 0, f6 = 0, f7 = 0, f8 = 0;
 
 	if (ExtractArgs(PASS_EXTRACT_ARGS, &filename, &fmtstring, &f0, &f1, &f2, &f3, &f4,
 					&f5, &f6, &f7, &f8))
 	{
-		fopen_s (&fileptr, filename, "a+");
-		strcat_s(fmtstring, sizeof(fmtstring), "\n");
-		fprintf (fileptr, fmtstring, f0, f1, f2, f3, f4, f5, f6, f7, f8);
-		fclose (fileptr);
+#ifndef _WIN32
+		for (char* p = filename; *p; ++p)
+			if (*p == '\\') *p = '/';
+#endif
+		if (fopen_s(&fileptr, filename, "a+") == 0 && fileptr)
+		{
+			std::string safeFmt = SanitizeFloatFormatString(fmtstring, 9);
+			safeFmt.push_back('\n');
+			fprintf(fileptr, safeFmt.c_str(), f0, f1, f2, f3, f4, f5, f6, f7, f8);
+			fclose(fileptr);
+			result = 1;
+		}
 	}
 	return true;
 }
@@ -110,7 +165,7 @@ bool RunScriptLineOnREFR(const char * buf, TESObjectREFR* callingObj, bool bSupp
 }
 bool Cmd_RunBatchScript_Execute(COMMAND_ARGS)
 {
-	char	fileName[1024];
+	char	fileName[1024] = { 0 };
 	UInt32	bRunOnRef = 0;
 	UInt32	bSuppressOutput = 0;
 
@@ -120,36 +175,65 @@ bool Cmd_RunBatchScript_Execute(COMMAND_ARGS)
 		return true;
 	}
 
+#ifndef _WIN32
+	for (char* p = fileName; *p; ++p)
+		if (*p == '\\') *p = '/';
+#endif
+
 	FILE	* src = NULL;
-	fopen_s(&src, fileName, "r");
-	if(src)
+	if (fopen_s(&src, fileName, "rb") == 0 && src)
 	{
-		result = 1;
-
-		char	line[4096];
-		while(fgets(line, sizeof(line), src))
+		std::string raw;
+		char chunk[4096];
+		for (;;)
 		{
-			UInt32	lineLen = strlen(line);
-			if(lineLen > 1)	// skip empty lines
-			{
-				// strip the trailing newline (if we have one)
-				if(line[lineLen - 1] == '\n')
-					line[lineLen - 1] = 0;
+			size_t n = fread(chunk, 1, sizeof(chunk), src);
+			raw.append(chunk, n);
+			if (n < sizeof(chunk))
+				break;
+		}
+		fclose(src);
 
-				if (bRunOnRef)
+		result = 1;
+		size_t pos = 0;
+		if (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB && (unsigned char)raw[2] == 0xBF)
+			pos = 3;
+
+		while (pos < raw.size())
+		{
+			size_t end = raw.find_first_of("\r\n", pos);
+			std::string line = (end == std::string::npos) ? raw.substr(pos) : raw.substr(pos, end - pos);
+			if (end == std::string::npos)
+				pos = raw.size();
+			else if (raw[end] == '\r' && end + 1 < raw.size() && raw[end + 1] == '\n')
+				pos = end + 2;
+			else
+				pos = end + 1;
+
+			// skip blank/whitespace-only lines
+			bool hasContent = false;
+			for (size_t i = 0; i < line.size(); ++i)
+			{
+				if (!isspace((unsigned char)line[i]))
 				{
-					if (!RunScriptLineOnREFR(line, thisObj, bSuppressOutput ? true : false))
-						result = 0;
-				}
-				else
-				{
-					if (!RunScriptLine2(line, bSuppressOutput ? true : false))
-						result = 0;
+					hasContent = true;
+					break;
 				}
 			}
-		}
+			if (!hasContent)
+				continue;
 
-		fclose(src);
+			if (bRunOnRef)
+			{
+				if (!RunScriptLineOnREFR(line.c_str(), thisObj, bSuppressOutput ? true : false))
+					result = 0;
+			}
+			else
+			{
+				if (!RunScriptLine2(line.c_str(), bSuppressOutput ? true : false))
+					result = 0;
+			}
+		}
 	}
 
 	return true;
