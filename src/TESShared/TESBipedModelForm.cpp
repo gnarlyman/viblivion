@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/TESBipedModelForm.cpp).
 #include "BSShared/BSXFlags.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 #include <float.h>
 #include "Gamebryo2.0/CORELIBS/NiAnimation/NiControllerManager.h"
 #include "Gamebryo2.0/CORELIBS/NiMain/NiAVObject.h"
@@ -172,9 +175,21 @@ TESModel* TESBipedModelForm::GetWorldTESModel(SEX aeSex)
 // FUNCTION PC1.2.1 0x004691D0 XB1.2.1 0x82190240 PC1.2 0x00469080 PC1.1 0x00462D40 PC1.0 0x00462D80 XB1.0 ?.
 void TESBipedModelForm::AddToBiped(BipedAnim* apBiped, SEX aeSex, BIPED_OBJECT aeBipedObject)
 {
+    TESForm* pThisForm = dynamic_cast<TESForm*>(this);
+#ifdef VIBLIVION_OBSE
+    if (apBiped)
+    {
+        TESModel* pOverride = OBSEHooks::BlockheadEvalEquipmentOverride(apBiped->GetRequester(), pThisForm, aeSex, aeBipedObject);
+        if (pOverride)
+        {
+            apBiped->SetBipedPart(pThisForm, pOverride, aeBipedObject);
+            return;
+        }
+    }
+#endif
     if (aeSex == SEX_FEMALE && !bipedModel[SEX_FEMALE].cModel.Length())
         aeSex = SEX_MALE;
-    apBiped->SetBipedPart(dynamic_cast<TESForm*>(this), &bipedModel[aeSex], aeBipedObject);
+    apBiped->SetBipedPart(pThisForm, &bipedModel[aeSex], aeBipedObject);
 }
 
 // Name & args src: OR PDB.

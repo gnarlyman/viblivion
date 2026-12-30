@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/FaceGen/BSFaceGenManager.cpp).
 #include "BSHavok/bhkBlendController.h"
+#ifdef VIBLIVION_OBSE
+#include "OBSE/Hooks.h"
+#endif
 #include "BSHavok/bhkRigidBody.h"
 #include "BSShader/BSShaderManager.h"
 #include "BSShader/BSShaderProperty.h"
@@ -1200,7 +1203,17 @@ void BSFaceGenManager::PrepareHeadForShaders(BSFaceGenNiNode* apNode, FaceGenNpc
         if (i == 0 && cAge >= 0)
         {
             const char* pName = apData->pTexture.m_pBase[0]->TextureName.m_data;
+#ifdef VIBLIVION_OBSE
+            char acDetailBuf[MAX_PATH * 2];
+            bool bFoundDetail = OBSEHooks::BlockheadGetAgeDetailTexture(
+                apData->pNPC, apData->eSex, cAge, apData->pOrigHeadTex, pName ? pName : "",
+                acDetailBuf, sizeof(acDetailBuf));
+            if (bFoundDetail)
+                fileDetail.Set(acDetailBuf, 0);
+            if (bFoundDetail)
+#else
             if (BSFaceGenManager::GetAsNearestDetailDDSFile(fileDetail, apData->eSex, cAge, pName ? pName : ""))
+#endif
             {
                 if (!apData->spTexBaseMod.m_usSize || !apData->spTexBaseMod.m_pBase[0])
                     {
@@ -1328,7 +1341,11 @@ void BSFaceGenManager::AttachHairToHead(BSFaceGenNiNode*& apOutNodeBiped, BSFace
     matrot.MakeYRotation(-1.5707964f);
     if (aNpcData.pHair)
     {
-        filename.SPrintF("Meshes\\%s", aNpcData.pHair->GetModel());
+        const char* pHairModel = aNpcData.pHair->GetModel();
+#ifdef VIBLIVION_OBSE
+        pHairModel = OBSEHooks::BlockheadGetHairModelPath(aNpcData.pHair, aNpcData.eSex);
+#endif
+        filename.SPrintF("Meshes\\%s", pHairModel);
         const char* pPath = filename.m_data;
         const char* pTRI = BSFaceGenManager::GetAsTRIFile(fileTRI, pPath);
         const char* pEGM = BSFaceGenManager::GetAsEGMFile(fileEGM, pPath);
@@ -1340,6 +1357,9 @@ void BSFaceGenManager::AttachHairToHead(BSFaceGenNiNode*& apOutNodeBiped, BSFace
             spshape->SetName("FaceGenHair");
             BSFaceGenManager::ApplyHairMorph(spshape, aNpcData.fHairLength);
             const char* pDDS = aNpcData.pHair->GetTextureName();
+#ifdef VIBLIVION_OBSE
+            pDDS = OBSEHooks::BlockheadGetHairTexturePath(aNpcData.pHair, aNpcData.eSex);
+#endif
             filename.SPrintF("Textures\\%s", pDDS);
             sptexBase = tes->CreateTextureImage(filename.m_data, false, false);
             if (sptexBase)
