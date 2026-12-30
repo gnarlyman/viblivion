@@ -230,6 +230,9 @@ public:
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x0043BAF0 XB1.2.1 0x82153A68 PC1.2 0x0043B9F0 PC1.1 - PC1.0 - XB1.0 -.
     NiPointer<class QueuedHelmet> QueueHelmet(class BipedAnim* apBipedAnim, IO_TASK_PRIORITY aePriority, QueuedFile* apParent);
+#ifdef VIBLIVION
+    void CancelHelmet(TESObjectREFR* apRef, class BipedAnim* apBipedAnim = 0);
+#endif
     // Name & args src: OR PDB.
     // FUNCTION PC1.2.1 0x0043B990 XB1.2.1 0x82153768 PC1.2 0x0043B890 PC1.1 - PC1.0 - XB1.0 ?.
     NiPointer<class QueuedModel> QueueBoundObject(class TESBoundObject* apBoundObject, IO_TASK_PRIORITY aePriority,
@@ -550,6 +553,10 @@ public:
     void RemoveReferenceFromMap(TESObjectREFR* apRef);
     void RemoveAnimIdleFromMap(AnimIdle* apAnimIdle);
     void RemoveHelmetFromMap(TESObjectREFR* apRef);
+#ifdef VIBLIVION
+    void RemoveAnimIdleFromMap(AnimIdle* apAnimIdle, class QueuedAnimIdle* apTask);
+    void RemoveHelmetFromMap(TESObjectREFR* apRef, class QueuedHelmet* apTask);
+#endif
 private:
     class BackgroundCloneThread* pBackgroundCloneThread;        // 18. Name src: OR PDB
 
@@ -1274,6 +1281,19 @@ protected:
     TESObjectREFR* pRef;            // 30. Name src: OR PDB
 public:
     UInt32 pad34;                   // 34. Name src: inferred
+#ifdef VIBLIVION
+    class BipedAnim* GetBipedAnim() const { return pBipedAnim; }
+    bool Matches(const class BipedAnim* apBipedAnim, const TESForm* apParent, const TESModel* apModel) const
+    {
+        return pBipedAnim == apBipedAnim && pHelmetParent == apParent && pHelmetModel == apModel;
+    }
+protected:
+    TESForm* pHelmetParent;
+    TESModel* pHelmetModel;
+    class TESNPC* pNPC;
+    bool bIsPlayer;
+    char cHelmetModelPath[260];
+#endif
 };
 
 // Type location src: OR PDB.
