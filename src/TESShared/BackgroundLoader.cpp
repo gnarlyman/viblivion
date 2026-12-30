@@ -4,7 +4,7 @@
 #include "SDK/BSMemory/CriticalSection.h"
 #include "TESShared/BackgroundLoader.h"
 #ifdef VIBLIVION
-#include <hkbase/basesystem/hkBaseSystem.h>
+#include <hkbase/basesystem/hkbaseSystem.h>
 #include <hkbase/memory/hkMemory.h>
 #include <hkbase/memory/hkThreadMemory.h>
 #include <algorithm>
