@@ -70,6 +70,54 @@ UInt8 OSInputGlobalsEx::GetMaskStatus(UInt16 keycode) {
 	return 0;
 }
 
+void OSInputGlobalsEx::SetControlDisabled(UInt16 ctrl, bool disabled)
+{
+	if (ctrl >= kControlsMapped)
+		return;
+	if (disabled)
+		ControlDisableMask |= (1u << ctrl);
+	else
+		ControlDisableMask &= ~(1u << ctrl);
+}
+
+bool OSInputGlobalsEx::IsControlDisabledMask(UInt16 ctrl) const
+{
+	return ctrl < kControlsMapped && (ControlDisableMask & (1u << ctrl)) != 0;
+}
+
+bool OSInputGlobalsEx::IsPadControlPressed(UInt16 ctrl) const
+{
+	if (ctrl >= kControlsMapped)
+		return false;
+	Controls* controls = appMain ? appMain->GetControls() : nullptr;
+	if (!controls)
+		return false;
+#ifdef VIBLIVION_SDL
+	const SInt32 pad = controls->GetControllerPadIndex();
+	const UInt8 padKey = controls->GetControl((USERACTIONS)ctrl, DEVICE_JOYSTICK);
+	if (pad >= 0 && padKey != 0xFF)
+	{
+		if (padKey < 0x20 ? controls->GetJoystickButton(pad, padKey, 0) != 0 : controls->GetJoystickHat(pad, 0) == padKey)
+			return true;
+	}
+	const SInt32 raw = controls->GetRawPadIndex();
+	const UInt8 rawKey = controls->GetControl((USERACTIONS)ctrl, DEVICE_JOYRAW);
+	if (raw >= 0 && rawKey != 0xFF)
+	{
+		if (rawKey < 0x20 ? controls->GetJoystickButton(raw, rawKey, 0) != 0 : controls->GetJoystickHat(raw, 0) == rawKey)
+			return true;
+	}
+#else
+	const UInt8 joyKey = controls->GetControl((USERACTIONS)ctrl, DEVICE_JOYSTICK);
+	if (joyKey != 0xFF && controls->GetButtonCount(0) > 0)
+	{
+		if (joyKey < 0x20 ? controls->GetJoystickButton(0, joyKey, 0) != 0 : controls->GetJoystickHat(0, 0) == joyKey)
+			return true;
+	}
+#endif
+	return false;
+}
+
 void OSInputGlobalsEx::SetTap(UInt16 keycode){
 	if (keycode >= 256 && keycode < kMaxButtons) {
 		if (this->oldMouseButtonSwap && keycode == 256) keycode = 257;
@@ -216,7 +264,7 @@ inline void OSInputGlobalsEx::SendMouseEvent(UInt16 idx) {
 }
 
 inline void OSInputGlobalsEx::SendControlEvents() {
-	for (UInt8 idx = 0; idx < 29; idx++) {
+	for (UInt8 idx = 0; idx < kControlsMapped; idx++) {
 		UInt8 key = KeyboardInputControls[idx];
 		if (key != 0xFF) {
 			if ((KeyMaskState[key] & kStateSignalled) == kStateSignalled && (KeyMaskState[key] & kStatePSignalled) != kStatePSignalled) {
@@ -233,19 +281,47 @@ inline void OSInputGlobalsEx::SendControlEvents() {
 			}
 		}
 		key = MouseInputControls[idx];
-		if (key != 0xFF) {
+		if (key < 8) {
 			if (this->oldMouseButtonSwap && key == 0) key = 1;
 			else if (this->oldMouseButtonSwap && key == 1) key = 0;
 
-			if ((MouseMaskState.rgbButtons[key] & kStateSignalled) == kStateSignalled && (MouseMaskState.rgbButtons[key] & kStatePSignalled) != kStatePSignalled)
+			if ((MouseMaskState.rgbButtons[key] & kStateSignalled) == kStateSignalled && (MouseMaskState.rgbButtons[key] & kStatePSignalled) != kStatePSignalled) {
 				EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Down);
+				continue;
+			}
 			else if ((MouseMaskState.rgbButtons[key] & kStateSignalled) != kStateSignalled && (MouseMaskState.rgbButtons[key] & kStatePSignalled) == kStatePSignalled) {
 				EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Up);
+				continue;
 			}
 			else if ((MouseMaskState.rgbButtons[key] & kStateSignalled) == kStateSignalled && (MouseMaskState.rgbButtons[key] & kStatePSignalled) == kStatePSignalled) {
 				EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Hold);
+				continue;
 			}
 		}
+		else if (key == 8 || key == 9) {
+			bool curWheel = (key == 8) ? (CurrentMouseState->lZ > 0) : (CurrentMouseState->lZ < 0);
+			bool prevWheel = (key == 8) ? (PreviousMouseState->lZ > 0) : (PreviousMouseState->lZ < 0);
+			if (curWheel && !prevWheel) {
+				EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Down);
+				continue;
+			}
+			else if (!curWheel && prevWheel) {
+				EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Up);
+				continue;
+			}
+			else if (curWheel && prevWheel) {
+				EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Hold);
+				continue;
+			}
+		}
+		bool curPad = ((PadControlMask >> idx) & 1u) != 0;
+		bool prevPad = ((PrevPadControlMask >> idx) & 1u) != 0;
+		if (curPad && !prevPad)
+			EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Down);
+		else if (!curPad && prevPad)
+			EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Up);
+		else if (curPad && prevPad)
+			EventManager::HandleEvent(EventManager::kEventID_EventControl, (void*)(uintptr_t)idx, (void*)(uintptr_t)KeyEvent_Hold);
 	}
 }
 
@@ -415,6 +491,12 @@ void OSInputGlobalsEx::InputPollFakeHandle() {
 		SendKeyEvent(idx);
 
 	}
+	PrevPadControlMask = PadControlMask;
+	PadControlMask = 0;
+	for (UInt16 ctrl = 0; ctrl < kControlsMapped; ctrl++) {
+		if (IsPadControlPressed(ctrl))
+			PadControlMask |= (1u << ctrl);
+	}
 	SendControlEvents();
 	SendWheelEvents();
 	FrameIndex = (FrameIndex + 1) % 2;
@@ -459,6 +541,9 @@ void OBSEHooks::InputInit(char (*apKeyState)[0x100], _DIMOUSESTATE2* apMouseStat
 	ZeroMemory(input->KeyMaskState, sizeof(input->KeyMaskState));
 	ZeroMemory(&input->MouseMaskState, sizeof(input->MouseMaskState));
 	ZeroMemory(input->ReproHoldCount, sizeof(input->ReproHoldCount));
+	input->ControlDisableMask = 0;
+	input->PadControlMask = 0;
+	input->PrevPadControlMask = 0;
 	input->MouseDisabled = 0;
 	input->FrameIndex = 0;
 	input->MouseAxisMovementPerSecond[0] = 0;
@@ -480,6 +565,11 @@ void OBSEHooks::InputPoll()
 SInt32 OBSEHooks::InputFakeBufferedKey(UInt32* apKey)
 {
 	return g_inputGlobal ? g_inputGlobal->GetBufferedKeyStateChange(apKey) : 0;
+}
+
+bool OBSEHooks::ControlDisabled(UInt32 auiAction)
+{
+	return g_inputGlobal && auiAction < kControlsMapped && g_inputGlobal->IsControlDisabledMask((UInt16)auiAction);
 }
 #endif
 
@@ -514,36 +604,45 @@ char ScancodeToChar(UInt32 scanCode, bool bUppercase)
 }
 
 namespace PluginAPI {
-	void DisableKey(UInt16 dxCode) { g_inputGlobal->SetMask(dxCode); }
-	void EnableKey(UInt16 dxCode) { g_inputGlobal->SetUnMask(dxCode); }
+	void DisableKey(UInt16 dxCode) { if (g_inputGlobal) g_inputGlobal->SetMask(dxCode); }
+	void EnableKey(UInt16 dxCode) { if (g_inputGlobal) g_inputGlobal->SetUnMask(dxCode); }
 	void DisableControl(UInt16 controlCode) {
+		if (!g_inputGlobal || controlCode >= kControlsMapped) return;
+		g_inputGlobal->SetControlDisabled(controlCode, true);
 		UInt8 keyCode = g_inputGlobal->KeyboardInputControls[controlCode];
 		if (keyCode != 0xFF) g_inputGlobal->SetMask(keyCode);
 		keyCode = g_inputGlobal->MouseInputControls[controlCode];
 		if (keyCode != 0xFF) g_inputGlobal->SetMask(keyCode + 256);
 	}
 	void EnableControl(UInt16 controlCode) {
+		if (!g_inputGlobal || controlCode >= kControlsMapped) return;
+		g_inputGlobal->SetControlDisabled(controlCode, false);
 		UInt8 keyCode = g_inputGlobal->KeyboardInputControls[controlCode];
 		if (keyCode != 0xFF) g_inputGlobal->SetUnMask(keyCode);
 		keyCode = g_inputGlobal->MouseInputControls[controlCode];
 		if (keyCode != 0xFF) g_inputGlobal->SetUnMask(keyCode + 256);
 	}
-	bool IsKeyPressedReal(UInt16 dxCode) { return g_inputGlobal->IsKeyPressedReal(dxCode); }
-	bool IsKeyPressedSimulated(UInt16 dxCode) { return g_inputGlobal->IsKeyPressedSimulated(dxCode); }
+	bool IsKeyPressedReal(UInt16 dxCode) { return g_inputGlobal ? g_inputGlobal->IsKeyPressedReal(dxCode) : false; }
+	bool IsKeyPressedSimulated(UInt16 dxCode) { return g_inputGlobal ? g_inputGlobal->IsKeyPressedSimulated(dxCode) : false; }
 	bool IsControlPressedReal(UInt16 controlCode) {
+		if (!g_inputGlobal || controlCode >= kControlsMapped) return false;
 		UInt8 keyCode = g_inputGlobal->KeyboardInputControls[controlCode];
 		bool result = false;
 		if (keyCode != 0xFF) result = g_inputGlobal->IsKeyPressedReal(keyCode);
 		keyCode = g_inputGlobal->MouseInputControls[controlCode];
 		if (keyCode != 0xFF && !result) result = g_inputGlobal->IsKeyPressedReal(keyCode + 256);
+		if (!result) result = g_inputGlobal->IsPadControlPressed(controlCode);
 		return result;
 	}
 	bool IsControlPressedSimulated(UInt16 controlCode) {
+		if (!g_inputGlobal || controlCode >= kControlsMapped) return false;
 		UInt8 keyCode = g_inputGlobal->KeyboardInputControls[controlCode];
 		bool result = false;
 		if (keyCode != 0xFF) result = g_inputGlobal->IsKeyPressedSimulated(keyCode);
 		keyCode = g_inputGlobal->MouseInputControls[controlCode];
 		if (keyCode != 0xFF && !result) result = g_inputGlobal->IsKeyPressedSimulated(keyCode + 256);
+		if (!result && !g_inputGlobal->IsControlDisabledMask(controlCode))
+			result = g_inputGlobal->IsPadControlPressed(controlCode);
 		return result;
 	}
 }

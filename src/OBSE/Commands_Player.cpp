@@ -579,14 +579,15 @@ static bool Cmd_SetPlayerBirthSign_Execute(COMMAND_ARGS)
 }
 
 // OBSE's dropped item hook (TESObjectREFR::RemoveItem)
-static TESForm* s_lastDroppedItem = NULL;
+static UInt32 s_lastDroppedItemFormID = 0;
 static UInt32 s_lastDroppedItemRefID = 0;
 
 void OBSEHooks::ItemDropped(TESObjectREFR* apDropper, TESObjectREFR* apDropped)
 {
 	if (apDropped)
 	{
-		s_lastDroppedItem = (TESForm*)apDropped->GetObjectReference();
+		TESForm* baseForm = (TESForm*)apDropped->GetObjectReference();
+		s_lastDroppedItemFormID = baseForm ? baseForm->GetFormID() : 0;
 		s_lastDroppedItemRefID = apDropped->GetFormID();
 		EventManager::HandleEvent(EventManager::kEventID_OnActorDrop, (void*)apDropper, (void*)apDropped);
 	}
@@ -597,7 +598,7 @@ static bool Cmd_GetPCLastDroppedItem_Execute(COMMAND_ARGS)
 	UInt32* refResult = (UInt32*)&result;
 	*refResult = 0;
 
-	TESForm* form = s_lastDroppedItem;
+	TESForm* form = s_lastDroppedItemFormID ? LookupFormByID(s_lastDroppedItemFormID) : NULL;
 	if (form)
 		*refResult = form->GetFormID();
 
@@ -610,7 +611,7 @@ static bool Cmd_GetPCLastDroppedItem_Execute(COMMAND_ARGS)
 static bool Cmd_GetPCLastDroppedItemRef_Execute(COMMAND_ARGS)
 {
 	UInt32* refResult = (UInt32*)&result;
-	*refResult = s_lastDroppedItemRefID;
+	*refResult = (s_lastDroppedItemRefID && LookupFormByID(s_lastDroppedItemRefID)) ? s_lastDroppedItemRefID : 0;
 	if (IsConsoleMode())
 		Console_Print("GetPCLastDroppedItemRef >> %08X", *refResult);
 

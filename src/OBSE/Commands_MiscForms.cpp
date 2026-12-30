@@ -24,26 +24,46 @@
 #include "TESShared/TESDataHandler.h"
 
 // SetDescription overrides; TESDescription::GetDescription consults OBSE_GetDescriptionOverride
-static std::map<TESDescription*, std::string> s_descriptionChanges;
+struct DescriptionOverride
+{
+	UInt32		ownerFormID = 0;
+	std::string	text;
+};
+static std::map<TESDescription*, DescriptionOverride> s_descriptionChanges;
+
+void OBSE_ClearDescriptionOverride(TESDescription* desc)
+{
+	if (!s_descriptionChanges.empty())
+		s_descriptionChanges.erase(desc);
+}
 
 const char* OBSE_GetDescriptionOverride(TESDescription* desc)
 {
 	if (s_descriptionChanges.empty())
 		return nullptr;
 	auto found = s_descriptionChanges.find(desc);
-	return found != s_descriptionChanges.end() ? found->second.c_str() : nullptr;
+	if (found == s_descriptionChanges.end())
+		return nullptr;
+	if (found->second.ownerFormID && LookupFormByID(found->second.ownerFormID) == nullptr)
+	{
+		s_descriptionChanges.erase(found);
+		return nullptr;
+	}
+	return found->second.text.c_str();
 }
 
 static bool IsDescriptionModified(TESDescription* desc)
 {
-	return s_descriptionChanges.contains(desc);
+	return OBSE_GetDescriptionOverride(desc) != nullptr;
 }
 
-static bool SetDescriptionText(TESDescription* desc, const char* newText)
+static bool SetDescriptionText(TESDescription* desc, TESForm* ownerForm, const char* newText)
 {
 	if (!desc || !newText)
 		return false;
-	s_descriptionChanges[desc] = newText;
+	DescriptionOverride& entry = s_descriptionChanges[desc];
+	entry.ownerFormID = ownerForm ? ownerForm->GetFormID() : 0;
+	entry.text = newText;
 	// drop the game's cached text in case it belongs to this description
 	OBSEAccess::TESDescription_pCurrentDescription() = nullptr;
 	OBSEAccess::TESDescription_cDescription().Set(nullptr, 0);
@@ -258,21 +278,26 @@ static bool DescriptionFunc_Execute(COMMAND_ARGS, UInt32 mode)
 	UInt32 minArgs = (mode == kDescription_Set) ? 1 : 0;
 
 	TESDescription* desc = NULL;
+	TESForm* ownerForm = NULL;
 	ExpressionEvaluator eval(PASS_COMMAND_ARGS);
-	if (eval.ExtractArgs())
+	if (eval.ExtractArgs() && eval.NumArgs() >= minArgs)
 	{
 		switch (eval.NumArgs() - minArgs) {
 			case 0:
-				if (thisObj)
-					desc = OBLIVION_CAST(((TESForm*)thisObj->GetObjectReference()), TESForm, TESDescription);
+				if (thisObj) {
+					ownerForm = (TESForm*)thisObj->GetObjectReference();
+					desc = OBLIVION_CAST(ownerForm, TESForm, TESDescription);
+				}
 				break;
 			case 1:
-				desc = OBLIVION_CAST(eval.Arg(minArgs)->GetTESForm(), TESForm, TESDescription);
+				ownerForm = eval.Arg(minArgs)->GetTESForm();
+				desc = OBLIVION_CAST(ownerForm, TESForm, TESDescription);
 				break;
 			case 2:
 			{
 				TESSkill* skill = OBLIVION_CAST(eval.Arg(minArgs)->GetTESForm(), TESForm, TESSkill);
 				if (skill) {
+					ownerForm = skill;
 					UInt32 idx = eval.Arg(minArgs+1)->GetNumber();
 					if (idx < 4) {
 						TESDescription* levelQuote = &PRIV(skill, TESSkill_SkillLevelText)[idx];
@@ -296,7 +321,7 @@ static bool DescriptionFunc_Execute(COMMAND_ARGS, UInt32 mode)
 		}
 		else if (mode == kDescription_Set && desc && eval.Arg(0)->CanConvertTo(kTokenType_String)) {
 			const char* nuText = eval.Arg(0)->GetString();
-			result = SetDescriptionText(desc, nuText) ? 1.0 : 0.0;
+			result = SetDescriptionText(desc, ownerForm, nuText) ? 1.0 : 0.0;
 		}
 	}
 	
