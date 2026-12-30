@@ -1,7 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/BSTaskManager.cpp).
 #include "TESShared/BSTaskManager.h"
 #ifdef VIBLIVION
-#include <hkbase/basesystem/hkBaseSystem.h>
+#include <hkbase/basesystem/hkbaseSystem.h>
 #include <hkbase/memory/hkMemory.h>
 #include <hkbase/memory/hkThreadMemory.h>
 #include <mutex>
