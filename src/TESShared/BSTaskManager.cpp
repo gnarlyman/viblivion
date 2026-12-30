@@ -1,7 +1,11 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/BSTaskManager.cpp).
 #include "TESShared/BSTaskManager.h"
 #ifdef VIBLIVION
+#include <hkbase/basesystem/hkbaseSystem.h>
+#include <hkbase/memory/hkMemory.h>
+#include <hkbase/memory/hkThreadMemory.h>
 #include <mutex>
+#include <new>
 #include <vector>
 #include <algorithm>
 #include <stdio.h>
@@ -9,6 +13,49 @@
 // Live task threads, so StopAll reaches them (the port's SuspendThread cannot stop one).
 static std::mutex s_kTaskThreadsLock;
 static std::vector<BSTaskThread*> s_kTaskThreads;
+
+// Gives every BSTaskThread (IOManager, BackgroundCloneThread, etc.) a thread-local
+// hkThreadMemory router + scratch stack for its lifetime, matching hkMultithreadingUtil.
+// Retail 1.2.0416 left hkThreadMemory::s_instance == NULL on BSTaskThreads, crashing any
+// Havok path compiled with HK_THREAD_MEMORY_NO_FALLBACK (such as hk3AxisSweep::removeObject).
+struct ScopedHavokThreadMemory
+{
+    static constexpr int kWorkerStackSize = 64 * 1024;
+    alignas(hkThreadMemory) unsigned char acStorage[sizeof(hkThreadMemory)];
+    hkThreadMemory* pMem;
+    void* pStackBuffer;
+    bool bInitialized;
+
+    ScopedHavokThreadMemory() : pMem(0), pStackBuffer(0), bInitialized(false)
+    {
+        if (!hkBaseSystemIsInitialized)
+            return;
+        pMem = new (acStorage) hkThreadMemory(&hkMemory::getInstance(), 0);
+        hkBaseSystem::initThread(pMem);
+        pStackBuffer = hkMemory::getInstance().alignedAllocate(16, kWorkerStackSize, HK_MEMORY_CLASS_BASE);
+        if (pStackBuffer)
+            pMem->setStackArea(pStackBuffer, kWorkerStackSize);
+        bInitialized = true;
+    }
+
+    ~ScopedHavokThreadMemory()
+    {
+        if (!bInitialized)
+            return;
+        if (hkBaseSystemIsInitialized)
+        {
+            pMem->setStackArea(HK_NULL, 0);
+            if (pStackBuffer)
+                hkMemory::getInstance().alignedDeallocate(pStackBuffer);
+            hkBaseSystem::clearThreadResources();
+            pMem->~hkThreadMemory();
+        }
+        else
+        {
+            hkThreadMemory::s_instance = HK_NULL;
+        }
+    }
+};
 #endif
 
 // Thread entry point of every BSTaskThread.
@@ -16,6 +63,9 @@ static std::vector<BSTaskThread*> s_kTaskThreads;
 // FUNCTION PC1.2.1 0x00430DE0 XB1.2.1 0x82148480 PC1.2 0x00430B20 PC1.1 - PC1.0 - XB1.0 ?.
 static DWORD WINAPI BSTaskThreadProc(LPVOID apTaskThread)
 {
+#ifdef VIBLIVION
+    ScopedHavokThreadMemory kHavokThreadMemory;
+#endif
     ((BSTaskThread*)apTaskThread)->ThreadUpdate();
     return 0;
 }
