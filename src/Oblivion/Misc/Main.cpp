@@ -1271,6 +1271,10 @@ void Main::InitRenderer()
     {
         sprintf(acBuffer, "Failed to initialize renderer.\n%s", Renderer::QReason());
         MessageBoxA(0, acBuffer, "Oblivion", 0);
+#if defined(VIBLIVION) && defined(VIBLIVION_SDL)
+        ExitTrace("InitRenderer failed");
+        port::AudioCloseForExit();
+#endif
         ExitProcess(0);
     }
 }
@@ -5331,7 +5335,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     }
 
     // Shutdown.
-#if defined(VIBLIVION) && defined(__SWITCH__)
+#if defined(VIBLIVION) && (defined(__SWITCH__) || defined(VIBLIVION_SDL))
     ExitTrace("shutdown start");
 #endif
     Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
@@ -6158,7 +6162,7 @@ int WINAPI WinMain(HINSTANCE hInInstance, HINSTANCE hPrevInstance, LPSTR pCmdLin
     }
 
     // Shutdown.
-#if defined(VIBLIVION) && defined(__SWITCH__)
+#if defined(VIBLIVION) && (defined(__SWITCH__) || defined(VIBLIVION_SDL))
     ExitTrace("shutdown start");
 #endif
     Repro::Shutdown();   // a running repro script's settings must not reach the INI written below
