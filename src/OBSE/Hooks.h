@@ -137,6 +137,8 @@ namespace OBSEHooks
     // Interface::ShowText, ShowNotify and PrintLine: commands that spam messages turn them off for a while.
     bool QUIMessagesSuppressed();
     bool QConsoleOutputSuppressed();
+    bool ConsoleCaptureEnabled();
+    void ConsolePrint(const char* apText);
 
     // ScriptRunner, set statements: the variable being assigned while its expression runs. OBSE found it by
     // reading the retail stack; commands returning strings and arrays need its current value.
