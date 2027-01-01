@@ -4518,6 +4518,10 @@ void TESSaveLoadGame::DeleteForm(TESForm* apForm)
     bool bTemporary = apForm->GetTemporary();
     if (!bTemporary && !pcell)
     {
+#ifdef VIBLIVION
+        if (pDataHandler && !pDataHandler->GetClearingData())
+            pDataHandler->ReleaseForm(apForm);
+#endif
         apForm->SetFormID(0, true);
         apForm->RemoveFromDataStructures();
         apForm->SetFormEditorID("");

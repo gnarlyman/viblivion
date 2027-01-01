@@ -622,6 +622,9 @@ void SigilStoneMenu::CreateEnchantedItem()
         }
         pEnc->SetFormEnchanting(pEI);
         pDataHandler->AddFormToDataHandler(pEI);
+#ifdef VIBLIVION
+        pSaveLoadGame->AddCreatedBaseObject(pEI);
+#endif
     }
     pSaveLoadGame->AddCreatedBaseObject(pNewForm);
     ItemChange* pItem = pItemEnchant;

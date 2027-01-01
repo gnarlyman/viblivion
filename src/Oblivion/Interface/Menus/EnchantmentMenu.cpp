@@ -626,6 +626,9 @@ void EnchantmentMenu::CreateEnchantment()
         pEnc->iAmountofEnchantment = (SInt16)(((ItemChange*)pSoulGem)->GetSoulValue() * *fSigilStoneUseFactor.GetFloatPtr());
     }
     pDataHandler->AddFormToDataHandler(pNewForm);
+#ifdef VIBLIVION
+    pSaveLoadGame->AddCreatedBaseObject(pEnchantment);
+#endif
     pSaveLoadGame->AddCreatedBaseObject(pNewForm);
 #ifdef VIBLIVION_OBSE
     OBSEHooks::ItemCreated(OBSEHooks::kCreated_Enchanted, pNewForm, true);

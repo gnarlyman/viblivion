@@ -3938,6 +3938,10 @@ void TESDataHandler::ReleaseForm(TESForm* pKill)
         TESObject* pObject = dynamic_cast<TESObject*>(pKill);
         if (!pObject)
             return;
+#ifdef VIBLIVION
+        if (!pObjectList || pObject->GetParentList() != pObjectList)
+            return;
+#endif
         pObjectList->lnk_Remove(pObject);
         pObject->SetObjectList(0);
         return;
