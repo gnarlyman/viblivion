@@ -410,7 +410,7 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     Protector(UInt32* apLock) : pLock(apLock)
     {
-        bLocked = InterlockedCompareExchange((volatile LONG*)apLock, 1, 0) == 0;
+        bLocked = InterlockedCompareExchange((volatile LONG*)apLock, -1, 0) == 0;
     }
     ~Protector();
 
@@ -448,8 +448,43 @@ BSFaceGenModel::~BSFaceGenModel()
 BSFaceGenModel::Protector::~Protector()
 {
     if (bLocked)
-        InterlockedCompareExchange((volatile LONG*)pLock, 0, 1);
+        InterlockedCompareExchange((volatile LONG*)pLock, 0, -1);
 }
+
+#if OBLIVION_VERSION >= OBLIVION_1_2_0214
+namespace
+{
+// Non-blocking shared reader guard sharing BSFaceGenModel's lock word with Protector (-1 = writer, >0 = readers).
+class ReadProtector
+{
+public:
+    ReadProtector(UInt32* apLock) : pLock(apLock), bLocked(false)
+    {
+        for (;;)
+        {
+            LONG cur = *(volatile LONG*)apLock;
+            if (cur < 0)
+                return;
+            if (InterlockedCompareExchange((volatile LONG*)apLock, cur + 1, cur) == cur)
+            {
+                bLocked = true;
+                return;
+            }
+        }
+    }
+    ~ReadProtector()
+    {
+        if (bLocked)
+            InterlockedDecrement((volatile LONG*)pLock);
+    }
+    operator bool() const { return bLocked; }
+
+private:
+    UInt32* pLock;
+    bool bLocked;
+};
+}
+#endif
 
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x00559BA0 XB1.2.1 0x822ADF00 PC1.2 0x0055A0D0 PC1.1 0x0054DA60 PC1.0 0x0054E020 XB1.0 ?.
@@ -1023,18 +1058,42 @@ static bool biterator;
 // FUNCTION PC1.2.1 0x00558840 XB1.2.1 0x822AC9C8 PC1.2 0x00558D70 PC1.1 0x0054CB70 PC1.0 0x0054D130 XB1.0 ?.
 bool BSFaceGenModel::ApplyCoordinateToExistingMesh(const FaceGenData* apCoord, NiTriBasedGeom* apMesh, float afMult, NiPoint3* apBaseVerts)
 {
-    BSFaceGenBaseMorphExtraData* pextraBase = BSFaceGenManager::GetFaceGenBaseMorphExtraData(apMesh);
-    if (!pMeshData)
+    if (!pMeshData || !apMesh || !apMesh->GetModelData())
         return false;
+    BSFaceGenBaseMorphExtraData* pextraBase = BSFaceGenManager::GetFaceGenBaseMorphExtraData(apMesh);
     if (!apCoord)
     {
         apCoord = BSFaceGenManager::GetFaceGenCoord();
         if (!apCoord)
             return false;
     }
+    if (!BSFaceGenManager::LoadEGMData(this))
+    {
+        BSFaceGenModelMap::AccessCrit.Lock();
+        if (!pMeshData->pEGMData && pMeshData->EGMFilename.GetLength())
+            pMeshData->pEGMData = new EGMData(pMeshData->EGMFilename.m_data);
+        bool bHasEGM = pMeshData->pEGMData != 0;
+        BSFaceGenModelMap::AccessCrit.Unlock();
+        if (!bHasEGM)
+            return false;
+    }
+#if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 addition
+    ReadProtector prot(&uiMeshProtect);
+    if (!prot || !pMeshData->pEGMData)
+        return false;
+#endif
+    NiGeometryData* pData = apMesh->GetModelData();
+    if (!pData->LockPackedVertexData(true))
+        return false;
+    struct PackedVBUnlockGuard
+    {
+        NiGeometryData* pGeomData;
+        ~PackedVBUnlockGuard() { pGeomData->UnlockPackedVertexData(); }
+    } vbUnlock = { pData };
     NiGeometryDataIteratorNiPoint3 iter(0, 0, 0, false);
-    if (apMesh && apMesh->GetModelData() && apMesh->GetModelData()->LockPackedVertexData(true))
-        apMesh->GetModelData()->GetVerticesIterator(iter);
+    pData->GetVerticesIterator(iter);
+    if (!iter.m_pvCurrentPosition)
+        return false;
     NiPoint3* pverts;
     UInt32 uimeshVertexCount;
     if (pextraBase && pextraBase->GetVertices())
@@ -1044,28 +1103,10 @@ bool BSFaceGenModel::ApplyCoordinateToExistingMesh(const FaceGenData* apCoord, N
     }
     else
     {
-        if (!iter.m_pvCurrentPosition)
-            return false;
-        uimeshVertexCount = apMesh->GetModelData()->GetVertexCount();
+        uimeshVertexCount = pData->GetVertexCount();
         pverts = 0;
         biterator = true;
     }
-    if (!BSFaceGenManager::LoadEGMData(this))
-    {
-        if (!pMeshData->pEGMData)
-        {
-            if (!pMeshData->EGMFilename.GetLength())
-                return false;
-            pMeshData->pEGMData = new EGMData(pMeshData->EGMFilename.m_data);
-        }
-        if (!pMeshData->pEGMData)
-            return false;
-    }
-#if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 addition
-    Protector prot(&uiMeshProtect);
-    if (!prot)
-        return false;
-#endif
     UInt32 i;
     UInt32 uiEntries;
     for (i = 0; i < 2; i++)
@@ -1157,13 +1198,11 @@ bool BSFaceGenModel::ApplyCoordinateToExistingMesh(const FaceGenData* apCoord, N
             }
         }
     }
-    NiGeometryData* pData = apMesh->GetModelData();
     if (pData->GetVertices())
         pData->MarkAsChanged(NiGeometryData::VERTEX_MASK);
 #ifdef VIBLIVION
     FaceGenHoldChanged(pData);
 #endif
-    apMesh->GetModelData()->UnlockPackedVertexData();
     return true;
 }
 
@@ -1302,22 +1341,23 @@ bool BSFaceGenModel::ApplyCoordinateTexturingToMesh(const FaceGenData* apCoord, 
     }
     if (!BSFaceGenManager::LoadEGTData(this))
     {
+        BSFaceGenModelMap::AccessCrit.Lock();
         BSFaceGenModelTextureData* pString = pTextureData;
-        if (!pString->pEGTData)
+        if (!pString->pEGTData && pString->EGTFilename.GetLength())
         {
-            if (!pString->EGTFilename.GetLength())
-                return false;
 #if OBLIVION_VERSION < OBLIVION_1_2_0214 // 1.0/1.1 load the data on the background queue thread
             pTextureData->pEGTData = IOTaskObjectFromPath<EGTData>::Execute(pString->EGTFilename.m_data);
 #else
             pTextureData->pEGTData = EGTData::Create(pString->EGTFilename.m_data);
 #endif
         }
-        if (!pTextureData->pEGTData)
+        bool bHasEGT = pTextureData->pEGTData != 0;
+        BSFaceGenModelMap::AccessCrit.Unlock();
+        if (!bHasEGT)
             return false;
     }
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214 // 1.2 addition
-    Protector kLock(&uiTextureProtect);
+    ReadProtector kLock(&uiTextureProtect);
     if (!kLock)
         return false;
 #endif
