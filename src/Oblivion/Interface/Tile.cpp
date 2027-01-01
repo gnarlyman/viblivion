@@ -684,7 +684,11 @@ void Tile::UpdateAll()
     InterfaceManager* manager = InterfaceManager::Instance(false, true);
     if (manager->GetMenusRoot())
         manager->GetMenusRoot()->UpdateChildren(false);
+#ifdef VIBLIVION
+    if (manager->bTextureRelease && !IsRenderThread())
+#else
     if (manager->bTextureRelease)
+#endif
     {
         manager->bTextureRelease = false;
         spTexturePalette->PurgeUnusedTextures();

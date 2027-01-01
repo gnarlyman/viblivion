@@ -30,6 +30,10 @@ public:
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     void IncRefCount();
+#ifdef VIBLIVION
+    // Increments m_uiRefCount only if it is currently > 0; avoids resurrecting an object being destroyed.
+    bool TryIncRefCount();
+#endif
     // Name src: Gamebryo 1.2.2.6.
     // FUNCTION PC1.2.1 0x00401050 XB1.2.1 0x82110248 PC1.2 0x00401050 PC1.1 0x00401000 PC1.0 0x00401060 XB1.0 ?.
     void DecRefCount();

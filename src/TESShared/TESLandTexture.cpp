@@ -281,7 +281,11 @@ bool TESLandTexture::AddToTesTextures()
         return false;
     NiPointer<NiTexture> pimage;
     sprintf(pmessage, "%s\\Landscape\\%s", "Textures", GetTextureName());
+#ifdef VIBLIVION
+    pimage = ppal->GetTexturePtr(pmessage, 0);
+#else
     pimage = ppal->GetTexture(pmessage, 0);
+#endif
     if (!pimage)
     {
         if (FileFinder::pFinder && FileFinder::pFinder->Exist(pmessage, pmessage2, 0, 0xFFFFFFFF))

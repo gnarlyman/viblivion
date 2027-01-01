@@ -4377,7 +4377,11 @@ void QueuedReference::BackgroundClone()
             } while (!Renderer::QCanResume());
         }
         if (!bQueue && !pRef->IsActor() && (UInt8)tes->CanAttach3D(pRef) && !pRef->m_spData3D)
+#ifdef VIBLIVION
+            spCloned3D = pRef->Load3DBackground();
+#else
             spCloned3D = pRef->Load3D();
+#endif
         IOManager* pManager = (IOManager*)pIOManager;
         pManager->pPostProcessQueue->Push(NiPointer<IOTask>(this));
     }
@@ -6105,10 +6109,17 @@ void QueuedTreeBillboard::Finish()
 // FUNCTION PC1.2.1 0x00434EA0 XB1.2.1 0x8214DF60 PC1.2 0x00434D70 PC1.1 - PC1.0 - XB1.0 ?.
 void QueuedTexture::Run()
 {
+#ifdef VIBLIVION
+    if (pFileEntry)
+        spTexture = spTexturePalette->GetTexturePtr(pFileEntry, 0);
+    else if (pFileName)
+        spTexture = spTexturePalette->GetTexturePtr(pFileName, 0);
+#else
     if (pFileEntry)
         spTexture = spTexturePalette->GetTexture(pFileEntry, 0);
     else if (pFileName)
         spTexture = spTexturePalette->GetTexture(pFileName, 0);
+#endif
     if (spTexture)
         return;
     if (GetFileName())
@@ -6149,7 +6160,11 @@ void QueuedTexture::Finish()
 // FUNCTION PC1.2.1 0x0043B0D0 XB1.2.1 0x82152550 PC1.2 0x0043AFD0 PC1.1 - PC1.0 - XB1.0 ?.
 bool ModelLoader::QueueTexture(const char* apTextureFileName, IO_TASK_PRIORITY aePriority, QueuedFile* apParent)
 {
+#ifdef VIBLIVION
+    NiPointer<NiTexture> sptexture(spTexturePalette->GetTexturePtr(apTextureFileName, NULL));
+#else
     NiPointer<NiTexture> sptexture(spTexturePalette->GetTexture(apTextureFileName, NULL));
+#endif
     if (sptexture)
     {
         if (apParent)

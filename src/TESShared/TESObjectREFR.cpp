@@ -3821,6 +3821,18 @@ void TESObjectREFR::UpdateEnableStateChildrenFlagsRecursive()
 // FUNCTION PC1.2.1 0x004E4080 XB1.2.1 0x8221A098 PC1.2 0x004E4080 PC1.1 0x004DA3D0 PC1.0 0x004DA580 XB1.0 ?.
 NiAVObject* TESObjectREFR::Load3D()
 {
+#ifdef VIBLIVION
+    return Load3DImpl(false).GetPointer();
+}
+
+NiPointer<NiAVObject> TESObjectREFR::Load3DBackground()
+{
+    return Load3DImpl(true);
+}
+
+NiPointer<NiAVObject> TESObjectREFR::Load3DImpl(bool abBackgroundClone)
+{
+#endif
     bool bDisabled = GetDisabled();
     if (GetDelete() || bDisabled)
         return 0;
@@ -3829,7 +3841,12 @@ NiAVObject* TESObjectREFR::Load3D()
     {
         TESForm* pObject = data.pObjectReference;
         sp3D = (NiNode*)((TESBoundObject*)pObject)->Clone3D(this);
+#ifdef VIBLIVION
+        if (!abBackgroundClone)
+            Set3DSimple(sp3D);
+#else
         Set3DSimple(sp3D);
+#endif
         RemoveClonedNode(sp3D);
         if (sp3D)
         {
@@ -3900,9 +3917,18 @@ NiAVObject* TESObjectREFR::Load3D()
                 GetObjectReference();
 #endif
             ExtraDataList* pExtraList = &m_Extra;
+#ifdef VIBLIVION
+            if (!abBackgroundClone)
+            {
+                if (GetTeleport() && GetTeleport()->GetTeleportCell())
+                    GetTeleport()->GetTeleportCell()->SetLowestProcessToMiddleLow(true);
+                InitAnimation();
+            }
+#else
             if (GetTeleport() && GetTeleport()->GetTeleportCell())
                 GetTeleport()->GetTeleportCell()->SetLowestProcessToMiddleLow(true);
             InitAnimation();
+#endif
             float fphase = TESObjectREFR::GetScale();
             sp3D->SetScale(fphase);
             sp3D->UpdateNodeBound();
@@ -3959,10 +3985,19 @@ NiAVObject* TESObjectREFR::Load3D()
                 if (IsDead(false) || IsKnockedOut())
                     RestoreRagDollData(0);
             }
+#ifdef VIBLIVION
+            if (!abBackgroundClone)
+                pExtraList->RestoreSavedAnimationData(this);
+#else
             pExtraList->RestoreSavedAnimationData(this);
+#endif
         }
     }
+#ifdef VIBLIVION
+    return NiPointer<NiAVObject>(sp3D.GetPointer());
+#else
     return sp3D;
+#endif
 }
 
 // Name & args src: OR PDB.

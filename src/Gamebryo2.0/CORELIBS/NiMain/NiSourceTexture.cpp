@@ -92,9 +92,16 @@ void NiSourceTexture::LoadBinary(NiStream& kStream)
         kPath.SetFilePath(m_pcPlatformFilename);
         kPath.Reset();
         char acFile[260];
+#ifdef VIBLIVION
+        NiPointer<NiTexture> spShared;
+        while (!spShared && kPath.GetNextSearchPath(acFile, sizeof(acFile)))
+            spShared = kStream.GetTexturePtr(acFile, this);
+        NiTexture* pkShared = spShared;
+#else
         NiTexture* pkShared = 0;
         while (!pkShared && kPath.GetNextSearchPath(acFile, sizeof(acFile)))
             pkShared = kStream.GetTexture(acFile, this);
+#endif
         if (pkShared)
         {
             delete[] m_pcPlatformFilename;
@@ -120,7 +127,12 @@ void NiSourceTexture::LoadBinary(NiStream& kStream)
     }
     else if (m_pcPlatformFilename)
     {
+#ifdef VIBLIVION
+        NiPointer<NiTexture> spShared = kStream.GetTexturePtr(m_pcPlatformFilename, this);
+        NiTexture* pkShared = spShared;
+#else
         NiTexture* pkShared = kStream.GetTexture(m_pcPlatformFilename, this);
+#endif
         if (!(pkShared))
         {
             kStream.SetTexture(m_pcPlatformFilename, this);

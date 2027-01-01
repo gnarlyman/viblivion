@@ -653,6 +653,15 @@ NiTexture* NiStream::GetTexture(char* pcURL, NiTexture* pkSelf) const
         return NULL;
 }
 
+#ifdef VIBLIVION
+NiPointer<NiTexture> NiStream::GetTexturePtr(char* pcURL, NiTexture* pkSelf) const
+{
+    if (m_spTexturePalette)
+        return m_spTexturePalette->GetTexturePtr(pcURL, pkSelf);
+    return NiPointer<NiTexture>(0);
+}
+#endif
+
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
 // Swaps the palette under the cleanup lock (the background loader reads it).
 // Name src: Gamebryo 1.2.2.6.

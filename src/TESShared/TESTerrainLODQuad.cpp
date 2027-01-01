@@ -375,8 +375,13 @@ void TerrainLODQuadLoadTask::CheckFinished()
             sprintf(pnormalTextureFileName, "Textures\\LandscapeLOD\\Generated\\%i.%02i.%02i.%i_FN.dds", iWorldSpaceNumber, iLODX, iLODY, 32);
             StandardizeTexturePath(pdiffuseTextureFileName, pstandardizedDiffuseTextureFileName);
             StandardizeTexturePath(pnormalTextureFileName, pstandardizedNormalTextureFileName);
+#ifdef VIBLIVION
+            spDiffuse = spTexturePalette->GetTexturePtr(pstandardizedDiffuseTextureFileName, 0);
+            spNormals = spTexturePalette->GetTexturePtr(pstandardizedNormalTextureFileName, 0);
+#else
             spDiffuse = spTexturePalette->GetTexture(pstandardizedDiffuseTextureFileName, 0);
             spNormals = spTexturePalette->GetTexture(pstandardizedNormalTextureFileName, 0);
+#endif
             GetIOManager()->AddTask(this);
         }
         else

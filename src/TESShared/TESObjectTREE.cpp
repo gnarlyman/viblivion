@@ -487,7 +487,11 @@ void TESObjectTREE::CreateDistant3D(NiPoint3* apLocArray, NiPoint3* apRotArray, 
         char path[0x104];
         GetBillboardTextureFilename(path);
         StandardizeTexturePath(path, normalized);
+#ifdef VIBLIVION
+        NiPointer<NiTexture> cached = spTexturePalette->GetTexturePtr(normalized, 0);
+#else
         NiPointer<NiObject> cached = spTexturePalette->GetTexture(normalized, 0);
+#endif
         if (!cached)
         {
             pModelLoader->QueueTreeBillboard(normalized,

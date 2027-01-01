@@ -839,7 +839,11 @@ NiPointer<NiTexture> BSShaderManager::GetTexture(const char* apFilename, bool ab
 {
     NiPointer<NiTexture> spTexture;
     if (g_pTexturePalette)
+#ifdef VIBLIVION
+        spTexture = g_pTexturePalette->GetTexturePtr(apFilename, 0);
+#else
         spTexture = g_pTexturePalette->GetTexture(apFilename, 0);
+#endif
     if (abLoad || !g_pTexturePalette)
     {
         if (!spTexture && NiFile::Access(apFilename, NiFile::READ_ONLY))

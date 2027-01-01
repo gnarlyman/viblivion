@@ -3,6 +3,9 @@
 #define GAMEBRYO_NISMARTPOINTER_H
 
 #include "Gamebryo2.0/CORELIBS/NiSystem/NiSystem.h"
+#ifdef VIBLIVION
+#include "Port/Win32.h"
+#endif
 
 #define NiSmartPointerCast(type, smartptr) ((type*) (void*) (smartptr))
 
@@ -48,6 +51,16 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     NiPointer<T>& operator=(T* pObject)
     {
+#ifdef VIBLIVION
+        if (m_pObject != pObject)
+        {
+            if (pObject)
+                pObject->IncRefCount();
+            T* pOld = (T*)InterlockedExchangePointer((void* volatile*)&m_pObject, pObject);
+            if (pOld)
+                pOld->DecRefCount();
+        }
+#else
         if (m_pObject != pObject)
         {
             if (m_pObject)
@@ -56,6 +69,7 @@ public:
             if (m_pObject)
                 m_pObject->IncRefCount();
         }
+#endif
         return *this;
     }
 
@@ -82,6 +96,17 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     NiPointer<T>& operator=(const NiPointer<T>& other)
     {
+#ifdef VIBLIVION
+        T* pNew = other.m_pObject;
+        if (m_pObject != pNew)
+        {
+            if (pNew)
+                pNew->IncRefCount();
+            T* pOld = (T*)InterlockedExchangePointer((void* volatile*)&m_pObject, pNew);
+            if (pOld)
+                pOld->DecRefCount();
+        }
+#else
         if (m_pObject != other.m_pObject)
         {
             if (m_pObject)
@@ -90,6 +115,7 @@ public:
             if (m_pObject)
                 m_pObject->IncRefCount();
         }
+#endif
         return *this;
     }
     // Name src: Gamebryo 1.2.2.6.

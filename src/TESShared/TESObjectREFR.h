@@ -713,6 +713,11 @@ public:
     // Name src: OR PDB.
     // FUNCTION PC1.2.1 0x004E4080 XB1.2.1 0x8221A098 PC1.2 0x004E4080 PC1.1 0x004DA3D0 PC1.0 0x004DA580 XB1.0 ?.
     virtual NiAVObject* Load3D();                                     // 53
+#ifdef VIBLIVION
+    // Clones and prepares 3D off the main thread without publishing m_spData3D or mutating animation/global state.
+    NiPointer<NiAVObject> Load3DBackground();
+    NiPointer<NiAVObject> Load3DImpl(bool abBackgroundClone);
+#endif
     // Name src: EXE. Args src: OR PDB.
     // FUNCTION PC1.2.1 0x004E0F80 XB1.2.1 0x8221B218 PC1.2 0x004E0F80 PC1.1 0x004D82C0 PC1.0 0x004D8480 XB1.0 ?.
     virtual void Set3D(NiAVObject* pNode);                              // 54

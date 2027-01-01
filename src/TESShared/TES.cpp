@@ -1657,12 +1657,21 @@ NiPointer<NiSourceTexture> TES::CreateTextureImage(const char* apfilename, bool 
 {
     NiPointer<NiSourceTexture> pimage = 0;
     UInt32 uiLookIn = 0;
+#ifdef VIBLIVION
+    NiPointer<NiTexture> spCached = spTexturePalette->GetTexturePtr(apfilename, 0);
+    if (spCached)
+    {
+        pimage = (NiSourceTexture*)(NiTexture*)spCached;
+        return pimage;
+    }
+#else
     NiSourceTexture* pCached = (NiSourceTexture*)spTexturePalette->GetTexture(apfilename, 0);
     if (pCached)
     {
         pimage = pCached;
         return pimage;
     }
+#endif
     if (abArchiveOnly)
         uiLookIn = 6;
     FileFinder::FILE_LOCATION eLocation = FileFinder::NOTFOUND;
@@ -3811,7 +3820,21 @@ void TES::AttachModel(TESObjectREFR* apRef, TESObjectCELL* apCell, NiAVObject* a
     if (pObj)
     {
         if (!apRef->m_spData3D)
+        {
             apRef->Set3DSimple(pObj);
+#ifdef VIBLIVION
+            if (apRef->GetTeleport() && apRef->GetTeleport()->GetTeleportCell())
+                apRef->GetTeleport()->GetTeleportCell()->SetLowestProcessToMiddleLow(true);
+            apRef->InitAnimation();
+            apRef->GetExtra()->RestoreSavedAnimationData(apRef);
+#endif
+        }
+#ifdef VIBLIVION
+        else if (apRef->m_spData3D != pObj)
+        {
+            return;
+        }
+#endif
     }
     else
         pObj = (NiNode*)apRef->Load3D();
@@ -4627,7 +4650,11 @@ void TES::ClearCellsForWorld(TESWorldSpace* apWorld)
 // FUNCTION PC1.2.1 0x00440420 XB1.2.1 0x8215FAD0 PC1.2 0x004406C0 PC1.1 0x0043C800 PC1.0 0x0043C810 XB1.0 ?.
 bool TES::RemoveTextureImage(const char* apfilename, UInt32 aiOtherRefs)
 {
+#ifdef VIBLIVION
+    NiPointer<NiTexture> ptexture = spTexturePalette->GetTexturePtr(apfilename, 0);
+#else
     NiPointer<NiTexture> ptexture = spTexturePalette->GetTexture(apfilename, 0);
+#endif
     if (ptexture && ptexture->GetRefCount() <= aiOtherRefs + 2)
     {
         spTexturePalette->RemoveTexture(apfilename);

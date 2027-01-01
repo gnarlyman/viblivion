@@ -104,6 +104,30 @@ NiTexture* BSTexturePalette::GetTexture(const char* apPath, NiTexture* apSelf)
     return spTex.GetPointer();
 }
 
+#ifdef VIBLIVION
+NiPointer<NiTexture> BSTexturePalette::GetTexturePtr(const char* apPath, NiTexture* apSelf)
+{
+    NiPointer<NiTexture> spTex;
+    char pstandardPath[256];
+    StandardizeTexturePath(apPath, pstandardPath);
+
+    BSHash dirHash;
+    BSHash fileHash;
+    BSHash::MakeDirAndFile(pstandardPath, dirHash, fileHash);
+    BSFileEntry* pfileEntry = ArchiveManager::GetFileEntryForFile(ARCHIVE_TYPE_INDEX_TEXTURES,
+        dirHash, fileHash, pstandardPath);
+
+    BSTexturePalette::AddCrit.Lock();
+    if (pfileEntry)
+        pEntryHash->GetAt(pfileEntry, spTex);
+    else
+        pHash->GetAt(pstandardPath, spTex);
+    BSTexturePalette::AddCrit.Unlock();
+
+    return spTex;
+}
+#endif
+
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x004A1ED0 XB1.2.1 0x821D0280 PC1.2 0x004A1DB0 PC1.1 0x0049A570 PC1.0 0x0049A590 XB1.0 ?.
 NiTexture* BSTexturePalette::GetTexture(const BSFileEntry* apEntry, NiTexture* apSelf) const
@@ -118,6 +142,17 @@ NiTexture* BSTexturePalette::GetTexture(const BSFileEntry* apEntry, NiTexture* a
 #endif
     return spTex.GetPointer();
 }
+
+#ifdef VIBLIVION
+NiPointer<NiTexture> BSTexturePalette::GetTexturePtr(const BSFileEntry* apEntry, NiTexture* apSelf) const
+{
+    NiPointer<NiTexture> spTex;
+    BSTexturePalette::AddCrit.Lock();
+    pEntryHash->GetAt(apEntry, spTex);
+    BSTexturePalette::AddCrit.Unlock();
+    return spTex;
+}
+#endif
 
 // Name src: OR PDB.
 // FUNCTION PC1.2.1 0x004A23B0 XB1.2.1 0x821D0310 PC1.2 0x004A21E0 PC1.1 0x0049A5F0 PC1.0 0x0049A610 XB1.0 ?.
@@ -194,7 +229,11 @@ void BSTexturePalette::PurgeUnusedEntryTextures()
             const BSFileEntry* pkey = 0;
             NiPointer<NiTexture> sptexture = 0;
             GetNextEntry(iterator, pkey, sptexture);
+#ifdef VIBLIVION
+            if (sptexture && sptexture->GetRefCount() == 2)
+#else
             if (sptexture->GetRefCount() == 2)
+#endif
                 pEntryHash->RemoveAt(pkey);
         }
     }
@@ -240,11 +279,18 @@ bool BSTexturePalette::RemoveTexture(const char* apPath)
     BSHash::MakeDirAndFile(pstandardPath, dirHash, fileHash);
     BSFileEntry* pfileEntry = ArchiveManager::GetFileEntryForFile(ARCHIVE_TYPE_INDEX_TEXTURES,
         dirHash, fileHash, pstandardPath);
+#ifdef VIBLIVION
+    BSTexturePalette::AddCrit.Lock();
+    bool bRemoved = pfileEntry ? pEntryHash->RemoveAt(pfileEntry) : pHash->RemoveAt(pstandardPath);
+    BSTexturePalette::AddCrit.Unlock();
+    return bRemoved;
+#else
     if (pfileEntry)
     {
         return pEntryHash->RemoveAt(pfileEntry);
     }
     return pHash->RemoveAt(pstandardPath);
+#endif
 }
 
 // Name src: OR PDB.
@@ -262,7 +308,11 @@ void BSTexturePalette::PurgeUnusedTextures()
             const char* pkey = 0;
             NiPointer<NiTexture> sptexture = 0;
             pHash->GetNext(iterator, pkey, sptexture);
+#ifdef VIBLIVION
+            if (sptexture && sptexture->GetRefCount() == 2)
+#else
             if (sptexture->GetRefCount() == 2)
+#endif
             {
                 NiPointer<NiTexture> ptex = 0;
 #ifdef VIBLIVION

@@ -17,6 +17,8 @@ enum RenderThreadTouchKind
 void RenderThreadTouch(RenderThreadTouchKind aeKind);
 // On main while the render thread draws: state it reads must be left alone or held for the next sync.
 bool RenderThreadBusyOnMain();
+// True when called on the render thread itself.
+bool IsRenderThread();
 // ShadowSceneNode::OnVisible: the scene is culled, main can go on.
 void RenderThreadRelease();
 extern bool g_bRtSceneCull;  // this draw is the render thread's scene cull

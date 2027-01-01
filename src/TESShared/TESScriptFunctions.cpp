@@ -9,6 +9,9 @@
 #include "BSShader/GethitShader.h"
 #include "Oblivion/Interface/Interface.h"
 #include "Repro.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #include "BSShared/BSAssert.h"
 #include "BSHavok/bhkAvoidBox.h"
 #include "BSHavok/bhkBlendController.h"
@@ -3515,6 +3518,9 @@ bool Script::DuplicateAllItemsFunction(SCRIPT_FUNCTION_ARGS)
 // FUNCTION PC1.2.1 0x00507CB0 XB1.2.1 0x8224B678 PC1.2 0x00507E00 PC1.1 0x004F7860 PC1.0 0x004F7D50 XB1.0 ?.
 bool Script::ToggleSkyFunction(SCRIPT_FUNCTION_ARGS)
 {
+#ifdef VIBLIVION
+    RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
     g_bSkyHidden ^= 1;
     if (tes)
     {
