@@ -286,11 +286,13 @@ BSFaceGenBaseMorphExtraData::BSFaceGenBaseMorphExtraData(NiGeometry* apMesh, NiP
     NiGeometryDataIteratorNiPoint3 iter(0, 0, 0, false);
     if (apMesh && apMesh->GetModelData())
     {
-        if (apMesh->GetModelData()->LockPackedVertexData(true))
-            apMesh->GetModelData()->GetVerticesIterator(iter);
+        NiGeometryData* pData = apMesh->GetModelData();
+        bool bLocked = pData->LockPackedVertexData(true);
+        if (bLocked)
+            pData->GetVerticesIterator(iter);
         if (iter.m_pvCurrentPosition)
         {
-            iVertsCount = iVertsModelCount = apMesh->GetModelData()->GetVertexCount();
+            iVertsCount = iVertsModelCount = pData->GetVertexCount();
             if (apAdditionalVertices && aiAdditionalVerticesCount)
                 iVertsCount += aiAdditionalVerticesCount;
             pVerts = new NiPoint3[iVertsCount];
@@ -302,9 +304,12 @@ BSFaceGenBaseMorphExtraData::BSFaceGenBaseMorphExtraData(NiGeometry* apMesh, NiP
             }
             if (apAdditionalVertices && aiAdditionalVerticesCount)
                 memcpy(&pVerts[iVertsModelCount], apAdditionalVertices, aiAdditionalVerticesCount * sizeof(NiPoint3));
-            apMesh->GetModelData()->UnlockPackedVertexData();
+            if (bLocked)
+                pData->UnlockPackedVertexData();
             return;
         }
+        if (bLocked)
+            pData->UnlockPackedVertexData();
     }
     pVerts = 0;
     iVertsModelCount = 0;
