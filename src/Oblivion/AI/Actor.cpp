@@ -11311,6 +11311,10 @@ void Actor::DoWeaponKillForce(Actor* target, float damage)
 // FUNCTION PC1.2.1 0x005ECCD0 XB1.2.1 0x82373E08 PC1.2 0x005ECB10 PC1.1 0x005E08C0 PC1.0 0x005E09E0 XB1.0 ?.
 void Actor::DoTrap(TrapEntry* apTrap, TargetEntry* apTarget)
 {
+#ifdef VIBLIVION
+    if (!apTrap || !apTarget)
+        return;
+#endif
     float fdeathPushBack = 0.0f;
     float fminVelocity = 0.0f;
     float fdamage = 0.0f;
@@ -11318,7 +11322,11 @@ void Actor::DoTrap(TrapEntry* apTrap, TargetEntry* apTarget)
     float fvelScale = 1.0f;
     bool bcontinuous = false;
     TESObjectREFR* ptrapRef = apTrap->QReference();
+#ifdef VIBLIVION
+    Script* pscript = ptrapRef ? ptrapRef->GetExtra()->GetScript() : 0;
+#else
     Script* pscript = ptrapRef->GetExtra()->GetScript();
+#endif
     if (this == pPlayer && ptrapRef && ptrapRef == pPlayer->pGrabbedObject)
         return;
     ScriptLocals* plocals;
@@ -11358,6 +11366,10 @@ void Actor::DoTrap(TrapEntry* apTrap, TargetEntry* apTarget)
         return;
     bhkCharacterController* pcon = GetCharController();
     const hkCollidable* collidable = apTrap->QCollidable();
+#ifdef VIBLIVION
+    if (!collidable)
+        return;
+#endif
     hkEntity* owner = collidable->m_broadPhaseHandle.m_type == 1 ? (hkEntity*)collidable->getOwner() : 0;
     hkVector4 trapLoc;
     hkVector4 trapVel;
@@ -11371,6 +11383,10 @@ void Actor::DoTrap(TrapEntry* apTrap, TargetEntry* apTarget)
         else
         {
             hkRigidMotion* motion = (hkRigidMotion*)owner->getMotion();
+#ifdef VIBLIVION
+            if (!motion)
+                return;
+#endif
             trapVel = motion->getLinearVelocity();
             trapLoc = motion->getTransform().getTranslation();
         }
@@ -11435,51 +11451,78 @@ void Actor::DoTrap(TrapEntry* apTrap, TargetEntry* apTarget)
             fdamage = appTimer.GetSeconds() * fvelScale * fdamage;
 #endif
         DoDamage(fdamage, 0.0f, 0);
-        float half = GetHeight() * 0.5;
-        NiPoint3 up;
-        up.x = half * NiPoint3::UNIT_Z.x;
-        up.y = half * NiPoint3::UNIT_Z.y;
-        up.z = half * NiPoint3::UNIT_Z.z;
-        NiPoint3& center3D = Get3D()->m_kWorld.m_Translate;
-        NiPoint3 center;
-        center.x = center3D.x + up.x;
-        center.y = center3D.y + up.y;
-        center.z = center3D.z + up.z;
-        NiPoint3 targetPos;
-        HK2NI(&targetPos, &trapLoc);
-        if (layer != 0x10)
+#ifdef VIBLIVION
+        NiAVObject* pactor3D = Get3D();
+        if (pactor3D)
+#endif
         {
-            CreateBlood(fdamage + fdamage, targetPos, center, NiPoint3::ZERO, 0);
-            if (!bcontinuous && owner && apTarget->QMaterialAtHit() != MT_INVALID)
+            float half = GetHeight() * 0.5;
+            NiPoint3 up;
+            up.x = half * NiPoint3::UNIT_Z.x;
+            up.y = half * NiPoint3::UNIT_Z.y;
+            up.z = half * NiPoint3::UNIT_Z.z;
+#ifdef VIBLIVION
+            NiPoint3& center3D = pactor3D->m_kWorld.m_Translate;
+#else
+            NiPoint3& center3D = Get3D()->m_kWorld.m_Translate;
+#endif
+            NiPoint3 center;
+            center.x = center3D.x + up.x;
+            center.y = center3D.y + up.y;
+            center.z = center3D.z + up.z;
+            NiPoint3 targetPos;
+            HK2NI(&targetPos, &trapLoc);
+            if (layer != 0x10)
             {
-                NiPoint3 at;
-                ImpactMixer::COLLISION_SOUND collisionData;
-                collisionData.Location = *HK2NI(&at, &trapLoc);
-                collisionData.fVelocity = trapVel.length3() * 3.0f;
-                collisionData.fFriction = 0.5f;
-                collisionData.cMaterialType1 = 0x1F;
-                collisionData.cMaterialType2 = (char)apTarget->QMaterialAtHit();
-                bhkRigidBody* body = (bhkRigidBody*)owner->getUserData();
-                collisionData.iID = (SInt32)(intptr_t)this + (SInt32)(intptr_t)body;
-                collisionData.pBody1 = 0;
-                collisionData.pBody2 = body;
-                ImpactMixer::PlayCollisionSound(collisionData);
+                CreateBlood(fdamage + fdamage, targetPos, center, NiPoint3::ZERO, 0);
+                if (!bcontinuous && owner && apTarget->QMaterialAtHit() != MT_INVALID)
+                {
+                    NiPoint3 at;
+                    ImpactMixer::COLLISION_SOUND collisionData;
+                    collisionData.Location = *HK2NI(&at, &trapLoc);
+                    collisionData.fVelocity = trapVel.length3() * 3.0f;
+                    collisionData.fFriction = 0.5f;
+                    collisionData.cMaterialType1 = 0x1F;
+                    collisionData.cMaterialType2 = (char)apTarget->QMaterialAtHit();
+                    bhkRigidBody* body = (bhkRigidBody*)owner->getUserData();
+                    collisionData.iID = (SInt32)(intptr_t)this + (SInt32)(intptr_t)body;
+                    collisionData.pBody1 = 0;
+                    collisionData.pBody2 = body;
+                    ImpactMixer::PlayCollisionSound(collisionData);
+                }
             }
         }
         TriggerPain(true, true);
         bool bwasKilled = bwasAlive && IsDead(false);
+#ifdef VIBLIVION
+        if (fpushBack > 0.0f && pactor3D)
+#else
         if (fpushBack > 0.0f)
+#endif
         {
             if (fdeathPushBack > 200.0)
                 fdeathPushBack = 200.0f;
             if (bwasKilled && this != pPlayer)
             {
+#ifdef VIBLIVION
+                NiAVObject* pkilled3D = Get3D();
+                if (pkilled3D)
+                {
+                    bhkWorld::SetMotion(pkilled3D, hkMotion::MOTION_DYNAMIC, true, false);
+                    bhkForceController::RemoveForce(pkilled3D);
+                    trapVel.normalize3();
+                    trapVel.mul4(1024.0f);
+                    trapLoc.sub4(trapVel);
+                    TESHavokUtilities::AddExplosionImpulse(pkilled3D, trapLoc, fdeathPushBack);
+                }
+#else
                 bhkWorld::SetMotion(Get3D(), hkMotion::MOTION_DYNAMIC, true, false);
                 bhkForceController::RemoveForce(Get3D());
                 trapVel.normalize3();
                 trapVel.mul4(1024.0f);
                 trapLoc.sub4(trapVel);
                 TESHavokUtilities::AddExplosionImpulse(Get3D(), trapLoc, fdeathPushBack);
+#endif
             }
             else if (pcon)
             {
