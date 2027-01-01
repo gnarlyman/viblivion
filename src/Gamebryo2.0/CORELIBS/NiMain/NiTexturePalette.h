@@ -23,6 +23,9 @@ public:
     // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
     virtual ~NiTexturePalette() {}
     virtual NiTexture* GetTexture(const char* path, NiTexture* self) = 0;
+#ifdef VIBLIVION
+    virtual NiPointer<NiTexture> GetTexturePtr(const char* path, NiTexture* self) = 0;
+#endif
     virtual void SetTexture(const char* pcPath, NiTexture* pkTex) = 0;
 
     // GLOBAL PC1.2.1 0x00B3FAC8 XB1.2.1 ? PC1.2 0x00BA49C8 PC1.1 0x000000E0 PC1.0 0x000000E0 XB1.0 ?. Name src: OR PDB

@@ -128,7 +128,11 @@ NiPointer<NiTexture> TileImage::AddToTesTextures(const char* apFilename, BSStrin
         if (pfname[0])
         {
             if (ppal)
+#ifdef VIBLIVION
+                pimage = ppal->GetTexturePtr(pfname, 0);
+#else
                 pimage = ppal->GetTexture(pfname, 0);
+#endif
             if (!ppal || !pimage)
             {
 #ifdef XENON // loading the texture reads the DVD

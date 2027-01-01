@@ -133,6 +133,9 @@ public:
     virtual void SaveLinkID(const NiObject* pkObject);
     virtual void SetTexture(char* pcURL, NiTexture* pkTexture);
     NiTexture* GetTexture(char* pcURL, NiTexture* pkSelf) const;
+#ifdef VIBLIVION
+    NiPointer<NiTexture> GetTexturePtr(char* pcURL, NiTexture* pkSelf) const;
+#endif
 protected:
     virtual bool LoadHeader();
     virtual void SaveHeader();

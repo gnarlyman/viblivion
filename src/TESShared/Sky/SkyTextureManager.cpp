@@ -123,6 +123,12 @@ SkyTask::SkyTask(NiAVObject* apNode, const char* apFileName, SkyTaskCallback apC
 void SkyTask::Run()
 {
     NiPointer<NiTexture> sptexture;
+#ifdef VIBLIVION
+    if (pFileEntry)
+        sptexture = spTexturePalette->GetTexturePtr(pFileEntry, 0);
+    else if (GetFileName())
+        sptexture = spTexturePalette->GetTexturePtr(GetFileName(), 0);
+#else
     if (pFileEntry)
     {
         NiTexture* pTexture = spTexturePalette->GetTexture(pFileEntry, 0);
@@ -134,6 +140,7 @@ void SkyTask::Run()
     }
     else if (GetFileName())
         sptexture = spTexturePalette->GetTexture(GetFileName(), 0);
+#endif
     if (sptexture)
     {
         spTexturingProperty = new NiTexturingProperty();

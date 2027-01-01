@@ -577,12 +577,20 @@ NiTexturingProperty::NiTexturingProperty(
     : NiProperty(), m_uFlags(0), m_kMaps(7, 1)
 {
     m_pkShaderMaps = 0;
+#ifdef VIBLIVION
+    NiPointer<NiTexture> spShared;
+#endif
     NiTexture* pkTexture;
     if (apFile)
     {
         // The created texture registers itself in the default palette under the file name.
         NiPointer<NiSourceTexture> sptexture = NiSourceTexture::Create(apFile, NiSourceTexture::ms_kDefaultPrefs, true);
+#ifdef VIBLIVION
+        spShared = NiTexturePalette::k_pGlobalPalette->GetTexturePtr(pcTextureName, 0);
+        pkTexture = spShared;
+#else
         pkTexture = NiTexturePalette::k_pGlobalPalette->GetTexture(pcTextureName, 0);
+#endif
     }
     else
         pkTexture = NiSourceTexture::Create(pcTextureName, NiSourceTexture::ms_kDefaultPrefs, true);

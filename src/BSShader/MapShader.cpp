@@ -342,6 +342,16 @@ bool MapShader::IsActive() const
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
 inline void AssignTextureRef(NiTexture** appSlot, NiTexture* apNew)
 {
+#ifdef VIBLIVION
+    if (*appSlot != apNew)
+    {
+        if (apNew)
+            apNew->IncRefCount();
+        NiTexture* pOld = (NiTexture*)InterlockedExchangePointer((void* volatile*)appSlot, apNew);
+        if (pOld)
+            pOld->DecRefCount();
+    }
+#else
     NiTexture* pOld = *appSlot;
     if (pOld != apNew)
     {
@@ -351,6 +361,7 @@ inline void AssignTextureRef(NiTexture** appSlot, NiTexture* apNew)
         if (apNew)
             InterlockedIncrement((volatile LONG*)&apNew->m_uiRefCount);
     }
+#endif
 }
 
 // Name src: FNV PDB.

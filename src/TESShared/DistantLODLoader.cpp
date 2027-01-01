@@ -1173,6 +1173,17 @@ void LockFreeMap<unsigned int,NiPointer<DistantLODLoaderTask> >::LockFreeMapIter
 template <>
 inline NiPointer<QueuedReference>& NiPointer<QueuedReference>::operator=(const NiPointer<QueuedReference>& arOther)
 {
+#ifdef VIBLIVION
+    QueuedReference* pNew = arOther.m_pObject;
+    if (m_pObject != pNew)
+    {
+        if (pNew)
+            pNew->IncRefCount();
+        QueuedReference* pOld = (QueuedReference*)InterlockedExchangePointer((void* volatile*)&m_pObject, pNew);
+        if (pOld)
+            pOld->DecRefCount();
+    }
+#else
     if (m_pObject != arOther.m_pObject)
     {
         if (m_pObject)
@@ -1181,6 +1192,7 @@ inline NiPointer<QueuedReference>& NiPointer<QueuedReference>::operator=(const N
         if (m_pObject)
             m_pObject->IncRefCount();
     }
+#endif
     return *this;
 }
 

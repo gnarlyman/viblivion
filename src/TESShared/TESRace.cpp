@@ -1378,7 +1378,11 @@ bool TESRace::GetBodyTexture(NiPointer<NiTexture>& aspOutBaseTexture, NiPointer<
             sprintf(acName, pFormat, apNPC->GetFormID());
             if (!pModel)
                 return false;
+#ifdef VIBLIVION
+            aspOutModTexture = spTexturePalette->GetTexturePtr(acName, 0);
+#else
             aspOutModTexture = spTexturePalette->GetTexture(acName, 0);
+#endif
             if (!aspOutModTexture)
             {
                 kPath.SPrintF("Meshes\\%s", pModel->GetModel());

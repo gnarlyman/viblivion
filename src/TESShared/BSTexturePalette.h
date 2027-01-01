@@ -46,6 +46,9 @@ public:
     // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004A1D80 XB1.2.1 0x821D01A8 PC1.2 0x004A1C60 PC1.1 0x0049A470 PC1.0 0x0049A490 XB1.0 ?.
     virtual NiTexture* GetTexture(const char* path, NiTexture* self);
+#ifdef VIBLIVION
+    virtual NiPointer<NiTexture> GetTexturePtr(const char* path, NiTexture* self);
+#endif
     // Name src: Gamebryo 1.2.2.6. Args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004A2000 XB1.2.1 0x821D06A0 PC1.2 0x004A1EE0 PC1.1 0x00499F30 PC1.0 0x0049A6F0 XB1.0 ?.
     virtual void SetTexture(const char* path, NiTexture* texture);
@@ -53,6 +56,9 @@ public:
     // Name & args & locals src: OR PDB.
     // FUNCTION PC1.2.1 0x004A1ED0 XB1.2.1 0x821D0280 PC1.2 0x004A1DB0 PC1.1 0x0049A570 PC1.0 0x0049A590 XB1.0 ?.
     NiTexture* GetTexture(const BSFileEntry* apEntry, NiTexture* apSelf) const;
+#ifdef VIBLIVION
+    NiPointer<NiTexture> GetTexturePtr(const BSFileEntry* apEntry, NiTexture* apSelf) const;
+#endif
 
     // Registers a texture under a file entry. Name + args src: OR PDB
     // Name & args src: OR PDB.

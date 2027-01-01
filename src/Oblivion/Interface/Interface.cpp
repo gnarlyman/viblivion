@@ -1,5 +1,8 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/Oblivion/Interface/Interface.cpp).
 #include "BSShader/GethitShader.h"
+#ifdef VIBLIVION
+#include "RenderThread.h"
+#endif
 #ifdef XENON
 #include "Oblivion/Misc/XNotifyListener.h"
 #endif
@@ -1232,6 +1235,9 @@ void Interface::SetFirstChanceTextureRelease()
 {
     if (InterfaceManager::Instance(false, true) && InterfaceManager::Instance(false, true)->GetCursor())
     {
+#ifdef VIBLIVION
+        RenderThreadTouch(RT_TOUCH_GENERAL);
+#endif
         InterfaceManager::Instance(false, true)->bTextureRelease = true;
         Tile::UpdateAll();
     }

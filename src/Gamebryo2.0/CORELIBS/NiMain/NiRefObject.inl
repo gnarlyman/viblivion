@@ -40,6 +40,20 @@ inline void NiRefObject::IncRefCount()
     InterlockedIncrement((LONG*)&m_uiRefCount);
 }
 
+#ifdef VIBLIVION
+inline bool NiRefObject::TryIncRefCount()
+{
+    for (;;)
+    {
+        LONG lCur = (LONG)m_uiRefCount;
+        if (lCur <= 0)
+            return false;
+        if (InterlockedCompareExchange((volatile LONG*)&m_uiRefCount, lCur + 1, lCur) == lCur)
+            return true;
+    }
+}
+#endif
+
 // Name src: Gamebryo 1.2.2.6.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
 inline unsigned int NiRefObject::GetRefCount() const

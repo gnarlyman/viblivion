@@ -905,6 +905,7 @@ bool ParkDelete(NiRefObject* apObject)
         RenderThreadWaitOnly();
         return false;
     }
+    apObject->IncRefCount();
     g_kRtParked.push_back(apObject);
     return true;
 }
@@ -1050,12 +1051,16 @@ static void RenderThreadSync()
             g_kRtFirstPersonHeld[i]->DecRefCount();
         g_kRtFirstPersonHeld.clear();
     }
-    if (bMain && g_bParkDeletes)
+    if (bMain && (g_bParkDeletes || !g_kRtParked.empty()))
     {
         g_bParkDeletes = false;
-        for (size_t i = 0; i < g_kRtParked.size(); i++)  // freeing one can release more: they go straight away
-            delete g_kRtParked[i];
-        g_kRtParked.clear();
+        while (!g_kRtParked.empty())
+        {
+            std::vector<NiRefObject*> kBatch;
+            kBatch.swap(g_kRtParked);
+            for (size_t i = 0; i < kBatch.size(); i++)
+                kBatch[i]->DecRefCount();
+        }
     }
 }
 // Waits for the render thread without freeing the parked: ParkDelete calls it in the middle of a release.
@@ -1073,6 +1078,10 @@ static void RenderThreadWaitOnly()
     g_iRtMainWaitOn = 0;
     g_fRtT[2] += RtNow() - fT0;
 }
+bool IsRenderThread()
+{
+    return g_bRtStarted && std::this_thread::get_id() == g_kRtThreadId;
+}
 bool RenderThreadBusyOnMain()
 {
     return g_bRtBusy.load(std::memory_order_acquire) && std::this_thread::get_id() == g_kRtMainId.load(std::memory_order_relaxed);
@@ -1080,7 +1089,9 @@ bool RenderThreadBusyOnMain()
 // Main is about to touch state the render thread uses: wait for it (counted, a line every 256).
 void RenderThreadTouch(RenderThreadTouchKind aeKind)
 {
-    if (!g_bRtBusy.load(std::memory_order_acquire) || std::this_thread::get_id() != g_kRtMainId.load(std::memory_order_relaxed))
+    if (std::this_thread::get_id() != g_kRtMainId.load(std::memory_order_relaxed))
+        return;
+    if (!g_bRtBusy.load(std::memory_order_acquire) && !g_bParkDeletes && g_kRtParked.empty() && g_kRtFirstPersonHeld.empty())
         return;
     static unsigned s_auiCount[RT_TOUCH_KINDS];
     if ((++s_auiCount[aeKind] & 255) == 0 && FpsUnlock::QShowStats())
@@ -6804,26 +6815,38 @@ void Main::ReloadFileTextures()
     NiDX9Renderer* pRenderer = Renderer::spRenderer;
     if (!pRenderer)
         return;
-    std::vector<NiPointer<NiTexture> > kTextures;
-    NiTexture::ms_kTextureListCriticalSection.Lock();
-    for (NiTexture* p = NiTexture::ms_pkHead; p; p = p->m_pkNext)
-        if (p->GetRefCount())   // a texture at 0 is being destroyed on another thread
-            kTextures.push_back(p);
-    NiTexture::ms_kTextureListCriticalSection.Unlock();
+    RenderThreadTouch(RT_TOUCH_GENERAL);
+    bool bPaused = pIOManager ? pIOManager->PauseIfNotInIOManagerThread() : false;
     UInt32 uiReloaded = 0;
-    for (NiTexture* p : kTextures)
     {
-        NiSourceTexture* pSource = NiDynamicCast(NiSourceTexture, p);
-        // Cube maps and textures built from pixel data (FaceGen, the map) have no file to read again.
-        if (!pSource || NiIsKindOf(NiSourceCubeMap, pSource) || pSource->GetSourcePixelData() || !pSource->GetRendererData())
-            continue;
-        const char* pName = pSource->GetFilename();
-        if (!pName || !*pName)
-            continue;
-        pRenderer->PurgeTexture(pSource);
-        pRenderer->CreateSourceTextureRendererData(pSource);
-        uiReloaded++;
+        std::vector<NiPointer<NiTexture> > kTextures;
+        NiTexture::ms_kTextureListCriticalSection.Lock();
+        for (NiTexture* p = NiTexture::ms_pkHead; p; p = p->m_pkNext)
+        {
+            if (p->TryIncRefCount())   // atomically skip textures already at 0 being destroyed on another thread
+            {
+                NiPointer<NiTexture> sp;
+                sp.m_pObject = p;
+                kTextures.push_back(sp);
+            }
+        }
+        NiTexture::ms_kTextureListCriticalSection.Unlock();
+        for (NiTexture* p : kTextures)
+        {
+            NiSourceTexture* pSource = NiDynamicCast(NiSourceTexture, p);
+            // Cube maps and textures built from pixel data (FaceGen, the map) have no file to read again.
+            if (!pSource || NiIsKindOf(NiSourceCubeMap, pSource) || pSource->GetSourcePixelData() || !pSource->GetRendererData())
+                continue;
+            const char* pName = pSource->GetFilename();
+            if (!pName || !*pName)
+                continue;
+            pRenderer->PurgeTexture(pSource);
+            pRenderer->CreateSourceTextureRendererData(pSource);
+            uiReloaded++;
+        }
     }
+    if (bPaused)
+        pIOManager->Resume();
     rhi::Log("Display: %u textures reloaded at mip skip %d", uiReloaded, g_iTexMipMapSkip);
 }
 
