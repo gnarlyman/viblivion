@@ -174,6 +174,10 @@ void ExteriorCellLoader::QueueCellLoad(TESWorldSpace* apWorld, SInt32 aiCellX, S
 {
     if (!apWorld)
         return;
+#ifdef VIBLIVION
+    if (aiCellX > 0x7FFF || aiCellY > 0x7FFF || aiCellX < -0x8000 || aiCellY < -0x8000)
+        return;
+#endif
     TESObjectCELL* pcell = apWorld->GetCellFromCellCoord(aiCellX, aiCellY);
     if (pcell ? tes->IsBuffered(pcell) : false)
     {
@@ -548,6 +552,10 @@ void ExteriorCellLoader::QueueCellLoad(TESWorldSpace* apWorld, SInt32 aiCellX, S
 {
     if (!apWorld)
         return;
+#ifdef VIBLIVION
+    if (aiCellX > 0x7FFF || aiCellY > 0x7FFF || aiCellX < -0x8000 || aiCellY < -0x8000)
+        return;
+#endif
     TESObjectCELL* pcell = apWorld->GetCellFromCellCoord(aiCellX, aiCellY);
     if (pcell ? tes->IsBuffered(pcell) : false)
     {

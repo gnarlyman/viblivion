@@ -209,6 +209,15 @@ void TESObject::UnClone3D(TESObjectREFR* apRequester)
     {
         char pscaledFileName[0x104];
         GetScaledModelFileName(apRequester, pscaledFileName);
+#if defined(VIBLIVION) && OBLIVION_VERSION >= OBLIVION_1_2_0214
+        if (pModelLoader->ReleaseModelAndCheckRemoved(pscaledFileName, true, 1))
+        {
+            pModelLoader->ReleaseFile(path);
+            InterlockedDecrement((volatile LONG*)&iNumScaledModelsAdded);
+        }
+        else
+            InterlockedDecrement((volatile LONG*)&iNumScaledModelsCloned);
+#else
         pModelLoader->ReleaseFile(pscaledFileName);
         if (!pModelLoader->FindModel(pscaledFileName))
         {
@@ -217,6 +226,7 @@ void TESObject::UnClone3D(TESObjectREFR* apRequester)
         }
         else
             iNumScaledModelsCloned--;
+#endif
     }
     else
         pModelLoader->ReleaseFile(path);
@@ -249,6 +259,14 @@ NiAVObject* TESObject::LoadGraphics(TESObjectREFR* apRef)
         {
             char pscaledFilename[0x104];
             GetScaledModelFileName(apRef, pscaledFilename);
+#if defined(VIBLIVION) && OBLIVION_VERSION >= OBLIVION_1_2_0214
+            NiPointer<NiAVObject> spData3D = pModelLoader->AcquireModel3D(pscaledFilename);
+            if (spData3D)
+            {
+                InterlockedIncrement((volatile LONG*)&iNumScaledModelsCloned);
+                return spData3D;
+            }
+#else
             Model* pscaledModel = pModelLoader->FindModel(pscaledFilename);
             if (pscaledModel)
             {
@@ -258,6 +276,7 @@ NiAVObject* TESObject::LoadGraphics(TESObjectREFR* apRef)
                 if (pData3D)
                     return pData3D;
             }
+#endif
         }
     }
     return pModelLoader->LoadFile(path, bmarker, NiBSLODNode::GetLODMult(this), 1);
@@ -290,6 +309,9 @@ NiAVObject* TESBoundObject::Clone3D(TESObjectREFR* pRequester, bool deepCopy)
     if (this == pDoorMarker || this == pTravelMarker)
         pRequester = 0;
     NiAVObject* pData3D = LoadGraphics(pRequester);
+#if defined(VIBLIVION) && OBLIVION_VERSION >= OBLIVION_1_2_0214
+    NiPointer<NiAVObject> spKeepAliveData3D = pData3D;
+#endif
     if (pData3D)
     {
         if (GetNoCollision() && pRequester)
@@ -365,6 +387,9 @@ NiAVObject* TESBoundObject::Clone3D(TESObjectREFR* pRequester, bool deepCopy)
                 fscale = 1.0f;
             }
             BSCloningProcess cloneData(fscale);
+#if defined(VIBLIVION) && OBLIVION_VERSION >= OBLIVION_1_2_0214
+            bool bInClonedNodeArray = false;
+#endif
             if (deepCopy)
             {
                 NiPointer<NiObject> obj = tes->CreateDeepCopySameTextures(pData3D, cloneData);
@@ -373,6 +398,11 @@ NiAVObject* TESBoundObject::Clone3D(TESObjectREFR* pRequester, bool deepCopy)
                     pretNode = (NiNode*)(NiObject*)obj;
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
                     g_kClonedNodeRoot.AttachChild(pretNode, true);  // 1.0/1.1: NiNode::AttachChild (1.0 0x701D30)
+#elif defined(VIBLIVION)
+                    ModelLoader::LockClonedNodes();
+                    TESBoundObject::spNodeA.AddFirstEmpty(pretNode);
+                    ModelLoader::UnlockClonedNodes();
+                    bInClonedNodeArray = true;
 #else
                     TESBoundObject::spNodeA.AddFirstEmpty(pretNode);
 #endif
@@ -391,6 +421,64 @@ NiAVObject* TESBoundObject::Clone3D(TESObjectREFR* pRequester, bool deepCopy)
                 pretNode->SetScale(fscale);
                 char pscaledFileName[0x104];
                 GetScaledModelFileName(pRequester, pscaledFileName);
+#if defined(VIBLIVION) && OBLIVION_VERSION >= OBLIVION_1_2_0214
+                // Pin pretNode before removing it from spNodeA or handing it to ModelMap so
+                // a losing AddModel race cannot double-delete pretNode via spNodeA.Remove().
+                NiPointer<NiAVObject> spScaledProto = pretNode;
+                if (bInClonedNodeArray)
+                {
+                    ModelLoader::LockClonedNodes();
+                    TESBoundObject::spNodeA.Remove(spScaledProto);
+                    ModelLoader::UnlockClonedNodes();
+                }
+                NiPointer<NiAVObject> spAcquiredScaled;
+                if (pModelLoader->AddOrAcquireScaledModel(pscaledFileName, pretNode, spAcquiredScaled))
+                {
+                    InterlockedIncrement((volatile LONG*)&iNumScaledModelsAdded);
+                }
+                else
+                {
+                    const char* pbasePath = GetModelFileName(pRequester);
+                    if (pbasePath)
+                        pModelLoader->ReleaseFile(pbasePath);
+                    InterlockedIncrement((volatile LONG*)&iNumScaledModelsCloned);
+                }
+                if (!spAcquiredScaled)
+                    return 0;
+                BSCloningProcess kUnitClone(1.0f);
+                NiNode* pbasenode = 0;
+                if (deepCopy)
+                {
+                    NiPointer<NiObject> obj = tes->CreateDeepCopySameTextures(spAcquiredScaled, kUnitClone);
+                    if (obj && obj->IsNode())
+                    {
+                        pbasenode = (NiNode*)(NiObject*)obj;
+                        ModelLoader::LockClonedNodes();
+                        TESBoundObject::spNodeA.AddFirstEmpty(pbasenode);
+                        ModelLoader::UnlockClonedNodes();
+                    }
+                    else if (obj)
+                    {
+                        NiNode* node = new NiNode(0);
+                        node->AttachChild((NiAVObject*)(NiObject*)obj, true);
+                        pbasenode = node;
+                    }
+                }
+                else
+                {
+                    pbasenode = (NiNode*)spAcquiredScaled->Clone(kUnitClone);
+                }
+                if (pbasenode)
+                {
+                    pbasenode->m_uFlags &= ~1;
+                    pbasenode->SetScale(1.0f);
+                    pbasenode->SetRotate(NiMatrix3::IDENTITY);
+                    pbasenode->SetTranslate(NiPoint3::ZERO);
+                    if (pbasenode->GetParent())
+                        pbasenode->m_pkParent = 0;
+                }
+                return pbasenode;
+#else
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
                 if (pModelLoader->pLock)  // 1.0/1.1: model map guarded by the loader lock
                     pModelLoader->pLock->Enter("na");
@@ -422,6 +510,7 @@ NiAVObject* TESBoundObject::Clone3D(TESObjectREFR* pRequester, bool deepCopy)
 #endif
                 }
                 return pbasenode;
+#endif
             }
         }
         if (pretNode)

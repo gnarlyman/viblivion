@@ -4130,6 +4130,11 @@ void RemoveClonedNode(NiNode* node)
 {
 #if OBLIVION_VERSION < OBLIVION_1_2_0214
     g_kClonedNodeRoot.DetachChild(node);  // 1.0/1.1: NiNode::DetachChild (1.0 0x701F40)
+#elif defined(VIBLIVION)
+    NiPointer<NiAVObject> spNode = node;
+    ModelLoader::LockClonedNodes();
+    TESBoundObject::spNodeA.Remove(spNode);
+    ModelLoader::UnlockClonedNodes();
 #else
     NiPointer<NiAVObject> spNode = node;
     TESBoundObject::spNodeA.Remove(spNode);
