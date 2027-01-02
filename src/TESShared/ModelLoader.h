@@ -156,6 +156,14 @@ public:
     // Registers a loaded model under a path.
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
     bool AddModel(const char* apModelFileName, Model* apModel);
+#ifdef VIBLIVION
+    bool AcquireModel(const char* apFilename, NiPointer<Model>& arOutModel, bool abAddRefCount);
+    NiPointer<NiAVObject> AcquireModel3D(const char* apFilename);
+    bool AddOrAcquireScaledModel(const char* apScaledFilename, NiNode* apScaledPrototype, NiPointer<NiAVObject>& arOut3D);
+    bool ReleaseModelAndCheckRemoved(const char* apModelFileName, bool abDeleteIfUnreferenced, UInt32 aiNumDecrements);
+    static void LockClonedNodes();
+    static void UnlockClonedNodes();
+#endif
 #else
     void AddModel(const char* apModelFileName, Model* apModel);
 #endif

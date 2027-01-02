@@ -773,7 +773,11 @@ void TES::UpdateCellLOD()
         for (UInt32 y = 0; y < uGridsToLoad.UInt(); ++y)
         {
             GridCell* pgridcell = pGridCellA->Get(x, y);
+#ifdef VIBLIVION
+            if (pgridcell && pgridcell->pCell)
+#else
             if (pgridcell)
+#endif
             {
                 TESObjectLAND* pland = pgridcell->pCell->GetLand();
                 if (pland)
@@ -3069,7 +3073,12 @@ void TES::CreateFurnitureList()
         for (UInt32 y = 0; y < uGridsToLoad.UInt(); y++)
             {
                 GridCell* pgridcell = pGridCellA->Get(x, y);
+#ifdef VIBLIVION
+                if (pgridcell && pgridcell->pCell)
+                    pgridcell->pCell->AddFurnitureToList(&ListofBedsAndChairs);
+#else
                 pgridcell->pCell->AddFurnitureToList(&ListofBedsAndChairs);
+#endif
             }
     }
 }
@@ -3214,6 +3223,10 @@ void TES::LoadGridCell(SInt32 aiGridX, SInt32 aiGridY, SInt32 aiCellX, SInt32 ai
         if (!pcell)
         {
             pcell = pDataHandler->GetCellFromCellCoord(aiCellX, aiCellY, GetWorldSpace(), 1);
+#ifdef VIBLIVION
+            if (!pcell)
+                return;
+#endif
             pcell->SetHasTempData(true);
         }
 #ifdef VIBLIVION

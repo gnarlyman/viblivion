@@ -692,8 +692,16 @@ void TESWaterSystem::UpdateWaterDepth()
     g_fShadowLightFogScale = 0.0f;
     SetDeviceThreadMode(2);
     GridCell* ppCenter = tes->GetGridCellA()->Get(1, 1);
+#ifdef VIBLIVION
+    if (ppCenter && ppCenter->pCell)
+    {
+        WaterShader::pDepthOffset.b = (float)(ppCenter->pCell->GetDataX() << 12);
+        WaterShader::pDepthOffset.a = (float)(ppCenter->pCell->GetDataY() << 12);
+    }
+#else
     WaterShader::pDepthOffset.b = (float)(ppCenter->pCell->GetDataX() << 12);
     WaterShader::pDepthOffset.a = (float)(ppCenter->pCell->GetDataY() << 12);
+#endif
     if (g_pkWaterShader)
     {
         NiRenderedTexture* pDepthTexture = spDepthMapTexture ? spDepthMapTexture->m_spRenderedTexture

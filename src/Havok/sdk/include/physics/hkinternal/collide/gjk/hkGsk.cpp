@@ -468,6 +468,31 @@ void hkGsk::handlePenetration(const hkConvexShape* shapeA, const hkConvexShape* 
 // (the squared-and-signed distance has to exceed tol) and is not a duplicate of a simplex vertex.
 // Name src: TH1 PDB. Both edge arrays have a parallel four-vector block.
 // FUNCTION PC1.2.1 INLINEE XB1.2.1 ? PC1.2 INLINEE PC1.1 INLINEE PC1.0 INLINEE XB1.0 ?.
+#ifdef VIBLIVION
+static HK_FORCE_INLINE hkReal hkGsk_maxAbs3(const hkVector4& v)
+{
+    hkReal mx = hkMath::fabs(v(0));
+    hkReal my = hkMath::fabs(v(1));
+    hkReal mz = hkMath::fabs(v(2));
+    if (my > mx) mx = my;
+    if (mz > mx) mx = mz;
+    return mx;
+}
+
+static HK_FORCE_INLINE void hkGsk_scaleDownIfLarge(hkVector4& v)
+{
+    hkReal m = hkGsk_maxAbs3(v);
+    if (m > 1.0e4f)
+    {
+        v.mul4(1.0f / m);
+    }
+    else if (!(m >= 0.0f))
+    {
+        v.setZero4();
+    }
+}
+#endif
+
 static HK_FORCE_INLINE void process_point_edge(hkVector4* vertexA, hkVector4* vertexB, int& dimB, hkVector4& support, hkGsk::SupportTypes stype)
 {
     hkVector4 edge;
@@ -483,6 +508,22 @@ static HK_FORCE_INLINE void process_point_edge(hkVector4* vertexA, hkVector4* ve
     if (s1 != s0)
     {
         hkVector4 c;
+#ifdef VIBLIVION
+        hkVector4 edgeDir = edge;
+        hkVector4 p0Dir = p0;
+        hkGsk_scaleDownIfLarge(edgeDir);
+        hkGsk_scaleDownIfLarge(p0Dir);
+        c.setCross(edgeDir, p0Dir);
+        hkGsk_scaleDownIfLarge(c);
+        if (stype == hkGsk::BUILD_POS_SUPPORT)
+        {
+            support.setCross(edgeDir, c);
+        }
+        else
+        {
+            support.setCross(c, edgeDir);
+        }
+#else
         c.setCross(p1, p0);
         if (stype == hkGsk::BUILD_POS_SUPPORT)
         {
@@ -492,6 +533,7 @@ static HK_FORCE_INLINE void process_point_edge(hkVector4* vertexA, hkVector4* ve
         {
             support.setCross(c, edge);
         }
+#endif
         return;
     }
     if (s1)
@@ -754,6 +796,9 @@ found:
     penetrating = 0;
 check:
     {
+#ifdef VIBLIVION
+        hkGsk_scaleDownIfLarge(m_support);
+#endif
         hkReal n2 = m_support.lengthSquared3();
         hkVector4 diff;
         diff.setSub4(m_verticesA[0], m_verticesBinA[0]);
@@ -884,6 +929,123 @@ check:
             tryExpandA_failed2:
                 goto finalize;
             }
+#ifdef VIBLIVION
+            else if (m_dimA + m_dimB < 4)
+            {
+                // At large separations, float32 cancellation in cross products or
+                // nearly collinear edges can make d <= 0 or n2 < eps on a separated
+                // reduced simplex; compute the closest separation directly instead of
+                // falsely entering handlePenetration().
+                hkVector4 sep;
+                sep.setZero4();
+                bool hasSep = false;
+                const int caseId = (m_dimA << 3) | m_dimB;
+                if (caseId == 0x09)
+                {
+                    sep = diff;
+                    hasSep = true;
+                }
+                else if (caseId == 0x0A)
+                {
+                    hkVector4 e;
+                    e.setSub4(m_verticesBinA[1], m_verticesBinA[0]);
+                    hkReal eMax = hkGsk_maxAbs3(e);
+                    hkVector4 eScaled = e;
+                    hkVector4 diffScaled = diff;
+                    if (eMax > 1.0e4f)
+                    {
+                        hkReal inv = 1.0f / eMax;
+                        eScaled.mul4(inv);
+                        diffScaled.mul4(inv);
+                    }
+                    hkReal e2 = eScaled.lengthSquared3();
+                    if (e2 > 0.0f)
+                    {
+                        hkReal t = diffScaled.dot3(eScaled) / e2;
+                        if (t <= 0.0f)
+                        {
+                            m_dimB = 1;
+                            sep = diff;
+                        }
+                        else if (t >= 1.0f)
+                        {
+                            m_verticesBinA[0] = m_verticesBinA[1];
+                            m_verticesBinB[0] = m_verticesBinB[1];
+                            m_dimB = 1;
+                            sep.setSub4(m_verticesA[0], m_verticesBinA[0]);
+                        }
+                        else
+                        {
+                            hkVector4 closest;
+                            closest.setAddMul4(m_verticesBinA[0], e, t);
+                            sep.setSub4(m_verticesA[0], closest);
+                        }
+                        hasSep = true;
+                    }
+                }
+                else if (caseId == 0x11)
+                {
+                    hkVector4 e;
+                    e.setSub4(m_verticesA[1], m_verticesA[0]);
+                    hkReal eMax = hkGsk_maxAbs3(e);
+                    hkVector4 bToA0;
+                    bToA0.setSub4(m_verticesBinA[0], m_verticesA[0]);
+                    hkVector4 eScaled = e;
+                    hkVector4 bToA0Scaled = bToA0;
+                    if (eMax > 1.0e4f)
+                    {
+                        hkReal inv = 1.0f / eMax;
+                        eScaled.mul4(inv);
+                        bToA0Scaled.mul4(inv);
+                    }
+                    hkReal e2 = eScaled.lengthSquared3();
+                    if (e2 > 0.0f)
+                    {
+                        hkReal t = bToA0Scaled.dot3(eScaled) / e2;
+                        if (t <= 0.0f)
+                        {
+                            m_dimA = 1;
+                            sep = diff;
+                        }
+                        else if (t >= 1.0f)
+                        {
+                            m_verticesA[0] = m_verticesA[1];
+                            m_dimA = 1;
+                            sep.setSub4(m_verticesA[0], m_verticesBinA[0]);
+                        }
+                        else
+                        {
+                            hkVector4 closest;
+                            closest.setAddMul4(m_verticesA[0], e, t);
+                            sep.setSub4(closest, m_verticesBinA[0]);
+                        }
+                        hasSep = true;
+                    }
+                }
+                else if (caseId == 0x12)
+                {
+                    if (m_closestLineLineResult.m_distanceSquared > 1.0e-6f)
+                    {
+                        sep = m_closestLineLineResult.m_closestAminusClosestB;
+                        hasSep = true;
+                    }
+                }
+                if (hasSep)
+                {
+                    hkVector4 curDiff;
+                    curDiff.setSub4(m_verticesA[0], m_verticesBinA[0]);
+                    hkVector4 curDiffScaled = curDiff;
+                    hkVector4 sepScaled = sep;
+                    hkGsk_scaleDownIfLarge(curDiffScaled);
+                    hkGsk_scaleDownIfLarge(sepScaled);
+                    if (sepScaled.lengthSquared3() > 1.0e-12f && curDiffScaled.dot3(sepScaled) > 0.0f)
+                    {
+                        m_support = sepScaled;
+                        goto finalize;
+                    }
+                }
+            }
+#endif
         }
     }
     if (!m_doNotHandlePenetration)

@@ -1,6 +1,7 @@
 // File src: OR PDB (W:/Altar/Oblivion/Sources/TES Shared/ModelLoader.cpp).
 #include "Gamebryo2.0/CORELIBS/NiMain/NiSmartPointer.h"
 #ifdef VIBLIVION
+#include "Gamebryo2.0/CORELIBS/NiSystem/NiCriticalSection.h"
 #include "RenderThread.h"
 #endif
 #include "BSHavok/bhkUtilFunctions.h"
@@ -514,10 +515,143 @@ Model* ModelLoader::FindModel(const char* apFilename)
 }
 
 #if OBLIVION_VERSION >= OBLIVION_1_2_0214
+#ifdef VIBLIVION
+// Serializes pModelMap refcount transitions against zero-refcount removal
+// (never held across disk I/O or Model destruction).
+static NiCriticalSection s_kModelMapRefCrit;
+// Serializes mutations to TESBoundObject::spNodeA across main and background clone threads.
+static NiCriticalSection s_kClonedNodesCrit;
+
+void ModelLoader::LockClonedNodes()
+{
+    s_kClonedNodesCrit.Lock();
+}
+
+void ModelLoader::UnlockClonedNodes()
+{
+    s_kClonedNodesCrit.Unlock();
+}
+
+bool ModelLoader::AcquireModel(const char* apFilename, NiPointer<Model>& arOutModel, bool abAddRefCount)
+{
+    arOutModel = 0;
+    s_kModelMapRefCrit.Lock();
+    Model* pmodel = 0;
+    if (pModelMap->GetAt(apFilename, pmodel) && pmodel)
+    {
+        arOutModel = pmodel;
+        if (abAddRefCount)
+            pmodel->IncRefCount();
+        s_kModelMapRefCrit.Unlock();
+        return true;
+    }
+    s_kModelMapRefCrit.Unlock();
+    return false;
+}
+
+NiPointer<NiAVObject> ModelLoader::AcquireModel3D(const char* apFilename)
+{
+    NiPointer<NiAVObject> sp3D;
+    s_kModelMapRefCrit.Lock();
+    Model* pmodel = 0;
+    if (pModelMap->GetAt(apFilename, pmodel) && pmodel)
+    {
+        NiNode* pNode = pmodel->GetModel();
+        if (pNode)
+        {
+            pmodel->IncRefCount();
+            sp3D = pNode;
+        }
+    }
+    s_kModelMapRefCrit.Unlock();
+    return sp3D;
+}
+
+bool ModelLoader::AddOrAcquireScaledModel(const char* apScaledFilename, NiNode* apScaledPrototype, NiPointer<NiAVObject>& arOut3D)
+{
+    arOut3D = 0;
+    s_kModelMapRefCrit.Lock();
+    Model* pexisting = 0;
+    if (pModelMap->GetAt(apScaledFilename, pexisting) && pexisting)
+    {
+        NiNode* pExisting3D = pexisting->GetModel();
+        if (pExisting3D)
+        {
+            pexisting->IncRefCount();
+            arOut3D = pExisting3D;
+        }
+        s_kModelMapRefCrit.Unlock();
+        return false;
+    }
+    Model* pmodel = new Model(apScaledFilename, apScaledPrototype);
+    // Publish with refcount 1 so concurrent ReleaseModel/ClearUnusedModels cannot
+    // evict the newly inserted entry before the creating caller clones from it.
+    pmodel->IncRefCount();
+    if (!pModelMap->SetAt(apScaledFilename, pmodel, false))
+    {
+        pexisting = 0;
+        if (pModelMap->GetAt(apScaledFilename, pexisting) && pexisting)
+        {
+            NiNode* pExisting3D = pexisting->GetModel();
+            if (pExisting3D)
+            {
+                pexisting->IncRefCount();
+                arOut3D = pExisting3D;
+            }
+        }
+        s_kModelMapRefCrit.Unlock();
+        delete pmodel;
+        return false;
+    }
+    arOut3D = apScaledPrototype;
+    s_kModelMapRefCrit.Unlock();
+    return true;
+}
+
+bool ModelLoader::ReleaseModelAndCheckRemoved(const char* apModelFileName, bool abDeleteIfUnreferenced, UInt32 aiNumDecrements)
+{
+    Model* pRemoved = 0;
+    s_kModelMapRefCrit.Lock();
+    Model* pmodel = 0;
+    if (pModelMap->GetAt(apModelFileName, pmodel) && pmodel)
+    {
+        if (aiNumDecrements == 1)
+        {
+            if (pmodel->GetRefCount() > 0)
+                pmodel->DecRefCount();
+        }
+        else if (aiNumDecrements > 0)
+        {
+            UInt16 cur = pmodel->GetRefCount();
+            SInt16 drop = (aiNumDecrements > cur) ? (SInt16)cur : (SInt16)aiNumDecrements;
+            if (drop > 0)
+                pmodel->ModRefCount(-drop);
+        }
+        if (abDeleteIfUnreferenced && pmodel->GetRefCount() == 0
+            && !(pSaveLoadGame && pSaveLoadGame->GetSaveGameLoading() && !pSaveLoadGame->GetLoadingGlobalData()))
+        {
+            pModelMap->RemoveAt(apModelFileName);
+            pRemoved = pmodel;
+        }
+    }
+    s_kModelMapRefCrit.Unlock();
+    if (pRemoved)
+    {
+        pRemoved->~Model();
+        operator delete(pRemoved);
+        return true;
+    }
+    return false;
+}
+#endif
+
 // Name & args & locals src: OR PDB.
 // FUNCTION PC1.2.1 0x004384E0 XB1.2.1 0x82153D78 PC1.2 0x00438280 PC1.1 - PC1.0 - XB1.0 -.
 void ModelLoader::ReleaseModel(const char* apModelFileName, bool abDeleteIfUnreferenced, UInt32 aiNumDecrements)
 {
+#ifdef VIBLIVION
+    ReleaseModelAndCheckRemoved(apModelFileName, abDeleteIfUnreferenced, aiNumDecrements);
+#else
     Model* pmodel = 0;
     if (pModelMap->GetAt(apModelFileName, pmodel)) {
         if (aiNumDecrements == 1)
@@ -527,6 +661,7 @@ void ModelLoader::ReleaseModel(const char* apModelFileName, bool abDeleteIfUnref
         if ((UInt8)abDeleteIfUnreferenced)
             TryAndRemoveModel(pmodel, apModelFileName);
     }
+#endif
 }
 #else
 // Name src: inferred.
@@ -688,8 +823,22 @@ void ModelLoader::ClearUnusedModels()
             const char* pfileName = 0;
             if (pModelMap->GetNext(iterator, pfileName, pmodel, true) && pmodel && !pmodel->GetRefCount())
             {
+#ifdef VIBLIVION
+                Model* pToDelete = 0;
+                s_kModelMapRefCrit.Lock();
+                Model* pCur = 0;
+                if (pModelMap->GetAt(pfileName, pCur) && pCur == pmodel && !pCur->GetRefCount())
+                {
+                    pModelMap->RemoveAt(pfileName);
+                    pToDelete = pCur;
+                }
+                s_kModelMapRefCrit.Unlock();
+                if (pToDelete)
+                    delete pToDelete;
+#else
                 pModelMap->RemoveAt(pfileName);
                 delete pmodel;
+#endif
             }
         } while (!(iterator.cFlags & 2));
     }
@@ -3632,12 +3781,20 @@ KFModel* ModelLoader::FindKFModel(NiControllerSequence* apSequence)
 // FUNCTION PC1.2.1 0x00439400 XB1.2.1 0x8214E600 PC1.2 0x00439280 PC1.1 - PC1.0 - XB1.0 ?.
 void QueuedModel::Run()
 {
+#if defined(VIBLIVION) && OBLIVION_VERSION >= OBLIVION_1_2_0214
+    if (pModelLoader->AcquireModel(GetFileName(), spModel, false))
+    {
+        SetAlreadyInModelMap(true);
+        return;
+    }
+#else
     spModel = pModelLoader->FindModel(GetFileName());
     if (spModel)
     {
         SetAlreadyInModelMap(true);
         return;
     }
+#endif
     char pfileName[MAX_PATH];
     const char* filename = GetFileName();
     pModelLoader->StandardizeModelPath(filename, pfileName);
@@ -4558,6 +4715,27 @@ KFModel* ModelLoader::QueueAnimIdle(const char* apFilename, AnimIdle* apAnimIdle
 NiPointer<QueuedModel> ModelLoader::QueueModel(TESModel* apModel, IO_TASK_PRIORITY aePriority, QueuedFile* apParent,
     NiBSLODNode::ENUM_LOD_MULT aeLODFadeMult, UInt8 abConvertToFadeNode, bool abPrepareAfterLoad, bool abAddRefCount)
 {
+#ifdef VIBLIVION
+    if (apParent || abAddRefCount)
+    {
+        NiPointer<Model> spFound;
+        if (AcquireModel(apModel->GetModel(), spFound, abAddRefCount))
+        {
+            if (apParent)
+            {
+                NiPointer<QueuedModel> spqueuedModel(new QueuedModel(spFound, (IO_TASK_PRIORITY)aePriority));
+                spqueuedModel->SetParent(apParent);
+                spqueuedModel->CheckFinished();
+                return spqueuedModel;
+            }
+            return NULL;
+        }
+    }
+    else if (FindModel(apModel->GetModel()))
+    {
+        return NULL;
+    }
+#else
     Model* pmodel = NULL;
     if (pModelMap->GetAt(apModel->GetModel(), pmodel))
     {
@@ -4572,6 +4750,7 @@ NiPointer<QueuedModel> ModelLoader::QueueModel(TESModel* apModel, IO_TASK_PRIORI
         }
         return NULL;
     }
+#endif
     NiPointer<QueuedModel> spqueuedModel(new QueuedModel(apModel, (IO_TASK_PRIORITY)aePriority, (NiBSLODNode::ENUM_LOD_MULT)aeLODFadeMult, abConvertToFadeNode, abPrepareAfterLoad, abAddRefCount));
     spqueuedModel->SetParent(apParent);
     spqueuedModel->QueueMe();
@@ -4583,6 +4762,27 @@ NiPointer<QueuedModel> ModelLoader::QueueModel(TESModel* apModel, IO_TASK_PRIORI
 NiPointer<QueuedModel> ModelLoader::QueueModel(const char* apModelFileName, IO_TASK_PRIORITY aePriority, QueuedFile* apParent,
     NiBSLODNode::ENUM_LOD_MULT aeLODFadeMult, bool abConvertToFadeNode, bool abPrepareAfterLoad, bool abAddRefCount)
 {
+#ifdef VIBLIVION
+    if (apParent || abAddRefCount)
+    {
+        NiPointer<Model> spFound;
+        if (AcquireModel(apModelFileName, spFound, abAddRefCount))
+        {
+            if (apParent)
+            {
+                NiPointer<QueuedModel> spqueuedModel(new QueuedModel(spFound, (IO_TASK_PRIORITY)aePriority));
+                spqueuedModel->SetParent(apParent);
+                spqueuedModel->CheckFinished();
+                return spqueuedModel;
+            }
+            return NULL;
+        }
+    }
+    else if (FindModel(apModelFileName))
+    {
+        return NULL;
+    }
+#else
     Model* pmodel = NULL;
     if (pModelMap->GetAt(apModelFileName, pmodel))
     {
@@ -4597,6 +4797,7 @@ NiPointer<QueuedModel> ModelLoader::QueueModel(const char* apModelFileName, IO_T
         }
         return NULL;
     }
+#endif
     NiPointer<QueuedModel> spqueuedModel(new QueuedModel(apModelFileName, aePriority, aeLODFadeMult, abConvertToFadeNode, abPrepareAfterLoad, abAddRefCount));
     spqueuedModel->SetParent(apParent);
     spqueuedModel->QueueMe();
@@ -4608,6 +4809,27 @@ NiPointer<QueuedModel> ModelLoader::QueueModel(const char* apModelFileName, IO_T
 NiPointer<QueuedModel> ModelLoader::QueueModel(const char* apModelFileName, TESTextureList* apTextureList, IO_TASK_PRIORITY aePriority,
     QueuedFile* apParent, NiBSLODNode::ENUM_LOD_MULT aeLODFadeMult, bool abConvertToFadeNode, bool abPrepareAfterLoad, bool abAddRefCount)
 {
+#ifdef VIBLIVION
+    if (apParent || abAddRefCount)
+    {
+        NiPointer<Model> spFound;
+        if (AcquireModel(apModelFileName, spFound, abAddRefCount))
+        {
+            if (apParent)
+            {
+                NiPointer<QueuedModel> spqueuedModel(new QueuedModel(spFound, (IO_TASK_PRIORITY)aePriority));
+                spqueuedModel->SetParent(apParent);
+                spqueuedModel->CheckFinished();
+                return spqueuedModel;
+            }
+            return NULL;
+        }
+    }
+    else if (FindModel(apModelFileName))
+    {
+        return NULL;
+    }
+#else
     Model* pmodel = NULL;
     if (pModelMap->GetAt(apModelFileName, pmodel))
     {
@@ -4622,6 +4844,7 @@ NiPointer<QueuedModel> ModelLoader::QueueModel(const char* apModelFileName, TEST
         }
         return NULL;
     }
+#endif
     NiPointer<QueuedModel> spqueuedModel(new QueuedModel(apModelFileName, (IO_TASK_PRIORITY)aePriority, (NiBSLODNode::ENUM_LOD_MULT)aeLODFadeMult, abConvertToFadeNode, abPrepareAfterLoad, abAddRefCount));
     spqueuedModel->SetParent(apParent);
     spqueuedModel->QueueMe(apTextureList);
@@ -4644,6 +4867,22 @@ NiPointer<QueuedModel> ModelLoader::QueueTreeModel(TESObjectREFR* apRef, TESObje
 // FUNCTION PC1.2.1 0x00439EB0 XB1.2.1 0x82154E38 PC1.2 0x00439D30 PC1.1 - PC1.0 - XB1.0 -.
 NiNode* ModelLoader::LoadFile(const char* apFilename, bool abMarker, NiBSLODNode::ENUM_LOD_MULT aeLODFadeMult, bool abPrepareObject)
 {
+#ifdef VIBLIVION
+    NiPointer<NiAVObject> spCached = AcquireModel3D(apFilename);
+    if (spCached)
+        return (NiNode*)spCached.m_pObject;
+    IOManager* pManager = pIOManager;
+    bool bpaused = pManager->PauseIfNotInIOManagerThread();
+    QueuedModel queuedModel(apFilename, IO_TASK_PRIORITY_CRITICAL, aeLODFadeMult, !abMarker, abPrepareObject, true);
+    queuedModel.SetForceLoad(true);
+    queuedModel.QueuedModel::Run();
+    queuedModel.QueuedModel::Finish();
+    if (bpaused)
+        pIOManager->Resume();
+    Model* pmodel = queuedModel.GetModel();
+    NiNode* pRet = pmodel ? pmodel->GetModel() : NULL;
+    return pRet;
+#else
     Model* pmodel = NULL;
     if (!pModelMap->GetAt(apFilename, pmodel))
     {
@@ -4663,6 +4902,7 @@ NiNode* ModelLoader::LoadFile(const char* apFilename, bool abMarker, NiBSLODNode
         return pmodel->GetModel();
     }
     return NULL;
+#endif
 }
 #endif
 
@@ -5128,6 +5368,52 @@ void QueuedModel::Finish()
 {
     if (spModel != 0)
     {
+#if defined(VIBLIVION) && OBLIVION_VERSION >= OBLIVION_1_2_0214
+        if (!GetAlreadyInModelMap())
+        {
+            if (GetConvertToFadeNode() && eLODFadeMult)
+            {
+                BSFadeNode* pfadeNode = spModel->ConvertToFadeNode();
+                pfadeNode->Update(0.0f, false);
+                float fboundSize = pfadeNode->GetWorldBound().m_fRadius;
+                if (fboundSize < 0.001f)
+                {
+                    fboundSize = TESObjectREFR::GetBoundMax(spModel->spObject3D).z * 0.5;
+                }
+                float fmaxDist = (float)(uGridsToLoad.uValue.u << 12) * 0.5 - (fboundSize + 2048.0);
+                fmaxDist = (fboundSize != 0.0f && *fLODBoundRadiusMult.GetFloatPtr() * fboundSize < fmaxDist)
+                    ? *fLODBoundRadiusMult.GetFloatPtr() * fboundSize : fmaxDist;
+                pfadeNode->SetRange(fmaxDist * fLODFadeOutPercent.uValue.f, fmaxDist);
+                pfadeNode->SetLODMultType((NiBSLODNode::ENUM_LOD_MULT)eLODFadeMult);
+            }
+            pModelLoader->ReplaceCollisionObjects(spModel->spObject3D.m_pObject);
+            Model* pDiscarded = 0;
+            Model* pexisting = 0;
+            s_kModelMapRefCrit.Lock();
+            if (!pModelLoader->AddModel(GetFileName(), spModel))
+            {
+                pexisting = pModelLoader->FindModel(GetFileName());
+                if (pexisting)
+                {
+                    if (GetAddRefCount())
+                        pexisting->IncRefCount();
+                    pDiscarded = spModel;
+                    spModel = pexisting;
+                }
+            }
+            else if (GetAddRefCount())
+            {
+                spModel->IncRefCount();
+            }
+            s_kModelMapRefCrit.Unlock();
+            if (pDiscarded && pDiscarded != pexisting && pDiscarded->GetRefCount() == 0)
+                delete pDiscarded;
+        }
+        else if (GetAddRefCount())
+        {
+            spModel->IncRefCount();
+        }
+#else
         if (GetAddRefCount())
             spModel->IncRefCount();
         if (!GetAlreadyInModelMap())
@@ -5157,6 +5443,7 @@ void QueuedModel::Finish()
             pModelLoader->AddModel(GetFileName(), spModel);
 #endif
         }
+#endif
     }
     CheckFinished();
 }
